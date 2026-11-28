@@ -225,6 +225,12 @@ func TestBookEditorServesEdits(t *testing.T) {
 	if w.Code != 404 {
 		t.Errorf("unknown token served: %d", w.Code)
 	}
+	ed.closed()
+	w = httptest.NewRecorder()
+	serveBookFile(w, httptest.NewRequest("GET", ed.pageURL(name), nil))
+	if w.Code != 404 {
+		t.Errorf("closed editor's book served: %d", w.Code)
+	}
 }
 
 func TestBookEditorSave(t *testing.T) {

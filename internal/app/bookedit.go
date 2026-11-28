@@ -7,9 +7,6 @@ package app
 // view shows the edits before they are saved.
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"net/http"
 	"net/url"
 	"path"
 	"runtime"
@@ -97,22 +94,6 @@ type treeNode struct {
 	pages    bool
 }
 
-// ---- The scheme serving the books open in editors
-
-const bookScheme = "dalibre-book"
-
-var bookPages = struct {
-	sync.Mutex
-	m    map[string]*bookEditor
-	once sync.Once
-}{m: map[string]*bookEditor{}}
-
-// registerBookScheme serves the editors' books to their web views; it
-// must run before any window that loads them is made.
-func registerBookScheme() {
-	bookPages.once.Do(func() { _ = mygo.Protocol.HandleFunc(bookScheme, serveBookFile) })
-}
-
 // bookCSS goes into every page the editor shows, under the book's own
 // styles (:where weighs nothing): a page that sets nothing reads as a page.
 const bookCSS = `<style>
@@ -120,40 +101,6 @@ const bookCSS = `<style>
 :where(body){max-width:38em;margin:0 auto;padding:40px 48px 64px;line-height:1.6;font-family:Charter,"Iowan Old Style",Georgia,"Songti SC","Noto Serif CJK SC",serif;font-size:17px}
 :where(img,svg,video){max-width:100%;height:auto}
 </style>`
-
-// bookCSP lets a page load only its own book. 'self' is needed beside the
-// scheme: WebView2 serves dalibre-book://<token>/ from
-// http://<token>.dalibre-book.localhost/, which the scheme alone doesn't match.
-const bookCSP = "default-src 'self' " + bookScheme + ": data:; script-src 'none'; object-src 'none'; style-src 'self' " + bookScheme + ": 'unsafe-inline'; img-src 'self' " + bookScheme + ": data:; font-src 'self' " + bookScheme + ": data:"
-
-func serveBookFile(w http.ResponseWriter, r *http.Request) {
-	bookPages.Lock()
-	ed := bookPages.m[r.URL.Host]
-	bookPages.Unlock()
-	if ed == nil {
-		http.NotFound(w, r)
-		return
-	}
-	name := strings.TrimPrefix(r.URL.Path, "/")
-	data, media, ok := ed.content(name)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	if epub.IsMarkup(media) {
-		data = injectCSS(data)
-	}
-	h := w.Header()
-	ct := media
-	if strings.HasPrefix(media, "text/") || strings.HasSuffix(media, "xml") {
-		ct += "; charset=utf-8"
-	}
-	h.Set("Content-Type", ct)
-	h.Set("Content-Security-Policy", bookCSP)
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Content-Type-Options", "nosniff")
-	w.Write(data)
-}
 
 // injectCSS puts bookCSS at the start of the page's head.
 func injectCSS(page []byte) []byte {
@@ -194,11 +141,7 @@ func (ed *bookEditor) content(name string) ([]byte, string, bool) {
 }
 
 func (ed *bookEditor) pageURL(name string) string {
-	segs := strings.Split(name, "/")
-	for i, s := range segs {
-		segs[i] = url.PathEscape(s)
-	}
-	return bookScheme + "://" + ed.token + "/" + strings.Join(segs, "/")
+	return bookResourceURL(ed.token, name)
 }
 
 // ---- Opening
@@ -289,9 +232,7 @@ func (a *App) openEditorWindow(b *calibre.Book, format string, bk *epub.Book) {
 
 // closed forgets an editor whose window closed.
 func (ed *bookEditor) closed() {
-	bookPages.Lock()
-	delete(bookPages.m, ed.token)
-	bookPages.Unlock()
+	unregisterBookResources(ed.token)
 	if ed.a.editors[ed.book.ID] == ed {
 		delete(ed.a.editors, ed.book.ID)
 	}
@@ -300,10 +241,8 @@ func (ed *bookEditor) closed() {
 // newBookEditor makes the editor of a book, serving its files to web
 // views, without its window.
 func (a *App) newBookEditor(b *calibre.Book, format string, bk *epub.Book) *bookEditor {
-	tok := make([]byte, 8)
-	rand.Read(tok)
 	ed := &bookEditor{
-		a: a, book: b, format: format, bk: bk, token: hex.EncodeToString(tok),
+		a: a, book: b, format: format, bk: bk,
 		bufs: map[string]*editor.State{}, collapsed: map[string]bool{}, words: map[string]wordCount{},
 	}
 	if sp := bk.Spine(); len(sp) > 0 {
@@ -316,9 +255,13 @@ func (a *App) newBookEditor(b *calibre.Book, format string, bk *epub.Book) *book
 		a.editors = map[int64]*bookEditor{}
 	}
 	a.editors[b.ID] = ed
-	bookPages.Lock()
-	bookPages.m[ed.token] = ed
-	bookPages.Unlock()
+	ed.token = registerBookResources(func(name string) ([]byte, string, bool) {
+		data, media, ok := ed.content(name)
+		if ok && epub.IsMarkup(media) {
+			data = injectCSS(data)
+		}
+		return data, media, ok
+	})
 	return ed
 }
 
