@@ -60,7 +60,7 @@ func (a *App) libraryShelf() shelf {
 		grid: &a.grid, table: &a.table, tableSort: &a.tableSort, layout: &a.tableLayout, chosen: &a.chosen, cur: &a.cur, query: &a.query,
 		sorted: a.saveSettings, menu: a.bookMenu, cover: a.cover,
 		reader: func(b *calibre.Book) string { return a.readerName(b.ID) },
-		open:   func(*calibre.Book) { a.openBook(a.current(), "") },
+		open:   func(b *calibre.Book) { a.openBook(b, "") },
 	}
 }
 
@@ -476,6 +476,9 @@ func (a *App) bookMenu(b *calibre.Book) func(m *ui.Menu) {
 		if !many {
 			if m.Item(locales.CommonOpen()).Icon(icons.Menu(icons.BookOpen)).Trailing("Enter").Chosen() {
 				a.openBook(b, "")
+			}
+			if isReaderFormat(preferredBookFormat(b.Formats)) && m.Item(locales.ReaderOpenExternal()).Icon(icons.Menu(icons.External)).Chosen() {
+				a.openBookExternally(b, "")
 			}
 			if m.Item(locales.BooksMenuEditMetadata()).Icon(icons.Menu(icons.Pencil)).Trailing("Ctrl+I").Chosen() {
 				a.openEditor(b)

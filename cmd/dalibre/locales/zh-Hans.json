@@ -1211,5 +1211,17 @@
   "linkNoLibrary": "无法打开链接：它的书库不是 Calibreno 打开过的书库",
   "linkOpenLibrary": "打开书库…",
   "linkNoBook": "无法打开链接：{library} 中没有 id 为 {id} 的书",
-  "linkNotBook": "无法打开链接：{link} 不是书籍链接"
+  "linkNotBook": "无法打开链接：{link} 不是书籍链接",
+  "readerShowContents": "显示目录",
+  "readerHideContents": "隐藏目录",
+  "readerNoContents": "这本书没有目录。",
+  "readerLoading": "正在打开书籍…",
+  "readerError": "无法打开这本书",
+  "readerOpenExternal": "用外部应用打开",
+  "readerPreviousPage": "上一页",
+  "readerNextPage": "下一页",
+  "readerSmallerText": "缩小字号",
+  "readerLargerText": "放大字号",
+  "readerResetText": "重置字号",
+  "readerProgress": "已读 {percent}%"
 }

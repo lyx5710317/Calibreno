@@ -555,7 +555,7 @@ func TestDialogClearsCaptionButtons(t *testing.T) {
 }
 
 // The detail panel's Open: one file opens straight away; several open
-// from a menu, the editor's formats first.
+// from a menu, the built-in reader's formats first.
 func TestDetailOpen(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.View, 1440, 900)
@@ -606,8 +606,26 @@ func TestDetailOpen(t *testing.T) {
 
 func TestOpenOrder(t *testing.T) {
 	got := openOrder([]string{"PDF", "AZW3", "MOBI", "EPUB", "TXT"})
-	if strings.Join(got, " ") != "EPUB TXT AZW3 PDF MOBI" {
+	if strings.Join(got, " ") != "EPUB AZW3 MOBI TXT PDF" {
 		t.Errorf("order %q", got)
+	}
+}
+
+func TestPreferredBookFormat(t *testing.T) {
+	for _, test := range []struct {
+		formats []string
+		want    string
+	}{
+		{[]string{"MOBI", "PDF", "EPUB"}, "EPUB"},
+		{[]string{"TXT", "PDF", "AZW3"}, "AZW3"},
+		{[]string{"TXT", "PDF", "MOBI"}, "MOBI"},
+		{[]string{"TXT", "PDF"}, "PDF"},
+		{[]string{"TXT", "CBZ"}, "TXT"},
+		{nil, ""},
+	} {
+		if got := preferredBookFormat(test.formats); got != test.want {
+			t.Errorf("preferred format for %v = %q, want %q", test.formats, got, test.want)
+		}
 	}
 }
 

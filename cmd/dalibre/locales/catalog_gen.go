@@ -11540,3 +11540,123 @@ func LinkNotBook(link string) string { return In(i18n.Locale()).LinkNotBook(link
 func (msgs Messages) LinkNotBook(link string) string {
 	return Catalog.Format(msgs.locale, "linkNotBook", map[string]any{"link": link})
 }
+
+// ReaderShowContents says "Show contents"
+// in the language the app shows.
+func ReaderShowContents() string { return In(i18n.Locale()).ReaderShowContents() }
+
+// ReaderShowContents says "Show contents"
+// in the language of msgs.
+func (msgs Messages) ReaderShowContents() string {
+	return Catalog.Format(msgs.locale, "readerShowContents", nil)
+}
+
+// ReaderHideContents says "Hide contents"
+// in the language the app shows.
+func ReaderHideContents() string { return In(i18n.Locale()).ReaderHideContents() }
+
+// ReaderHideContents says "Hide contents"
+// in the language of msgs.
+func (msgs Messages) ReaderHideContents() string {
+	return Catalog.Format(msgs.locale, "readerHideContents", nil)
+}
+
+// ReaderNoContents says "This book has no table of contents."
+// in the language the app shows.
+func ReaderNoContents() string { return In(i18n.Locale()).ReaderNoContents() }
+
+// ReaderNoContents says "This book has no table of contents."
+// in the language of msgs.
+func (msgs Messages) ReaderNoContents() string {
+	return Catalog.Format(msgs.locale, "readerNoContents", nil)
+}
+
+// ReaderLoading says "Opening book…"
+// in the language the app shows.
+func ReaderLoading() string { return In(i18n.Locale()).ReaderLoading() }
+
+// ReaderLoading says "Opening book…"
+// in the language of msgs.
+func (msgs Messages) ReaderLoading() string {
+	return Catalog.Format(msgs.locale, "readerLoading", nil)
+}
+
+// ReaderError says "Couldn’t open this book"
+// in the language the app shows.
+func ReaderError() string { return In(i18n.Locale()).ReaderError() }
+
+// ReaderError says "Couldn’t open this book"
+// in the language of msgs.
+func (msgs Messages) ReaderError() string {
+	return Catalog.Format(msgs.locale, "readerError", nil)
+}
+
+// ReaderOpenExternal says "Open with system app"
+// in the language the app shows.
+func ReaderOpenExternal() string { return In(i18n.Locale()).ReaderOpenExternal() }
+
+// ReaderOpenExternal says "Open with system app"
+// in the language of msgs.
+func (msgs Messages) ReaderOpenExternal() string {
+	return Catalog.Format(msgs.locale, "readerOpenExternal", nil)
+}
+
+// ReaderPreviousPage says "Previous page"
+// in the language the app shows.
+func ReaderPreviousPage() string { return In(i18n.Locale()).ReaderPreviousPage() }
+
+// ReaderPreviousPage says "Previous page"
+// in the language of msgs.
+func (msgs Messages) ReaderPreviousPage() string {
+	return Catalog.Format(msgs.locale, "readerPreviousPage", nil)
+}
+
+// ReaderNextPage says "Next page"
+// in the language the app shows.
+func ReaderNextPage() string { return In(i18n.Locale()).ReaderNextPage() }
+
+// ReaderNextPage says "Next page"
+// in the language of msgs.
+func (msgs Messages) ReaderNextPage() string {
+	return Catalog.Format(msgs.locale, "readerNextPage", nil)
+}
+
+// ReaderSmallerText says "Decrease font size"
+// in the language the app shows.
+func ReaderSmallerText() string { return In(i18n.Locale()).ReaderSmallerText() }
+
+// ReaderSmallerText says "Decrease font size"
+// in the language of msgs.
+func (msgs Messages) ReaderSmallerText() string {
+	return Catalog.Format(msgs.locale, "readerSmallerText", nil)
+}
+
+// ReaderLargerText says "Increase font size"
+// in the language the app shows.
+func ReaderLargerText() string { return In(i18n.Locale()).ReaderLargerText() }
+
+// ReaderLargerText says "Increase font size"
+// in the language of msgs.
+func (msgs Messages) ReaderLargerText() string {
+	return Catalog.Format(msgs.locale, "readerLargerText", nil)
+}
+
+// ReaderResetText says "Reset font size"
+// in the language the app shows.
+func ReaderResetText() string { return In(i18n.Locale()).ReaderResetText() }
+
+// ReaderResetText says "Reset font size"
+// in the language of msgs.
+func (msgs Messages) ReaderResetText() string {
+	return Catalog.Format(msgs.locale, "readerResetText", nil)
+}
+
+// ReaderProgress says "{percent}% read"
+// in the language the app shows.
+func ReaderProgress(percent int) string { return In(i18n.Locale()).ReaderProgress(percent) }
+
+// ReaderProgress says "{percent}% read"
+// in the language of msgs.
+func (msgs Messages) ReaderProgress(percent int) string {
+	return Catalog.Format(msgs.locale, "readerProgress", map[string]any{"percent": percent})
+}

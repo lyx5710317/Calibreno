@@ -1494,5 +1494,24 @@
   "linkNoLibrary": "Couldn’t open the link: its library isn’t one Calibreno has opened",
   "linkOpenLibrary": "Open library…",
   "linkNoBook": "Couldn’t open the link: {library} has no book with id {id}",
-  "linkNotBook": "Couldn’t open the link: {link} isn’t a book link"
+  "linkNotBook": "Couldn’t open the link: {link} isn’t a book link",
+  "readerShowContents": "Show contents",
+  "readerHideContents": "Hide contents",
+  "readerNoContents": "This book has no table of contents.",
+  "readerLoading": "Opening book…",
+  "readerError": "Couldn’t open this book",
+  "readerOpenExternal": "Open with system app",
+  "readerPreviousPage": "Previous page",
+  "readerNextPage": "Next page",
+  "readerSmallerText": "Decrease font size",
+  "readerLargerText": "Increase font size",
+  "readerResetText": "Reset font size",
+  "readerProgress": "{percent}% read",
+  "@readerProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -11,6 +11,9 @@ let position = null
 let pendingPosition = null
 let saving = null
 let fontSize = 100
+let activeHref = ''
+let rightToLeft = false
+let navigation = Promise.resolve()
 
 async function request(path, options) {
     const response = await fetch(path, options)
@@ -57,6 +60,7 @@ view.addEventListener('relocate', ({ detail }) => {
         ? Math.min(1, Math.max(0, detail.fraction))
         : 0
     position = { locator: detail.cfi ?? '', fraction }
+    activeHref = detail.tocItem?.href ?? ''
     // Initialization can relocate more than once while resolving a saved CFI.
     if (state !== 'ready') return
     pendingPosition = position
@@ -67,7 +71,19 @@ view.addEventListener('external-link', event => event.preventDefault())
 
 function keyboard(event) {
     if (state !== 'ready' || event.defaultPrevented || event.altKey ||
-        event.ctrlKey || event.metaKey || event.target?.closest?.('a, button, input, textarea')) return
+        event.target?.closest?.('a, button, input, textarea')) return
+    if (event.ctrlKey || event.metaKey) {
+        if (view.isFixedLayout) return
+        switch (event.key) {
+            case '+':
+            case '=': changeFont(10); break
+            case '-': changeFont(-10); break
+            case '0': setFontSize(100); break
+            default: return
+        }
+        event.preventDefault()
+        return
+    }
     let turn
     switch (event.key) {
         case 'ArrowLeft': turn = () => view.goLeft(); break
@@ -80,18 +96,32 @@ function keyboard(event) {
         default: return
     }
     event.preventDefault()
-    void turn().catch(err => console.warn('Could not turn the page', err))
+    void navigate(turn).catch(err => console.warn('Could not turn the page', err))
 }
 
 document.addEventListener('keydown', keyboard)
 view.addEventListener('load', ({ detail }) => detail.doc.addEventListener('keydown', keyboard))
 
 function setFontSize(sizePercent) {
-    if (!Number.isFinite(sizePercent)) return
+    if (view.isFixedLayout || !Number.isFinite(sizePercent)) return
     fontSize = Math.min(200, Math.max(70, Math.round(sizePercent)))
     const style = fontSize === 100 ? ''
         : `html { font-size: ${fontSize}% !important; } body { font-size: 1rem !important; }`
     view.renderer?.setStyles?.(style)
+}
+
+function changeFont(delta) {
+    setFontSize(fontSize + delta)
+}
+
+function navigate(action) {
+    const task = navigation.catch(() => {}).then(action)
+    navigation = task
+    return task
+}
+
+function finish() {
+    return navigation.catch(() => {}).then(flush).then(() => view.isFixedLayout ? 0 : fontSize)
 }
 
 async function restore(saved) {
@@ -119,7 +149,9 @@ async function start() {
     const book = await makeBook(config.book)
     restrictBookContent(book)
     await view.open(book)
+    setFontSize(config.fontSize)
     toc = tableOfContents(book.toc ?? [])
+    rightToLeft = book.dir === 'rtl'
     await restore(config.position)
     state = 'ready'
 }
@@ -131,11 +163,17 @@ globalThis.calibrenoReader = Object.freeze({
     get position() { return position },
     get fixedLayout() { return view.isFixedLayout },
     get fontSize() { return fontSize },
-    next: () => view.next(),
-    prev: () => view.prev(),
-    goTo: href => view.goTo(href),
+    snapshot: includeTOC => JSON.stringify({
+        status: state, error, toc: includeTOC ? toc : undefined, position,
+        fontSize, fixedLayout: view.isFixedLayout, activeHref, rightToLeft,
+    }),
+    next: () => navigate(() => view.next()),
+    prev: () => navigate(() => view.prev()),
+    goTo: href => navigate(() => view.goTo(href)),
     setFontSize,
+    changeFont,
     flush,
+    finish,
 })
 
 void start().catch(err => {

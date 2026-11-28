@@ -27,7 +27,7 @@ func TestSessionServesBookAssetsAndPersistsPosition(t *testing.T) {
 	}
 	positions := readingstate.NewStore(t.TempDir())
 	t.Cleanup(func() { _ = positions.Close() })
-	source := Source{Path: path, Format: "EPUB", Library: "library", BookID: 42}
+	source := Source{Path: path, Format: "EPUB", Library: "library", BookID: 42, FontSize: 110}
 	open := func() *Session {
 		t.Helper()
 		session, err := Open(source, assets, positions)
@@ -67,11 +67,12 @@ func TestSessionServesBookAssetsAndPersistsPosition(t *testing.T) {
 	var config struct {
 		Book     string
 		Position readingstate.Position
+		FontSize int
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &config); err != nil {
 		t.Fatal(err)
 	}
-	if config.Book != "book.epub" || config.Position.Locator != "epubcfi(/6/4)" || config.Position.Fraction != 0.4 {
+	if config.Book != "book.epub" || config.Position.Locator != "epubcfi(/6/4)" || config.Position.Fraction != 0.4 || config.FontSize != 110 {
 		t.Fatalf("unexpected config: %+v", config)
 	}
 	for _, invalid := range []string{`null`, `{} {}`, `{"path":"C:/private"}`, strings.Repeat(" ", 33<<10)} {

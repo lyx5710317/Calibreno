@@ -257,6 +257,9 @@ func (a *App) bookDetail(c *ui.Context, b *calibre.Book) {
 				if m.Item(locales.CommonOpen()).Chosen() {
 					a.openBook(b, f.Format)
 				}
+				if isReaderFormat(f.Format) && m.Item(locales.ReaderOpenExternal()).Icon(icons.Menu(icons.External)).Chosen() {
+					a.openBookExternally(b, f.Format)
+				}
 				if editable && m.Item(locales.DetailEdit()).Chosen() {
 					a.editBook(b, f.Format)
 				}
@@ -337,10 +340,8 @@ func htmlToText(s string) string {
 	return strings.TrimSpace(reBlank.ReplaceAllString(strings.Join(lines, "\n"), "\n\n"))
 }
 
-// openButton is the book's main action (Figma, 19 · Open book). One file
-// opens straight away: in the editor when it's a format the editor opens,
-// else in the system's app for it. Several files open from a menu, the
-// editor's formats first.
+// openButton is the book's main action. One file opens straight away,
+// and several formats are offered from a menu.
 func (a *App) openButton(c *ui.Context, b *calibre.Book, d *calibre.Details) {
 	formats := openOrder(b.Formats)
 	if len(formats) == 0 {
@@ -348,7 +349,7 @@ func (a *App) openButton(c *ui.Context, b *calibre.Book, d *calibre.Details) {
 	}
 	if len(formats) == 1 {
 		f, icon := formats[0], icons.BookOpen
-		if !isEditorFormat(f) {
+		if !opensInApp(f) {
 			icon = icons.External
 		}
 		if widgets.Button(c.Key("open"), widgets.Primary, icon, locales.CommonOpen()).FillWidth().Clicked() {
@@ -364,12 +365,12 @@ func (a *App) openButton(c *ui.Context, b *calibre.Book, d *calibre.Details) {
 	}
 	widgets.MenuButton(c.Key("open"), widgets.Primary, icons.BookOpen, locales.CommonOpen()).FillWidth().PopoverMenuButton(func(m *ui.Menu) {
 		for i, f := range formats {
-			editor := isEditorFormat(f)
-			if !editor && i > 0 && isEditorFormat(formats[i-1]) {
+			inApp := opensInApp(f)
+			if !inApp && i > 0 && opensInApp(formats[i-1]) {
 				m.Separator()
 			}
 			icon := icons.BookOpen
-			if !editor {
+			if !inApp {
 				icon = icons.External
 			}
 			it := m.Item(f).Icon(icons.Menu(icon))
@@ -383,27 +384,31 @@ func (a *App) openButton(c *ui.Context, b *calibre.Book, d *calibre.Details) {
 	})
 }
 
-// openOrder lists formats as Open offers them: the editor's, in the order
-// Edit book picks them, then the others as the book has them.
+// openOrder offers reader formats first, followed by editor and system formats.
 func openOrder(formats []string) []string {
 	var out []string
-	for _, f := range editorFormats {
+	for _, f := range readerFormats {
 		if slices.Contains(formats, f) {
 			out = append(out, f)
 		}
 	}
+	for _, f := range editorFormats {
+		if !isReaderFormat(f) && slices.Contains(formats, f) {
+			out = append(out, f)
+		}
+	}
 	for _, f := range formats {
-		if !isEditorFormat(f) {
+		if !opensInApp(f) {
 			out = append(out, f)
 		}
 	}
 	return out
 }
 
-// openFormat opens a book's file: in the editor when it opens the format,
-// else in the system's app.
+func opensInApp(format string) bool { return isReaderFormat(format) || isEditorFormat(format) }
+
 func (a *App) openFormat(b *calibre.Book, format string) {
-	if isEditorFormat(format) {
+	if !isReaderFormat(format) && isEditorFormat(format) {
 		a.editBook(b, format)
 		return
 	}

@@ -30,6 +30,9 @@ type Settings struct {
 	// EditorSidebar is the width of the book editor's sidebar the user
 	// dragged it to; 0 is the default.
 	EditorSidebar float32 `json:"editorSidebar,omitempty"`
+	// ReaderFontSize is the last reading text scale in percent, with 0 using the default.
+	ReaderFontSize       int  `json:"readerFontSize,omitempty"`
+	ReaderContentsHidden bool `json:"readerContentsHidden,omitempty"`
 	// Language is the language the user chose Dalibre to show, a tag of
 	// its catalogs; "" follows the system's.
 	Language string `json:"language,omitempty"`

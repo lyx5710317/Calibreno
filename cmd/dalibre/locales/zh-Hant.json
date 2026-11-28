@@ -1076,5 +1076,17 @@
   "linkNoLibrary": "無法打開連結：它的書庫不是 Calibreno 開啟過的書庫",
   "linkOpenLibrary": "開啟書庫…",
   "linkNoBook": "無法打開連結：{library} 中沒有 id 為 {id} 的書",
-  "linkNotBook": "無法打開連結：{link} 不是書籍連結"
+  "linkNotBook": "無法打開連結：{link} 不是書籍連結",
+  "readerShowContents": "顯示目錄",
+  "readerHideContents": "隱藏目錄",
+  "readerNoContents": "這本書沒有目錄。",
+  "readerLoading": "正在開啟書籍…",
+  "readerError": "無法開啟這本書",
+  "readerOpenExternal": "使用外部應用程式開啟",
+  "readerPreviousPage": "上一頁",
+  "readerNextPage": "下一頁",
+  "readerSmallerText": "縮小字級",
+  "readerLargerText": "放大字級",
+  "readerResetText": "重設字級",
+  "readerProgress": "已讀 {percent}%"
 }

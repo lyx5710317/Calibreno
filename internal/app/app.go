@@ -228,6 +228,7 @@ type App struct {
 	// the messages waiting for theirs.
 	editors      map[int64]*bookEditor
 	editorToasts map[int64][]toastMsg
+	readers      appReaders
 	searchFocus  ui.Handle
 	mainBox      ui.Handle // the middle column, measured to fit the toolbar
 	gridBox      ui.Handle // the Marketplace's grid, measured to fit its cards
@@ -286,6 +287,7 @@ func New(settingsPath string) *App {
 	a.open = calibre.Open
 	a.query.Sort = catalog.SortKey(a.settings.Sort)
 	a.query.Descending = a.settings.Descending
+	a.initReader(settingsPath)
 	return a
 }
 
@@ -795,21 +797,40 @@ func (a *App) removeFormat(id int64, format string) {
 	})
 }
 
-// openBook opens the book's preferred format in the default reader.
+var readerFormats = []string{"EPUB", "AZW3", "MOBI"}
+
+func isReaderFormat(format string) bool { return slices.Contains(readerFormats, format) }
+
+func preferredBookFormat(formats []string) string {
+	for _, format := range readerFormats {
+		if slices.Contains(formats, format) {
+			return format
+		}
+	}
+	if slices.Contains(formats, "PDF") {
+		return "PDF"
+	}
+	if len(formats) > 0 {
+		return formats[0]
+	}
+	return ""
+}
+
+// openBook opens the preferred format in the built-in reader when supported.
 func (a *App) openBook(b *calibre.Book, format string) {
+	a.openBookFile(b, format, false)
+}
+
+func (a *App) openBookExternally(b *calibre.Book, format string) {
+	a.openBookFile(b, format, true)
+}
+
+func (a *App) openBookFile(b *calibre.Book, format string, external bool) {
 	if b == nil || a.lib == nil {
 		return
 	}
 	if format == "" {
-		for _, f := range []string{"EPUB", "AZW3", "MOBI", "PDF"} {
-			if slices.Contains(b.Formats, f) {
-				format = f
-				break
-			}
-		}
-		if format == "" && len(b.Formats) > 0 {
-			format = b.Formats[0]
-		}
+		format = preferredBookFormat(b.Formats)
 	}
 	if format == "" {
 		a.toast("%s", locales.AppToastNoFiles(b.Title))
@@ -819,11 +840,21 @@ func (a *App) openBook(b *calibre.Book, format string) {
 	a.run(func() {
 		d, err := lib.Details(b)
 		if err == nil {
+			err = errNoFile
 			for _, f := range d.Files {
-				if f.Format == format {
-					err = mygo.Shell.OpenPath(f.Path)
-					break
+				if f.Format != format {
+					continue
 				}
+				if !external && isReaderFormat(format) {
+					a.post(func() {
+						if a.lib == lib {
+							a.openBookReader(lib, b, f)
+						}
+					})
+					return
+				}
+				err = mygo.Shell.OpenPath(f.Path)
+				break
 			}
 		}
 		if err != nil {

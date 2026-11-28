@@ -42,10 +42,11 @@ func Register() error {
 
 // Source identifies the copy of a book selected from the library.
 type Source struct {
-	Path    string
-	Format  string
-	Library string
-	BookID  int64
+	Path     string
+	Format   string
+	Library  string
+	BookID   int64
+	FontSize int
 }
 
 // Session holds an open handle to a book. Its URLs are scoped to one WebView.
@@ -56,6 +57,7 @@ type Session struct {
 	assets    fs.FS
 	positions *readingstate.Store
 	key       readingstate.Key
+	fontSize  int
 	token     string
 	page      *mygo.Page
 	closed    bool
@@ -105,7 +107,7 @@ func openFile(file *os.File, format string, source Source, assets fs.FS, positio
 		key.Fingerprint = hex.EncodeToString(sum.Sum(nil))
 	}
 	return &Session{
-		file: file, info: info, assets: assets, positions: positions, key: key,
+		file: file, info: info, assets: assets, positions: positions, key: key, fontSize: source.FontSize,
 		token: strings.ToLower(rand.Text()),
 	}, nil
 }
@@ -170,7 +172,8 @@ func (s *Session) serve(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(struct {
 				Book     string                 `json:"book"`
 				Position *readingstate.Position `json:"position,omitempty"`
-			}{Book: bookName, Position: position})
+				FontSize int                    `json:"fontSize,omitempty"`
+			}{Book: bookName, Position: position, FontSize: s.fontSize})
 		}
 	case "/" + bookName:
 		w.Header().Set("Content-Type", "application/octet-stream")
