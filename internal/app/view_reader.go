@@ -38,16 +38,18 @@ func (r *bookReader) view(c *ui.Context) {
 }
 
 func (r *bookReader) shortcuts(c *ui.Context) {
-	left, right := r.previous, r.next
-	if r.state.RightToLeft {
-		left, right = right, left
+	if !r.showLayout {
+		left, right := r.previous, r.next
+		if r.state.RightToLeft {
+			left, right = right, left
+		}
+		c.OnWindowShortcut(0, ui.KeyLeft, left)
+		c.OnWindowShortcut(0, ui.KeyRight, right)
+		c.OnWindowShortcut(0, ui.KeyPageUp, r.previous)
+		c.OnWindowShortcut(0, ui.KeyPageDown, r.next)
+		c.OnWindowShortcut(0, ui.KeySpace, r.next)
+		c.OnWindowShortcut(ui.Shift, ui.KeySpace, r.previous)
 	}
-	c.OnWindowShortcut(0, ui.KeyLeft, left)
-	c.OnWindowShortcut(0, ui.KeyRight, right)
-	c.OnWindowShortcut(0, ui.KeyPageUp, r.previous)
-	c.OnWindowShortcut(0, ui.KeyPageDown, r.next)
-	c.OnWindowShortcut(0, ui.KeySpace, r.next)
-	c.OnWindowShortcut(ui.Shift, ui.KeySpace, r.previous)
 	if !r.state.FixedLayout {
 		c.OnWindowShortcut(ui.Cmd, ui.KeyMinus, func() { r.changeFont(-readerFontStep) })
 		c.OnWindowShortcut(ui.Cmd, ui.KeyEqual, func() { r.changeFont(readerFontStep) })
@@ -76,10 +78,84 @@ func (r *bookReader) toolbar(c *ui.Context, ready, failed bool) {
 		ui.Text(c.Key("title"), r.book.Title).Grow(1).MinWidth(0).SingleLine().FontSize(16).FontWeight(600)
 		widgets.FormatBadge(c.Key("format"), r.format, false)
 		if !failed && !r.state.FixedLayout {
-			r.fontControls(c, ready)
+			r.layoutPopover(c, ready)
 		}
 		if !failed {
 			widgets.IconButton(c.Key("external"), icons.External, locales.ReaderOpenExternal(), false).OnClick(r.openExternally)
+		}
+	})
+}
+
+func (r *bookReader) layoutPopover(c *ui.Context, ready bool) {
+	label := locales.ReaderLayout()
+	button := widgets.Button(c.Key("layout"), widgets.Ghost, nil, "Aa").Label(label).Tooltip(label).Disabled(!ready).
+		Expanded(r.showLayout)
+	if r.showLayout {
+		button.Background(pal().Selected).TextColor(pal().TextAccent)
+	}
+	if button.Clicked() {
+		r.showLayout = !r.showLayout
+	}
+	ui.PopoverBase(c.Key("layout-popover"), button, &r.showLayout, func(panel ui.Element) {
+		popoverPanel(panel, button, 296).Padding(theme.Space16).Gap(theme.Space16).Children(func() {
+			ui.Row(c.Key("font-size")).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.ReaderFontSize()).Grow(1).FontSize(13).FontWeight(600)
+				r.fontControls(c, ready)
+			})
+			ui.Column(c.Key("page-mode")).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
+				readerLayoutChoices(c, locales.ReaderPageMode(), r.state.PageMode, []readerLayoutChoice{
+					{"single", locales.ReaderSingleColumn()},
+					{"double", locales.ReaderDoubleColumn()},
+					{"scroll", locales.ReaderScrollMode()},
+				}, r.setPageMode)
+				if r.state.PageMode == "double" && !r.state.DoubleSpread {
+					ui.Text(c, locales.ReaderSingleColumnFallback()).FontSize(12).TextColor(pal().TextSecondary)
+				}
+			})
+			if r.state.CanSetWritingMode {
+				readerLayoutChoices(c.Key("writing-mode"), locales.ReaderWritingMode(), r.state.WritingMode, []readerLayoutChoice{
+					{"original", locales.ReaderOriginalWritingMode()},
+					{"horizontal", locales.ReaderHorizontalWritingMode()},
+					{"vertical", locales.ReaderVerticalWritingMode()},
+				}, r.setWritingMode)
+			}
+		})
+	})
+}
+
+type readerLayoutChoice struct {
+	value string
+	label string
+}
+
+func readerLayoutChoices(c *ui.Context, label, value string, choices []readerLayoutChoice, selectValue func(string)) {
+	ui.Column(c).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
+		ui.Text(c, label).FontSize(13).FontWeight(600)
+		selected := 0
+		for i, choice := range choices {
+			if choice.value == value {
+				selected = i
+				break
+			}
+		}
+		before := selected
+		segments := ui.SegmentedBase(c, &selected, len(choices))
+		segments.Track.Padding(theme.Space2).Gap(theme.Space2).AlignItems(ui.Stretch).
+			Radius(theme.RadiusMD).Background(pal().Subtle).Label(label).Children(func() {
+			for i, choice := range choices {
+				button := segments.Segment(i).Grow(1).Basis(0).MinWidth(0).Height(theme.ControlS).Radius(theme.RadiusSM).Label(choice.label)
+				fg := pal().TextSecondary
+				if i == selected {
+					button.Background(pal().SurfaceRaised).Shadow(0, 1, 2, 0, ui.RGBA(26, 23, 18, 0.08))
+					fg = pal().Text
+				} else if button.Hovered() {
+					fg = pal().Text
+				}
+				button.Children(func() { ui.Text(c, choice.label).SingleLine().FontSize(12).FontWeight(500).TextColor(fg) })
+			}
+		})
+		if selected != before {
+			selectValue(choices[selected].value)
 		}
 	})
 }
@@ -154,7 +230,7 @@ func (r *bookReader) chapters(c *ui.Context, chapters []readerChapter, depth int
 func (r *bookReader) page(c *ui.Context, ready, failed bool) {
 	ui.Column(c.Key("page")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Background(pal().Surface).Children(func() {
 		if r.web != nil && !failed {
-			ui.WebView(c.Key("book"), r.web).Grow(1).MinWidth(0).MinHeight(0)
+			ui.WebView(c.Key("book"), r.web).Grow(1).MinWidth(0).MinHeight(0).HandleInput(r.wheelInput)
 		}
 		if ready {
 			return
@@ -180,6 +256,7 @@ func (r *bookReader) page(c *ui.Context, ready, failed bool) {
 }
 
 func (r *bookReader) footer(c *ui.Context, ready bool) {
+	showPaging := r.state.FixedLayout || r.state.PageMode != "scroll"
 	leftIcon, rightIcon := icons.ChevronLeft, icons.ChevronRight
 	leftLabel, rightLabel := locales.ReaderPreviousPage(), locales.ReaderNextPage()
 	leftAction, rightAction := r.previous, r.next
@@ -189,7 +266,9 @@ func (r *bookReader) footer(c *ui.Context, ready bool) {
 	}
 	ui.Row(c.Key("footer")).Height(48).Padding(0, theme.Space16).Gap(theme.Space12).AlignItems(ui.Center).
 		Background(pal().Chrome).BorderWidth(1, 0, 0, 0).BorderColor(pal().BorderSubtle).Children(func() {
-		widgets.IconButton(c.Key("left"), leftIcon, leftLabel, false).Disabled(!ready).OnClick(leftAction)
+		if showPaging {
+			widgets.IconButton(c.Key("left"), leftIcon, leftLabel, false).Disabled(!ready).OnClick(leftAction)
+		}
 		ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space10).AlignItems(ui.Center).Children(func() {
 			if ready && r.state.Position != nil {
 				fraction := min(1, max(0, r.state.Position.Fraction))
@@ -198,6 +277,8 @@ func (r *bookReader) footer(c *ui.Context, ready bool) {
 				ui.Text(c, strconv.Itoa(percent)+"%").Font(theme.FontMono).FontSize(12).TextColor(pal().TextSecondary)
 			}
 		})
-		widgets.IconButton(c.Key("right"), rightIcon, rightLabel, false).Disabled(!ready).OnClick(rightAction)
+		if showPaging {
+			widgets.IconButton(c.Key("right"), rightIcon, rightLabel, false).Disabled(!ready).OnClick(rightAction)
+		}
 	})
 }

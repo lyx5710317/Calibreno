@@ -1506,6 +1506,17 @@
   "readerSmallerText": "Decrease font size",
   "readerLargerText": "Increase font size",
   "readerResetText": "Reset font size",
+  "readerLayout": "Reading layout",
+  "readerFontSize": "Font size",
+  "readerPageMode": "Reading mode",
+  "readerSingleColumn": "Single",
+  "readerDoubleColumn": "Double",
+  "readerScrollMode": "Scroll",
+  "readerWritingMode": "Writing direction",
+  "readerOriginalWritingMode": "Original",
+  "readerHorizontalWritingMode": "Horizontal",
+  "readerVerticalWritingMode": "Vertical",
+  "readerSingleColumnFallback": "Single column at this window size.",
   "readerProgress": "{percent}% read",
   "@readerProgress": {
     "placeholders": {

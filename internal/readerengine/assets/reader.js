@@ -1,5 +1,6 @@
 import { makeBook } from './foliate/view.js'
 import { restrictBookContent } from './book-content.js'
+import { canScrollInside, createWheelPager } from './reader-wheel.js'
 
 const view = document.createElement('foliate-view')
 document.body.append(view)
@@ -11,6 +12,11 @@ let position = null
 let pendingPosition = null
 let saving = null
 let fontSize = 100
+let pageMode = 'single'
+let writingMode = 'original'
+let canSetWritingMode = false
+let reflowing = false
+let layoutAnchor = null
 let activeHref = ''
 let rightToLeft = false
 let navigation = Promise.resolve()
@@ -59,13 +65,18 @@ view.addEventListener('relocate', ({ detail }) => {
     const fraction = Number.isFinite(detail.fraction)
         ? Math.min(1, Math.max(0, detail.fraction))
         : 0
-    position = { locator: detail.cfi ?? '', fraction }
+    if (!reflowing && detail.reason !== 'anchor') layoutAnchor = null
+    position = layoutAnchor ?? { locator: detail.cfi ?? '', fraction }
     activeHref = detail.tocItem?.href ?? ''
     // Initialization can relocate more than once while resolving a saved CFI.
-    if (state !== 'ready') return
+    if (state === 'ready' && !reflowing) savePosition()
+})
+
+function savePosition() {
+    if (!position?.locator) return
     pendingPosition = position
     void flush().catch(err => console.warn('Could not save reading position', err))
-})
+}
 
 view.addEventListener('external-link', event => event.preventDefault())
 
@@ -86,8 +97,8 @@ function keyboard(event) {
     }
     let turn
     switch (event.key) {
-        case 'ArrowLeft': turn = () => view.goLeft(); break
-        case 'ArrowRight': turn = () => view.goRight(); break
+        case 'ArrowLeft': turn = () => rightToLeft ? view.next() : view.prev(); break
+        case 'ArrowRight': turn = () => rightToLeft ? view.prev() : view.next(); break
         case 'ArrowUp':
         case 'PageUp': turn = () => view.prev(); break
         case 'ArrowDown':
@@ -99,19 +110,114 @@ function keyboard(event) {
     void navigate(turn).catch(err => console.warn('Could not turn the page', err))
 }
 
-document.addEventListener('keydown', keyboard)
-view.addEventListener('load', ({ detail }) => detail.doc.addEventListener('keydown', keyboard))
+const turnWithWheel = direction => navigate(() => direction > 0 ? view.next() : view.prev())
+const wheel = createWheelPager({
+    isEnabled: () => state === 'ready' && !reflowing && !view.renderer?.scrolled,
+    turn: turnWithWheel,
+})
+const chapterEdgeWheel = createWheelPager({
+    isEnabled: () => state === 'ready' && !reflowing && view.renderer?.scrolled,
+    turn: turnWithWheel,
+})
 
-function setFontSize(sizePercent) {
-    if (view.isFixedLayout || !Number.isFinite(sizePercent)) return
-    fontSize = Math.min(200, Math.max(70, Math.round(sizePercent)))
-    const style = fontSize === 100 ? ''
-        : `html { font-size: ${fontSize}% !important; } body { font-size: 1rem !important; }`
-    view.renderer?.setStyles?.(style)
+function handleWheel(event) {
+    if (!view.renderer?.scrolled) {
+        wheel(event)
+        return
+    }
+    if (state !== 'ready' || reflowing || event.defaultPrevented || event.ctrlKey ||
+        event.metaKey || event.shiftKey) return
+    const mode = event.deltaMode
+    const { deltaX, deltaY } = event
+    if (!Number.isFinite(deltaY) || !deltaY || Math.abs(deltaX) > Math.abs(deltaY) ||
+        canScrollInside(event, Math.sign(deltaY))) return
+    const pixels = deltaY * (mode === 1 ? 16 : mode === 2 ? view.renderer.size : 1)
+    if (view.renderer.scrollByWheel(pixels)) {
+        if (event.cancelable) event.preventDefault()
+    } else {
+        chapterEdgeWheel(event)
+    }
+}
+
+function bindInput(doc) {
+    doc.addEventListener('keydown', keyboard)
+    doc.addEventListener('wheel', handleWheel, { passive: false })
+}
+
+bindInput(document)
+view.addEventListener('load', ({ detail }) => bindInput(detail.doc))
+
+function validPageMode(mode) {
+    return ['single', 'double', 'scroll'].includes(mode)
+}
+
+function validWritingMode(mode) {
+    return ['original', 'horizontal', 'vertical'].includes(mode)
+}
+
+function readerStyles(size, writing) {
+    const font = size === 100 ? '' :
+        `html { font-size: ${size}% !important; } body { font-size: 1rem !important; }`
+    if (writing === 'original') return font
+    const cssMode = writing === 'vertical' ? 'vertical-rl' : 'horizontal-tb'
+    return `${font}\nhtml, body { writing-mode: ${cssMode} !important; }`
+}
+
+function currentTextPosition() {
+    view.renderer?.flushWheelPosition?.()
+    if (layoutAnchor) return layoutAnchor
+    const { range, index } = view.lastLocation ?? {}
+    if (!range || index == null || !position) return position
+    const point = range.cloneRange()
+    point.collapse(true)
+    return { ...position, locator: view.getCFI(index, point) }
+}
+
+function applyDirection() {
+    rightToLeft = writingMode === 'vertical' || (writingMode === 'original' && view.book.dir === 'rtl')
+}
+
+async function reflow({ size = fontSize, mode = pageMode, writing = writingMode }) {
+    if (state !== 'ready' || view.isFixedLayout) return
+    if (size === fontSize && mode === pageMode && writing === writingMode) return
+    const anchor = currentTextPosition()
+    const target = anchor?.locator ? view.resolveNavigation(anchor.locator) : null
+    if (!target) return
+    reflowing = true
+    layoutAnchor = anchor
+    wheel.reset()
+    chapterEdgeWheel.reset()
+    try {
+        await view.renderer.setReaderLayout(mode, readerStyles(size, writing), target)
+        fontSize = size
+        pageMode = mode
+        writingMode = writing
+        applyDirection()
+        savePosition()
+    } finally {
+        reflowing = false
+    }
+}
+
+function changeLayout(layout) {
+    return navigate(() => reflow(layout())).catch(err => console.warn('Could not change reading layout', err))
+}
+
+function setFontSize(size) {
+    if (!Number.isFinite(size)) return
+    return changeLayout(() => ({ size: Math.min(200, Math.max(70, Math.round(size))) }))
 }
 
 function changeFont(delta) {
-    setFontSize(fontSize + delta)
+    return changeLayout(() => ({ size: Math.min(200, Math.max(70, fontSize + delta)) }))
+}
+
+function setPageMode(mode) {
+    if (validPageMode(mode)) return changeLayout(() => ({ mode }))
+}
+
+function setWritingMode(writing) {
+    if (canSetWritingMode && validWritingMode(writing)) return changeLayout(() => ({ writing }))
 }
 
 function navigate(action) {
@@ -121,14 +227,20 @@ function navigate(action) {
 }
 
 function finish() {
-    return navigation.catch(() => {}).then(flush).then(() => view.isFixedLayout ? 0 : fontSize)
+    return navigation.catch(() => {}).then(() => {
+        view.renderer?.flushWheelPosition?.()
+        return flush()
+    }).then(() => snapshot(false))
 }
 
 async function restore(saved) {
     if (saved?.locator) {
         try {
-            await view.init({ lastLocation: saved.locator })
-            if (position?.locator) return
+            const target = await view.goTo(saved.locator)
+            if (target && position?.locator) {
+                position = layoutAnchor = saved
+                return
+            }
         } catch (err) {
             console.warn('Could not restore the saved locator', err)
         }
@@ -149,11 +261,25 @@ async function start() {
     const book = await makeBook(config.book)
     restrictBookContent(book)
     await view.open(book)
-    setFontSize(config.fontSize)
+    if (!view.isFixedLayout) {
+        canSetWritingMode = config.book.endsWith('.epub') && ['zh', 'ja'].includes(view.language.locale?.language)
+        if (Number.isFinite(config.fontSize)) fontSize = Math.min(200, Math.max(70, Math.round(config.fontSize)))
+        if (validPageMode(config.pageMode)) pageMode = config.pageMode
+        if (canSetWritingMode && validWritingMode(config.writingMode)) writingMode = config.writingMode
+        await view.renderer.setReaderLayout(pageMode, readerStyles(fontSize, writingMode))
+    }
     toc = tableOfContents(book.toc ?? [])
-    rightToLeft = book.dir === 'rtl'
+    applyDirection()
     await restore(config.position)
     state = 'ready'
+}
+
+function snapshot(includeTOC) {
+    return JSON.stringify({
+        status: state, error, toc: includeTOC ? toc : undefined, position,
+        fontSize, fixedLayout: view.isFixedLayout, activeHref, rightToLeft,
+        pageMode, writingMode, canSetWritingMode, doubleSpread: !!view.renderer?.doubleSpread,
+    })
 }
 
 globalThis.calibrenoReader = Object.freeze({
@@ -163,15 +289,15 @@ globalThis.calibrenoReader = Object.freeze({
     get position() { return position },
     get fixedLayout() { return view.isFixedLayout },
     get fontSize() { return fontSize },
-    snapshot: includeTOC => JSON.stringify({
-        status: state, error, toc: includeTOC ? toc : undefined, position,
-        fontSize, fixedLayout: view.isFixedLayout, activeHref, rightToLeft,
-    }),
+    snapshot,
     next: () => navigate(() => view.next()),
     prev: () => navigate(() => view.prev()),
     goTo: href => navigate(() => view.goTo(href)),
     setFontSize,
     changeFont,
+    setPageMode,
+    setWritingMode,
+    nativeWheel: input => handleWheel(input),
     flush,
     finish,
 })

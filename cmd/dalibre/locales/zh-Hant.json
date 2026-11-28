@@ -1088,5 +1088,16 @@
   "readerSmallerText": "縮小字級",
   "readerLargerText": "放大字級",
   "readerResetText": "重設字級",
+  "readerLayout": "閱讀排版",
+  "readerFontSize": "字級",
+  "readerPageMode": "閱讀模式",
+  "readerSingleColumn": "單欄",
+  "readerDoubleColumn": "雙欄",
+  "readerScrollMode": "捲動",
+  "readerWritingMode": "文字方向",
+  "readerOriginalWritingMode": "原書排版",
+  "readerHorizontalWritingMode": "橫排",
+  "readerVerticalWritingMode": "直排",
+  "readerSingleColumnFallback": "目前正文區域以單欄顯示。",
   "readerProgress": "已讀 {percent}%"
 }

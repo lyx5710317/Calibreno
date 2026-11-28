@@ -8,3 +8,8 @@ The included modules are the dependencies of `view.js` for EPUB and MOBI, includ
 - `vendor/fflate.js` is the `esm/browser.js` source in [fflate 0.8.2](https://registry.npmjs.org/fflate/-/fflate-0.8.2.tgz), the version in foliate-js's dependency lockfile. See `vendor/LICENSE.fflate` for its MIT license.
 
 All modules are embedded in the reader engine and loaded locally.
+
+Calibreno's reader controls select the paginator's column count, change
+writing direction before measuring a chapter, and scroll along the reading
+axis. The engine reports relocation reasons so changes in layout can preserve
+a source position without storing an intermediate page.

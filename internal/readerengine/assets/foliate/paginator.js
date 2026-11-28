@@ -442,6 +442,10 @@ export class Paginator extends HTMLElement {
     #locked = false // while true, prevent any further navigation
     #styles
     #styleMap = new WeakMap()
+    #readerColumns = 1
+    #doubleSpread = false
+    #wheelPositionPending = false
+    #settleWheelPosition = debounce(() => this.flushWheelPosition(), 150)
     #mediaQuery = matchMedia('(prefers-color-scheme: dark)')
     #mediaQueryListener
     #scrollBounds
@@ -687,7 +691,6 @@ export class Paginator extends HTMLElement {
 
         const style = getComputedStyle(this.#top)
         const maxInlineSize = parseFloat(style.getPropertyValue('--_max-inline-size'))
-        const maxColumnCount = parseInt(style.getPropertyValue('--_max-column-count-spread'))
         const margin = parseFloat(style.getPropertyValue('--_margin'))
         this.#margin = margin
 
@@ -713,6 +716,7 @@ export class Paginator extends HTMLElement {
 
         const flow = this.getAttribute('flow')
         if (flow === 'scrolled') {
+            this.#doubleSpread = false
             // FIXME: vertical-rl only, not -lr
             this.setAttribute('dir', vertical ? 'rtl' : 'ltr')
             this.#top.style.padding = '0'
@@ -726,7 +730,11 @@ export class Paginator extends HTMLElement {
             return { flow, margin, gap, columnWidth }
         }
 
-        const divisor = Math.min(maxColumnCount, Math.ceil(size / maxInlineSize))
+        // A spread needs enough inline space for two readable columns, even
+        // when the native directory sidebar is open or the window is small.
+        const minColumn = vertical ? 220 : 280
+        const divisor = this.#readerColumns === 2 && size / 2 - gap >= minColumn ? 2 : 1
+        this.#doubleSpread = divisor === 2
         const columnWidth = (size / divisor) - gap
         this.setAttribute('dir', rtl ? 'rtl' : 'ltr')
 
@@ -759,6 +767,39 @@ export class Paginator extends HTMLElement {
     }
     get scrolled() {
         return this.getAttribute('flow') === 'scrolled'
+    }
+    get doubleSpread() { return this.#doubleSpread }
+
+    async setReaderLayout(mode, styles, target) {
+        this.#readerColumns = mode === 'double' ? 2 : 1
+        this.#styles = styles
+        const flow = mode === 'scroll' ? 'scrolled' : 'paginated'
+        this.#top.style.setProperty('--_max-column-count', this.#readerColumns)
+        this.#top.style.setProperty('--_max-column-count-portrait', this.#readerColumns)
+        if (flow !== this.getAttribute('flow')) this.setAttribute('flow', flow)
+        if (this.#view && this.#canGoToIndex(target?.index)) await this.#goTo(target, true)
+    }
+
+    // Keep the wheel advancing along the book's reading axis in scroll mode.
+    // The caller turns to an adjacent chapter after reaching the boundary.
+    scrollByWheel(distance) {
+        if (!this.#view || this.#locked) return true
+        const offset = this.start
+        const limit = Math.max(0, this.viewSize - this.size)
+        if (distance > 0 ? offset >= limit - 2 : offset <= 2) return false
+        const next = Math.min(limit, Math.max(0, offset + distance))
+        this.#justAnchored = false
+        this.#wheelPositionPending = true
+        this.#container[this.scrollProp] = (this.#vertical ? -1 : 1) * next
+        this.#settleWheelPosition()
+        return true
+    }
+
+    flushWheelPosition() {
+        if (this.#wheelPositionPending && this.scrolled && this.#view) {
+            this.#justAnchored = false
+            this.#afterScroll('scroll')
+        }
     }
     get scrollProp() {
         const { scrolled } = this
@@ -948,6 +989,7 @@ export class Paginator extends HTMLElement {
             this.start - size, this.end - size, this.#getRectMapper())
     }
     #afterScroll(reason) {
+        if (reason === 'scroll') this.#wheelPositionPending = false
         const range = this.#getVisibleRange()
         this.#lastVisibleRange = range
         // don't set new anchor if relocation was to scroll to anchor
@@ -971,6 +1013,7 @@ export class Paginator extends HTMLElement {
         this.#index = index
         const hasFocus = this.#view?.document?.hasFocus()
         if (src) {
+            this.#wheelPositionPending = false
             const view = this.#createView()
             const afterLoad = doc => {
                 if (doc.head) {
@@ -999,12 +1042,12 @@ export class Paginator extends HTMLElement {
     #canGoToIndex(index) {
         return index >= 0 && index <= this.sections.length - 1
     }
-    async #goTo({ index, anchor, select}) {
-        if (index === this.#index) await this.#display({ index, anchor, select })
+    async #goTo({ index, anchor, select}, reload = false) {
+        if (index === this.#index && !reload) await this.#display({ index, anchor, select })
         else {
             const oldIndex = this.#index
             const onLoad = detail => {
-                this.sections[oldIndex]?.unload?.()
+                if (index !== oldIndex) this.sections[oldIndex]?.unload?.()
                 this.setStyles(this.#styles)
                 this.dispatchEvent(new CustomEvent('load', { detail }))
             }
@@ -1058,14 +1101,15 @@ export class Paginator extends HTMLElement {
     async #turnPage(dir, distance) {
         if (this.#locked) return
         this.#locked = true
-        const prev = dir === -1
-        const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
-        if (shouldGo) await this.#goTo({
-            index: this.#adjacentIndex(dir),
-            anchor: prev ? () => 1 : () => 0,
-        })
-        if (shouldGo || !this.hasAttribute('animated')) await wait(100)
-        this.#locked = false
+        try {
+            const prev = dir === -1
+            const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
+            const index = shouldGo ? this.#adjacentIndex(dir) : null
+            if (index != null) await this.#goTo({ index, anchor: prev ? () => 1 : () => 0 })
+            if (shouldGo || !this.hasAttribute('animated')) await wait(100)
+        } finally {
+            this.#locked = false
+        }
     }
     prev(distance) {
         return this.#turnPage(-1, distance)

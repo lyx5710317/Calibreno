@@ -31,8 +31,10 @@ type Settings struct {
 	// dragged it to; 0 is the default.
 	EditorSidebar float32 `json:"editorSidebar,omitempty"`
 	// ReaderFontSize is the last reading text scale in percent, with 0 using the default.
-	ReaderFontSize       int  `json:"readerFontSize,omitempty"`
-	ReaderContentsHidden bool `json:"readerContentsHidden,omitempty"`
+	ReaderFontSize       int               `json:"readerFontSize,omitempty"`
+	ReaderContentsHidden bool              `json:"readerContentsHidden,omitempty"`
+	ReaderPageMode       string            `json:"readerPageMode,omitempty"`
+	ReaderWritingModes   map[string]string `json:"readerWritingModes,omitempty"`
 	// Language is the language the user chose Dalibre to show, a tag of
 	// its catalogs; "" follows the system's.
 	Language string `json:"language,omitempty"`

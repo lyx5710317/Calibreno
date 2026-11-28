@@ -36,6 +36,10 @@ type readerKey struct {
 	format  string
 }
 
+func (k readerKey) writingPreferenceKey() string {
+	return fmt.Sprintf("%s/%d/%s", k.library, k.bookID, k.format)
+}
+
 type appReaders struct {
 	windows  map[readerKey]*bookReader
 	store    *readingstate.Store
@@ -51,14 +55,18 @@ type readerChapter struct {
 }
 
 type readerViewState struct {
-	Status      string                 `json:"status"`
-	Error       string                 `json:"error"`
-	TOC         []readerChapter        `json:"toc"`
-	Position    *readingstate.Position `json:"position"`
-	FontSize    int                    `json:"fontSize"`
-	FixedLayout bool                   `json:"fixedLayout"`
-	ActiveHref  string                 `json:"activeHref"`
-	RightToLeft bool                   `json:"rightToLeft"`
+	Status            string                 `json:"status"`
+	Error             string                 `json:"error"`
+	TOC               []readerChapter        `json:"toc"`
+	Position          *readingstate.Position `json:"position"`
+	FontSize          int                    `json:"fontSize"`
+	FixedLayout       bool                   `json:"fixedLayout"`
+	ActiveHref        string                 `json:"activeHref"`
+	RightToLeft       bool                   `json:"rightToLeft"`
+	PageMode          string                 `json:"pageMode"`
+	WritingMode       string                 `json:"writingMode"`
+	CanSetWritingMode bool                   `json:"canSetWritingMode"`
+	DoubleSpread      bool                   `json:"doubleSpread"`
 }
 
 type bookReader struct {
@@ -72,6 +80,7 @@ type bookReader struct {
 
 	state        readerViewState
 	showContents bool
+	showLayout   bool
 	session      *readerhost.Session
 	cancel       context.CancelFunc
 	commands     chan string
@@ -128,9 +137,17 @@ func (a *App) openBookReader(lib *calibre.Library, b *calibre.Book, file calibre
 		fontSize = readerDefaultFont
 	}
 	fontSize = min(readerMaxFont, max(readerMinFont, fontSize))
+	pageMode := a.settings.ReaderPageMode
+	if !validReaderPageMode(pageMode) {
+		pageMode = "single"
+	}
+	writingMode := a.settings.ReaderWritingModes[key.writingPreferenceKey()]
+	if !validReaderWritingMode(writingMode) {
+		writingMode = "original"
+	}
 	r := &bookReader{
 		a: a, key: key, book: b, file: file, format: format,
-		state:        readerViewState{Status: readerStarting, FontSize: fontSize},
+		state:        readerViewState{Status: readerStarting, FontSize: fontSize, PageMode: pageMode, WritingMode: writingMode},
 		showContents: !a.settings.ReaderContentsHidden,
 		commands:     make(chan string, 16),
 	}
@@ -161,7 +178,10 @@ func (a *App) openBookReader(lib *calibre.Library, b *calibre.Book, file calibre
 		return
 	}
 
-	source := readerhost.Source{Path: file.Path, Format: format, Library: library, BookID: b.ID, FontSize: fontSize}
+	source := readerhost.Source{
+		Path: file.Path, Format: format, Library: library, BookID: b.ID,
+		FontSize: fontSize, PageMode: pageMode, WritingMode: writingMode,
+	}
 	store := a.readers.store
 	a.run(func() {
 		s, err := readerhost.Open(source, readerengine.Assets, store)
@@ -187,8 +207,9 @@ func (a *App) openBookReader(lib *calibre.Library, b *calibre.Book, file calibre
 func (r *bookReader) attach(s *readerhost.Session) {
 	r.session = s
 	web, err := r.win.NewWebView(mygo.WebViewOptions{
-		Page:            mygo.PageOptions{Untrusted: true},
-		BackgroundColor: "#ffffff",
+		Page:              mygo.PageOptions{Untrusted: true},
+		BackgroundColor:   "#ffffff",
+		ScrollToContainer: readerNativeWheel,
 	})
 	if err != nil {
 		r.fail(err)
@@ -250,9 +271,7 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page) {
 				last = state
 				r.win.Update(func() {
 					if !r.closed && !r.closing {
-						if state.Status == readerReady && !state.FixedLayout {
-							r.rememberFont(state.FontSize)
-						}
+						r.rememberLayout(state)
 						r.state = state
 						if state.Status == readerError {
 							if state.Error == "Book is protected by DRM" {
@@ -325,12 +344,57 @@ func (r *bookReader) resetFont() {
 	}
 }
 
-func (r *bookReader) rememberFont(size int) {
-	if size < readerMinFont || size > readerMaxFont || size == r.state.FontSize || size == r.a.settings.ReaderFontSize {
+func validReaderPageMode(mode string) bool {
+	return mode == "single" || mode == "double" || mode == "scroll"
+}
+
+func validReaderWritingMode(mode string) bool {
+	return mode == "original" || mode == "horizontal" || mode == "vertical"
+}
+
+func (r *bookReader) setPageMode(mode string) {
+	if !r.state.FixedLayout && validReaderPageMode(mode) {
+		r.action(fmt.Sprintf("setPageMode(%q)", mode))
+	}
+}
+
+func (r *bookReader) setWritingMode(mode string) {
+	if r.state.CanSetWritingMode && validReaderWritingMode(mode) {
+		r.action(fmt.Sprintf("setWritingMode(%q)", mode))
+	}
+}
+
+// Remember changes the renderer accepted. Receiving an unchanged setting from
+// another open reader must not undo preferences made in this window.
+func (r *bookReader) rememberLayout(state readerViewState) {
+	if state.Status != readerReady || state.FixedLayout {
 		return
 	}
-	r.a.settings.ReaderFontSize = size
-	_ = r.a.settings.Save()
+	settings := r.a.settings
+	changed := false
+	if size := state.FontSize; size >= readerMinFont && size <= readerMaxFont && size != r.state.FontSize && size != settings.ReaderFontSize {
+		settings.ReaderFontSize = size
+		changed = true
+	}
+	if mode := state.PageMode; validReaderPageMode(mode) && mode != r.state.PageMode && mode != settings.ReaderPageMode {
+		settings.ReaderPageMode = mode
+		changed = true
+	}
+	if mode := state.WritingMode; state.CanSetWritingMode && validReaderWritingMode(mode) && mode != r.state.WritingMode {
+		key := r.key.writingPreferenceKey()
+		if mode == "original" {
+			delete(settings.ReaderWritingModes, key)
+		} else {
+			if settings.ReaderWritingModes == nil {
+				settings.ReaderWritingModes = make(map[string]string)
+			}
+			settings.ReaderWritingModes[key] = mode
+		}
+		changed = true
+	}
+	if changed {
+		_ = settings.Save()
+	}
 }
 
 func (r *bookReader) openExternally() {
@@ -389,27 +453,30 @@ func (r *bookReader) beforeClose(event *mygo.CloseEvent) {
 	r.stopWatching()
 	page := r.web.Page()
 	go func() {
-		fontSize := flushReader(page)
-		r.win.Update(func() { r.closeAfterFlush(fontSize) })
+		layout := flushReader(page)
+		r.win.Update(func() { r.closeAfterFlush(layout) })
 	}()
 }
 
-func (r *bookReader) closeAfterFlush(fontSize int) {
+func (r *bookReader) closeAfterFlush(layout readerViewState) {
 	if !r.closed {
-		r.rememberFont(fontSize)
+		r.rememberLayout(layout)
 		r.flushed = true
 		r.win.Close()
 	}
 }
 
 // flushReader waits briefly for the current page turn and its last write. Its
-// return value captures a font adjustment made just before the window closed.
-func flushReader(page *mygo.Page) int {
+// return value captures a layout adjustment made just before closing.
+func flushReader(page *mygo.Page) readerViewState {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	value, _ := page.EvalContext(ctx, "globalThis.calibrenoReader?.finish()")
-	size, _ := value.(float64)
-	return int(size)
+	var layout readerViewState
+	if encoded, ok := value.(string); ok {
+		_ = json.Unmarshal([]byte(encoded), &layout)
+	}
+	return layout
 }
 
 // OnBeforeQuit fires before native window closure. Flush all open readers in
@@ -436,8 +503,8 @@ func (a *App) flushReadersBeforeQuit(event *mygo.QuitEvent) {
 		var wg sync.WaitGroup
 		for r, page := range pages {
 			wg.Go(func() {
-				fontSize := flushReader(page)
-				mygo.RunOnMain(func() { r.closeAfterFlush(fontSize) })
+				layout := flushReader(page)
+				mygo.RunOnMain(func() { r.closeAfterFlush(layout) })
 			})
 		}
 		wg.Wait()

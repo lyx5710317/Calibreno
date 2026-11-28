@@ -1223,5 +1223,16 @@
   "readerSmallerText": "缩小字号",
   "readerLargerText": "放大字号",
   "readerResetText": "重置字号",
+  "readerLayout": "阅读排版",
+  "readerFontSize": "字号",
+  "readerPageMode": "阅读模式",
+  "readerSingleColumn": "单栏",
+  "readerDoubleColumn": "双栏",
+  "readerScrollMode": "滚动",
+  "readerWritingMode": "文字方向",
+  "readerOriginalWritingMode": "原书排版",
+  "readerHorizontalWritingMode": "横排",
+  "readerVerticalWritingMode": "竖排",
+  "readerSingleColumnFallback": "当前正文区域以单栏显示。",
   "readerProgress": "已读 {percent}%"
 }
