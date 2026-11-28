@@ -71,6 +71,7 @@ func main() {
 	a.ShutdownConversion()
 	a.ShutdownUSBTransfer()
 	a.ShutdownWeRead()
+	a.ShutdownReader()
 	if err != nil {
 		log.Fatal(err)
 	}
