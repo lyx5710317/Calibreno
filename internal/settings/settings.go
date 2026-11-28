@@ -18,10 +18,13 @@ type Settings struct {
 	// LibraryIDs are the folders of the libraries opened, by their ids,
 	// for book links.
 	LibraryIDs map[string]string `json:"libraryIds,omitempty"`
-	ListView   bool              `json:"listView"`
-	HideDetail bool              `json:"hideDetail"`
-	Sort       int               `json:"sort"`
-	Descending bool              `json:"descending"`
+	// ListView preserves the existing grid/list preference. BookViewMode
+	// stores the cover choice when that preference is not used.
+	ListView     bool     `json:"listView"`
+	BookViewMode BookView `json:"bookView,omitempty"`
+	HideDetail   bool     `json:"hideDetail"`
+	Sort         int      `json:"sort"`
+	Descending   bool     `json:"descending"`
 	// KeepNames names books' folders and files in the script of their
 	// titles and authors, not calibre's ASCII transliteration.
 	KeepNames bool `json:"keepNames,omitempty"`
@@ -70,6 +73,36 @@ type Settings struct {
 	BOOXAddress string `json:"booxAddress,omitempty"`
 
 	path string
+}
+
+// BookView identifies a layout for a collection of books.
+type BookView string
+
+const (
+	BookViewGrid  BookView = "grid"
+	BookViewList  BookView = "list"
+	BookViewCover BookView = "cover"
+)
+
+// BookView returns the saved layout, defaulting to the grid.
+func (s *Settings) BookView() BookView {
+	if s.ListView {
+		return BookViewList
+	}
+	if s.BookViewMode == BookViewCover {
+		return BookViewCover
+	}
+	return BookViewGrid
+}
+
+// SetBookView updates the layout while retaining the grid/list preference
+// understood by earlier releases.
+func (s *Settings) SetBookView(mode BookView) {
+	s.ListView = mode == BookViewList
+	s.BookViewMode = ""
+	if mode == BookViewCover {
+		s.BookViewMode = BookViewCover
+	}
 }
 
 // Email is the Kindles books are emailed to and the account they are

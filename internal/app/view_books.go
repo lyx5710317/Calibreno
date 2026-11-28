@@ -24,17 +24,21 @@ import (
 const (
 	shelfBayH   = 228 // the tallest cover, lifted, with air above it
 	shelfPlankH = 12  // a board: lit top, front face, bottom lip
-	shelfLabelH = 76
+	shelfLabelH = 56
 	// shelfReach is how far a slot's board and shadows reach past its cell,
 	// over the cell's border and half the gap, so the boards of a row join.
 	shelfReach = 6
 	gridCellH  = shelfBayH + shelfPlankH + shelfLabelH + 4 // + the cell's border
 
 	coverMinH, coverMaxH = 160, 210
+
+	compactCoverW = 96
+	compactCoverH = 134
+	compactCellW  = compactCoverW + theme.Space8 + 4
+	compactCellH  = compactCoverH + theme.Space8 + 4
 )
 
-// shelf is a list of books the grid and the list show: the library's, or
-// a reader's. It holds where their state is and what a book does.
+// shelf holds the books' view state and actions for the library or a reader.
 type shelf struct {
 	grid      *ui.GridState
 	table     *ui.ListState
@@ -64,21 +68,39 @@ func (a *App) libraryShelf() shelf {
 	}
 }
 
-func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book) {
+func (a *App) bookView(c *ui.Context, s shelf, shown []*calibre.Book) {
+	mode := a.settings.BookView()
+	if mode == settings.BookViewList {
+		a.listView(c, s, shown)
+		return
+	}
+	a.gridView(c, s, shown, mode == settings.BookViewCover)
+}
+
+func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book, coversOnly bool) {
 	s.grid.Key = func(i int) any { return shown[i].ID }
 	s.grid.Selection = s.chosen
 	s.grid.Selected = s.cur
 	s.grid.Label = func(i int) string { return shown[i].Title }
-	// The grid tints and outlines its chosen cells; on the shelf a book
-	// shows it by being pulled out instead, so its cells stay clear.
 	base := c.Theme()
 	tt := *base
-	tt.Accent, tt.InactiveAccent, tt.SurfaceHover, tt.SurfacePressed, tt.Border = ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent
-	tt.Radius = 0
+	width, height := float32(theme.CardW), float32(gridCellH)
+	if coversOnly {
+		width, height = compactCellW, compactCellH
+	} else {
+		// On the shelf a chosen book is pulled out, so its cell stays clear.
+		tt.Accent, tt.InactiveAccent, tt.SurfaceHover, tt.SurfacePressed, tt.Border = ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent
+		tt.Radius = 0
+	}
 	var g ui.Element
 	ui.Themed(c, &tt).Grow(1).MinHeight(0).Background(ui.Transparent).AlignItems(ui.Stretch).Children(func() {
-		g = ui.GridView(c, s.grid, len(shown), theme.CardW, gridCellH, func(i int) {
-			a.shelfSlot(c, s, base, shown[i], i == len(shown)-1)
+		g = ui.GridView(c, s.grid, len(shown), width, height, func(i int) {
+			b := shown[i]
+			if coversOnly {
+				compactCoverSlot(c, s, b)
+			} else {
+				a.shelfSlot(c, s, base, b, i == len(shown)-1)
+			}
 		}).Grow(1).Margin(theme.Space8, theme.Space32, 0, theme.Space32).Label(locales.BooksLabel())
 	})
 	a.gridBounds = g.Bounds()
@@ -87,6 +109,21 @@ func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book) {
 			s.open(shown[i])
 		}
 	}
+}
+
+func compactCoverSlot(c *ui.Context, s shelf, b *calibre.Book) {
+	ui.Column(c).Fill().Center().Tooltip(b.Title).ContextMenu(s.menu(b)).Children(func() {
+		bmp := s.cover(b, compactCoverH*2)
+		w, h := float32(compactCoverW), float32(compactCoverH)
+		if bmp != nil {
+			bw, bh := bmp.Size()
+			if bw > 0 && bh > 0 {
+				scale := min(w/float32(bw), h/float32(bh))
+				w, h = float32(bw)*scale, float32(bh)*scale
+			}
+		}
+		coverOf(c, b, bmp, w, h, false)
+	})
 }
 
 // shelfSlot builds a book standing on its board, with its title below; the

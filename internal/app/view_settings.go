@@ -135,13 +135,8 @@ func (a *App) generalPane(c *ui.Context) {
 		})
 		widgets.Hairline(c)
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
-			heading(c, locales.SettingsShowListTitle(), locales.SettingsShowListBody())
-			on := a.settings.ListView
-			ui.Switch(c, &on).Label(locales.SettingsShowListTitle())
-			if on != a.settings.ListView {
-				a.settings.ListView = on
-				a.saveSettings()
-			}
+			heading(c, locales.MainViewToggleLabel(), "")
+			a.viewToggle(c)
 		})
 		widgets.Hairline(c)
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {

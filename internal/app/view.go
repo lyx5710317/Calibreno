@@ -14,6 +14,7 @@ import (
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
 	"dalibre/internal/catalog"
+	"dalibre/internal/settings"
 )
 
 // view builds the window from the state, every frame.
@@ -436,7 +437,13 @@ func (a *App) toolbar(c *ui.Context) {
 	if !a.detailShown() {
 		right += c.TitleBar().Right
 	}
-	ui.Row(c).Height(theme.ToolbarHeight).Padding(0, right, 0, theme.Space32).Gap(theme.Space8).AlignItems(ui.Center).DragWindow().Children(func() {
+	w := a.mainBox.Bounds(c).W
+	noTitle, compact := w > 0 && w < 640, w > 0 && w < 540
+	left, gap := float32(theme.Space32), float32(theme.Space8)
+	if compact {
+		left, gap = theme.Space16, theme.Space4
+	}
+	ui.Row(c).Height(theme.ToolbarHeight).Padding(0, right, 0, left).Gap(gap).AlignItems(ui.Center).DragWindow().Children(func() {
 		title, count := Name, ""
 		if a.lib != nil {
 			title, count = a.viewTitle(), groupDigits(len(a.visible()))
@@ -449,8 +456,6 @@ func (a *App) toolbar(c *ui.Context) {
 		// open) the controls come first: the search field gives up width,
 		// the title goes (the sidebar still names the view) and Add books
 		// keeps only its icon, so nothing runs under the detail panel.
-		w := a.mainBox.Bounds(c).W
-		noTitle, compact := w > 0 && w < 640, w > 0 && w < 540
 		ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space8).AlignItems(ui.Baseline).Children(func() {
 			if noTitle {
 				return
@@ -475,7 +480,9 @@ func (a *App) toolbar(c *ui.Context) {
 		a.sharingButton(c)
 		a.agentsButton(c)
 		a.pluginsButton(c)
-		ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
+		if !compact {
+			ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
+		}
 		label := locales.CommonAddBooks()
 		if compact {
 			label = ""
@@ -490,17 +497,20 @@ func (a *App) toolbar(c *ui.Context) {
 	})
 }
 
-// listControls are the toolbar's controls for the list of books: search,
-// grid or list, and the order.
+// listControls are the toolbar's search, layout, and sort controls.
 func (a *App) listControls(c *ui.Context) {
 	a.queryControls(c, &a.query, a.saveSettings, func() { a.curID = 0 })
 }
 
-// queryControls are the search field, grid or list, and the order, of the
+// queryControls are the search field, layout, and sort order of the
 // list of books q selects: sorted is told when the order changes, searched
 // when the search does.
 func (a *App) queryControls(c *ui.Context, q *catalog.Query, sorted, searched func()) {
-	ui.SearchField(c, &q.Search).Placeholder(locales.MainSearchPlaceholder()).Label(locales.MainSearchLabel()).Width(260).Shrink(1).MinWidth(104).Bind(&a.searchFocus).OnChange(searched)
+	minSearch := float32(104)
+	if w := a.mainBox.Bounds(c).W; w > 0 && w < 540 {
+		minSearch = 88
+	}
+	ui.SearchField(c, &q.Search).Placeholder(locales.MainSearchPlaceholder()).Label(locales.MainSearchLabel()).Width(260).Shrink(1).MinWidth(minSearch).Bind(&a.searchFocus).OnChange(searched)
 	a.viewToggle(c)
 	sort := widgets.IconButton(c, icons.Sort, locales.MainSortButton(sortLabel(q.Sort)), false)
 	sort.PopoverMenuButton(func(m *ui.Menu) {
@@ -538,16 +548,29 @@ func (a *App) viewTitle() string {
 	return f.Value
 }
 
-// viewToggle is the ViewToggle component: grid or list.
+// viewToggle is the ViewToggle component for the book layout.
 func (a *App) viewToggle(c *ui.Context) {
-	sel := 0
-	if a.settings.ListView {
-		sel = 1
+	options := [...]struct {
+		mode  settings.BookView
+		label string
+		icon  *ui.SVG
+	}{
+		{settings.BookViewGrid, locales.MainViewGrid(), icons.Grid},
+		{settings.BookViewCover, locales.MainViewCover(), icons.BookOpen},
+		{settings.BookViewList, locales.MainViewList(), icons.List},
 	}
-	seg := ui.SegmentedBase(c, &sel, 2)
+	current := a.settings.BookView()
+	sel := 0
+	for i, option := range options {
+		if option.mode == current {
+			sel = i
+			break
+		}
+	}
+	seg := ui.SegmentedBase(c, &sel, len(options))
 	seg.Track.Padding(theme.Space2).Gap(theme.Space2).Radius(theme.RadiusSM).Background(pal().Subtle).Label(locales.MainViewToggleLabel()).Children(func() {
-		for i, ic := range []*ui.SVG{icons.Grid, icons.List} {
-			s := seg.Segment(i).Size(36, 28).Radius(theme.RadiusXS).Center().Label([]string{locales.MainViewGrid(), locales.MainViewList()}[i])
+		for i, option := range options {
+			s := seg.Segment(i).Size(32, 28).Radius(theme.RadiusXS).Center().Label(option.label).Tooltip(option.label)
 			fg := pal().IconMuted
 			if i == sel {
 				s.Background(pal().SurfaceRaised).Shadow(0, 1, 2, 0, ui.RGBA(26, 23, 18, 0.08))
@@ -555,11 +578,11 @@ func (a *App) viewToggle(c *ui.Context) {
 			} else if s.Hovered() {
 				fg = pal().Text
 			}
-			s.TextColor(fg).Children(func() { ui.Icon(c, ic).FontSize(16) })
+			s.TextColor(fg).Children(func() { ui.Icon(c, option.icon).FontSize(16) })
 		}
 	})
-	if (sel == 1) != a.settings.ListView {
-		a.settings.ListView = sel == 1
+	if options[sel].mode != current {
+		a.settings.SetBookView(options[sel].mode)
 		a.saveSettings()
 	}
 }
@@ -586,11 +609,7 @@ func (a *App) mainContent(c *ui.Context) {
 		return
 	}
 	a.syncCur(shown)
-	if a.settings.ListView {
-		a.listView(c, a.libraryShelf(), shown)
-	} else {
-		a.gridView(c, a.libraryShelf(), shown)
-	}
+	a.bookView(c, a.libraryShelf(), shown)
 	a.adoptCur()
 }
 

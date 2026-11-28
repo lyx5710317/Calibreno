@@ -3923,6 +3923,16 @@ func (msgs Messages) MainViewList() string {
 	return Catalog.Format(msgs.locale, "mainViewList", nil)
 }
 
+// MainViewCover says "Cover"
+// in the language the app shows.
+func MainViewCover() string { return In(i18n.Locale()).MainViewCover() }
+
+// MainViewCover says "Cover"
+// in the language of msgs.
+func (msgs Messages) MainViewCover() string {
+	return Catalog.Format(msgs.locale, "mainViewCover", nil)
+}
+
 // MainOpeningLibrary says "Opening library…"
 // in the language the app shows.
 func MainOpeningLibrary() string { return In(i18n.Locale()).MainOpeningLibrary() }

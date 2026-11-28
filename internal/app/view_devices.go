@@ -150,7 +150,7 @@ func (a *App) deviceToolbar(c *ui.Context, v *deviceView) {
 	})
 }
 
-// deviceShelf is a reader's books, for the grid and the list.
+// deviceShelf provides a reader's book state and actions.
 func (a *App) deviceShelf(v *deviceView) shelf {
 	return shelf{
 		grid: &v.grid, table: &v.table, tableSort: &v.tableSort, layout: &v.tableLayout, chosen: &v.chosen, cur: &v.cur, query: &v.query,
@@ -182,11 +182,7 @@ func (a *App) deviceContent(c *ui.Context, v *deviceView) {
 	}
 	// The row the grid or list moved to is the book the detail shows.
 	v.cur = slices.IndexFunc(shown, func(b *calibre.Book) bool { return b.ID == v.curID })
-	if a.settings.ListView {
-		a.listView(c, a.deviceShelf(v), shown)
-	} else {
-		a.gridView(c, a.deviceShelf(v), shown)
-	}
+	a.bookView(c, a.deviceShelf(v), shown)
 	if v.cur >= 0 && v.cur < len(shown) {
 		v.curID = shown[v.cur].ID
 	} else {
