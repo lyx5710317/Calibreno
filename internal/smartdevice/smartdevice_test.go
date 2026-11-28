@@ -249,14 +249,14 @@ func TestSendBooks(t *testing.T) {
 	png.Encode(&cover, image.NewRGBA(image.Rect(0, 0, 300, 480)))
 	coverFile := filepath.Join(dir, "cover.png")
 	os.WriteFile(coverFile, cover.Bytes(), 0o644)
-	var sent []int
-	err := d.Send([]Book{
+	var progress []int
+	sent, err := d.Send([]Book{
 		{Path: pdf, Format: "PDF", UUID: "u-big", Title: "Too Big"},
 		{Path: filepath.Join(dir, "missing.epub"), Format: "EPUB", UUID: "u-gone", Title: "Gone"},
 		{Path: epub, Format: "EPUB", UUID: "u-new", Title: "三体", Authors: []string{"刘慈欣"}, AuthorSort: "Liu, Cixin",
 			Tags: []string{"SF"}, Series: "Remembrance", SeriesIndex: 1, LastModified: time.Date(2024, 5, 1, 12, 0, 0, 0, time.UTC),
 			Cover: coverFile},
-	}, func(n int) { sent = append(sent, n) })
+	}, func(n int) { progress = append(progress, n) })
 	var refused *RefusedError
 	if !errors.As(err, &refused) || refused.Title != "Too Big" || refused.Message != "No space left on device" {
 		t.Fatalf("Send error = %v, want the refused book's", err)
@@ -264,8 +264,8 @@ func TestSendBooks(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Send error = %v, want the missing file's too", err)
 	}
-	if len(sent) != 3 || sent[2] != 3 {
-		t.Fatalf("progress = %v", sent)
+	if sent != 1 || len(progress) != 3 || progress[2] != 3 {
+		t.Fatalf("sent = %d, progress = %v", sent, progress)
 	}
 	r.mu.Lock()
 	got := r.inbox["Liu, Cixin/三体 - 刘慈欣.epub"]
@@ -292,8 +292,8 @@ func TestSendBooks(t *testing.T) {
 	}
 
 	// The connection still works after a refusal and a missing file.
-	if err := d.Send([]Book{{Path: pdf, Format: "PDF", UUID: "u-pdf", Title: "Small"}}, nil); err != nil {
-		t.Fatal(err)
+	if sent, err := d.Send([]Book{{Path: pdf, Format: "PDF", UUID: "u-pdf", Title: "Small"}}, nil); err != nil || sent != 1 {
+		t.Fatalf("second send: sent %d, %v", sent, err)
 	}
 
 	// Another reader is told calibre is busy.
@@ -318,6 +318,23 @@ func TestPassword(t *testing.T) {
 	waitFor(t, "the reader to connect", func() bool { return s.Device() != nil })
 	if s.Err() != nil {
 		t.Fatalf("Err = %v after a reader connected", s.Err())
+	}
+}
+
+func TestSendWithoutFinalResponse(t *testing.T) {
+	s, _ := listen(t, Config{})
+	r := dialReader(t, s.Port(), &fakeReader{})
+	waitFor(t, "the reader to connect", func() bool { return s.Device() != nil })
+	file := filepath.Join(t.TempDir(), "book.epub")
+	if err := os.WriteFile(file, []byte("epub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sent, err := s.Device().Send([]Book{{Path: file, Format: "EPUB", Title: "Book"}}, func(done int) {
+		// The stream was written, but the reader has not answered the final request.
+		r.conn.Close()
+	})
+	if sent != 0 || !errors.Is(err, ErrGone) {
+		t.Fatalf("sent = %d, err = %v", sent, err)
 	}
 }
 

@@ -217,7 +217,7 @@ func (a *App) deviceStatus() (string, bool) {
 	case st == nil || st.srv == nil:
 		return locales.SettingsStarting(), false
 	case st.sending > 0:
-		return locales.WirelessSending(st.sent+1, st.sending), false
+		return locales.WirelessSending(min(st.sent+1, st.sending), st.sending), false
 	}
 	if d := st.srv.Device(); d != nil {
 		return locales.WirelessConnected(d.Count(), d.Info().Name), false
@@ -251,6 +251,7 @@ func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
 	}
 	st.sending, st.sent = len(books), 0
 	device := dev.Info().Name
+	a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.DeviceSending(device), 0, len(books), nil
 	a.run(func() {
 		var send []smartdevice.Book
 		var unreadable []string
@@ -269,13 +270,25 @@ func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
 			db.Cover = coverFile(lib, b)
 			send = append(send, db)
 		}
-		a.post(func() { st.sending = len(send) })
+		skipped := len(unreadable)
+		a.post(func() {
+			if len(send) > 0 {
+				st.sending = len(send)
+			}
+			a.busyDone = skipped
+		})
+		var sent int
 		var err error
 		if len(send) > 0 {
-			err = dev.Send(send, func(n int) { a.post(func() { st.sent = n }) })
+			sent, err = dev.Send(send, func(done int) {
+				a.post(func() {
+					st.sent, a.busyDone = done, skipped+done
+				})
+			})
 		}
 		a.post(func() {
 			st.sending, st.sent = 0, 0
+			a.busy, a.busyDone, a.busyTotal, a.busyStop = "", 0, 0, nil
 			if errors.Is(err, smartdevice.ErrGone) || errors.Is(err, smartdevice.ErrTimeout) {
 				a.toastError(errors.New(locales.WirelessLost(device)))
 				return
@@ -297,8 +310,8 @@ func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
 			if len(unreadable) > 0 {
 				a.toastError(errors.New(locales.WirelessNoFormat(strings.Join(unreadable, ", "), device)))
 			}
-			if n := len(send) - len(errs); n > 0 {
-				a.toast("%s", locales.WirelessSent(n, device))
+			if sent > 0 {
+				a.toast("%s", locales.WirelessSent(sent, device))
 			}
 		})
 	})

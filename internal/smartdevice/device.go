@@ -490,37 +490,39 @@ func (e *RefusedError) Error() string {
 	return e.Title + ": " + e.Message
 }
 
-// Send sends books to the reader, one after the other, calling sent with
-// how many are done after each. A book that can't be read or that the
-// reader refuses is skipped and its error returned with the others'; when
-// the reader goes, Send stops.
-func (d *Device) Send(books []Book, sent func(n int)) error {
+// Send streams books to the reader, calling progress with how many it has
+// processed. It skips unreadable or refused books and returns their errors.
+// The sent count is reported after the reader responds following the stream.
+func (d *Device) Send(books []Book, progress func(done int)) (int, error) {
 	// Told after the exchange ends, so whoever is told can start another.
 	defer d.s.changed()
 	d.begin()
 	defer d.end()
+	var sent int
 	var errs []error
 	for i, b := range books {
 		err := d.sendBook(b, i, len(books))
 		var refused *RefusedError
 		var pathErr *os.PathError
 		switch {
+		case err == nil:
+			sent++
 		case errors.As(err, &refused):
 			refused.Title = b.Title
 			errs = append(errs, err)
 		case errors.As(err, &pathErr):
 			errs = append(errs, err)
-		case err != nil:
-			return errors.Join(append(errs, err)...)
+		default:
+			return 0, errors.Join(append(errs, err)...)
 		}
-		if sent != nil {
-			sent(i + 1)
+		if progress != nil {
+			progress(i + 1)
 		}
 	}
 	if err := d.readFreeSpace(); err != nil {
-		errs = append(errs, err)
+		return 0, errors.Join(append(errs, err)...)
 	}
-	return errors.Join(errs...)
+	return sent, errors.Join(errs...)
 }
 
 func (d *Device) sendBook(b Book, i, total int) error {

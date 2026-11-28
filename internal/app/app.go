@@ -433,7 +433,7 @@ func (a *App) openLibrary(root string) {
 		a.toast("%s", locales.BooxSwitchBusy())
 		return
 	}
-	if a.weRead.busy || a.dev != nil && a.dev.sending != nil {
+	if a.weRead.busy || a.dev != nil && a.dev.sending != nil || a.device != nil && a.device.sending > 0 {
 		a.toast("%s", locales.DeviceTransferSwitchBusy())
 		return
 	}
