@@ -6,6 +6,8 @@ shows, so write them for readers of the app. `mygo build` needs a
 
 ## Unreleased
 
+- 微信读书支持官网扫码登录后直接发送 EPUB，记录导入结果，并在结果待核对时提示检查书架。
+
 ## 0.8.3
 
 - 已绑定豆瓣书页的书籍，可以从详情栏的书名下方直接打开对应页面。
