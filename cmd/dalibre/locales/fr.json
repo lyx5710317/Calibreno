@@ -920,7 +920,7 @@
   "wirelessRefused": "Non envoyé : {reason}",
   "wirelessLost": "{device} s’est déconnecté",
   "wirelessBody": "Connectez l’ordinateur et la liseuse au même réseau local. Dans KOReader, touchez le haut de l’écran, puis ouvrez 🔧 Outils → Calibre → Paramètres Wi-Fi → Adresse du serveur → Manuelle.",
-  "wirelessNote": "Saisissez l’adresse IPv4 locale de l’ordinateur qui exécute Calibreno et le port affiché ci-dessus. Si un mot de passe est activé, saisissez le même dans « Définir le mot de passe ». Revenez à Calibre → Connecter, puis choisissez un dossier de réception à la première connexion. Envoyez les livres vers KOReader depuis le menu du livre. BOOXDrop se configure dans l’onglet BOOX.",
+  "wirelessNote": "Saisissez l’adresse IPv4 locale de l’ordinateur qui exécute Calibreno et le port affiché ci-dessus. Si un mot de passe est activé, saisissez le même dans « Définir le mot de passe ». Revenez à Calibre → Connecter, puis choisissez un dossier de réception à la première connexion. Envoyez les livres vers KOReader depuis le menu du livre.",
   "wirelessConnectionFailed": "Échec de la connexion à KOReader : {reason}",
   "wirelessRequirePassword": "Demander un mot de passe",
   "wirelessRemoveFrom": "Retirer de {device}",

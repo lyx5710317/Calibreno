@@ -898,7 +898,7 @@
   "wirelessRefused": "未发送：{reason}",
   "wirelessLost": "{device} 已断开连接",
   "wirelessBody": "让电脑和阅读器连接到同一个局域网。在 KOReader 轻点屏幕上方打开菜单，然后点 🔧 工具 → Calibre → 无线网络设置，选择「服务器地址 → 手动」。",
-  "wirelessNote": "IP 地址填运行 Calibreno 的电脑的局域网 IPv4，端口填上方显示的端口。若启用了密码，在 KOReader 的「设置密码」里填写相同的密码。返回「Calibre → 打开连接」，首次连接时选择接收文件夹。连接成功后，在书籍菜单中选择「传输 → KOReader」。BOOXDrop 请在「BOOX」标签页设置。",
+  "wirelessNote": "IP 地址填运行 Calibreno 的电脑的局域网 IPv4，端口填上方显示的端口。若启用了密码，在 KOReader 的「设置密码」里填写相同的密码。返回「Calibre → 打开连接」，首次连接时选择接收文件夹。连接成功后，在书籍菜单中选择「传输 → KOReader」。",
   "wirelessConnectionFailed": "KOReader 连接失败：{reason}",
   "wirelessRequirePassword": "需要密码",
   "wirelessRemoveFrom": "从 {device} 移除",

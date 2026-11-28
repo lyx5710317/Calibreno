@@ -920,7 +920,7 @@
   "wirelessRefused": "Não enviado: {reason}",
   "wirelessLost": "{device} desconectou",
   "wirelessBody": "Conecte o computador e o leitor à mesma rede local. No KOReader, toque no topo da tela e abra 🔧 Ferramentas → Calibre → Configurações de conexão sem fio → Endereço do servidor → Manual.",
-  "wirelessNote": "Digite o endereço IPv4 local do computador que executa o Calibreno e a porta exibida acima. Se você ativou uma senha, digite a mesma em «Definir senha». Volte a Calibre → Conectar e escolha uma pasta de destino quando solicitado. Depois da conexão, envie livros para o KOReader pelo menu do livro. Configure o BOOXDrop na guia BOOX.",
+  "wirelessNote": "Digite o endereço IPv4 local do computador que executa o Calibreno e a porta exibida acima. Se você ativou uma senha, digite a mesma em «Definir senha». Volte a Calibre → Conectar e escolha uma pasta de destino quando solicitado. Depois da conexão, envie livros para o KOReader pelo menu do livro.",
   "wirelessConnectionFailed": "Falha ao conectar ao KOReader: {reason}",
   "wirelessRequirePassword": "Exigir senha",
   "wirelessRemoveFrom": "Remover de {device}",

@@ -773,7 +773,7 @@
   "wirelessRefused": "未傳送：{reason}",
   "wirelessLost": "{device} 已中斷連線",
   "wirelessBody": "讓電腦與閱讀器連到同一個區域網路。在 KOReader 輕點螢幕上方開啟選單，再點 🔧 工具 → Calibre → 無線設定，選擇「伺服器地址 → 手動」。",
-  "wirelessNote": "IP 地址請填執行 Calibreno 的電腦的區域網路 IPv4，連接埠請填上方顯示的連接埠。若已啟用密碼，請在 KOReader 的「設定密碼」填入相同的密碼。返回「Calibre → 連線」，首次連線時選擇收件資料夾。連線成功後，在書籍選單中選擇「傳輸 → KOReader」。BOOXDrop 請在「BOOX」分頁設定。",
+  "wirelessNote": "IP 地址請填執行 Calibreno 的電腦的區域網路 IPv4，連接埠請填上方顯示的連接埠。若已啟用密碼，請在 KOReader 的「設定密碼」填入相同的密碼。返回「Calibre → 連線」，首次連線時選擇收件資料夾。連線成功後，在書籍選單中選擇「傳輸 → KOReader」。",
   "wirelessConnectionFailed": "KOReader 連線失敗：{reason}",
   "wirelessRequirePassword": "需要密碼",
   "wirelessRemoveFrom": "從 {device} 移除",

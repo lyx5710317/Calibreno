@@ -920,7 +920,7 @@
   "wirelessRefused": "Nicht gesendet: {reason}",
   "wirelessLost": "Verbindung zu {device} getrennt",
   "wirelessBody": "Verbinde Computer und Lesegerät mit demselben lokalen Netzwerk. Tippe in KOReader oben auf den Bildschirm und öffne 🔧 Werkzeuge → Calibre → Drahtlos Einstellungen → Server Adresse → Manuell.",
-  "wirelessNote": "Gib die lokale IPv4-Adresse des Computers mit Calibreno und den oben angezeigten Port ein. Falls ein Passwort eingerichtet ist, gib es auch unter „Passwort festlegen“ ein. Wähle dann Calibre → Verbinden und bei der ersten Verbindung einen Empfangsordner. Sende Bücher über den Eintrag KOReader im Buchmenü. BOOXDrop richtest du im Tab BOOX ein.",
+  "wirelessNote": "Gib die lokale IPv4-Adresse des Computers mit Calibreno und den oben angezeigten Port ein. Falls ein Passwort eingerichtet ist, gib es auch unter „Passwort festlegen“ ein. Wähle dann Calibre → Verbinden und bei der ersten Verbindung einen Empfangsordner. Sende Bücher über den Eintrag KOReader im Buchmenü.",
   "wirelessConnectionFailed": "KOReader-Verbindung fehlgeschlagen: {reason}",
   "wirelessRequirePassword": "Passwort verlangen",
   "wirelessRemoveFrom": "Von {device} entfernen",

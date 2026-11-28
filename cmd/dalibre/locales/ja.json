@@ -730,7 +730,7 @@
   "wirelessRefused": "送信されませんでした: {reason}",
   "wirelessLost": "{device} の接続が切れました",
   "wirelessBody": "パソコンとリーダーを同じローカルネットワークに接続します。KOReader の画面上部をタップし、🔧 ツール → Calibre → 無線LANの設定 → サーバーアドレス → 手動 を選びます。",
-  "wirelessNote": "Calibreno を起動しているパソコンのローカル IPv4 アドレスと、上に表示されたポートを入力します。パスワードを有効にした場合は「パスワードの設定」に同じパスワードを入力してください。Calibre → 接続 に戻り、初回は受信先フォルダーを選びます。接続後は本のメニューから KOReader に送信できます。BOOXDrop は BOOX タブで設定します。",
+  "wirelessNote": "Calibreno を起動しているパソコンのローカル IPv4 アドレスと、上に表示されたポートを入力します。パスワードを有効にした場合は「パスワードの設定」に同じパスワードを入力してください。Calibre → 接続 に戻り、初回は受信先フォルダーを選びます。接続後は本のメニューから KOReader に送信できます。",
   "wirelessConnectionFailed": "KOReader に接続できませんでした: {reason}",
   "wirelessRequirePassword": "パスワードを要求",
   "wirelessRemoveFrom": "{device} から削除",
