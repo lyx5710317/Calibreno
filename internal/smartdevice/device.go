@@ -13,6 +13,7 @@ import (
 	"image"
 	"io"
 	"maps"
+	"math"
 	"net"
 	"os"
 	"path"
@@ -400,13 +401,29 @@ func (d *Device) handshake() error {
 
 func (d *Device) readFreeSpace() error {
 	var fs struct {
-		Free int64 `json:"free_space_on_device"`
+		Free json.Number `json:"free_space_on_device"`
 	}
 	if err := d.ask(opFreeSpace, nil, &fs); err != nil {
 		return err
 	}
+	var free int64
+	if fs.Free != "" {
+		var err error
+		free, err = fs.Free.Int64()
+		if err != nil {
+			// On 32-bit KOReader, RapidJSON can encode large byte counts as doubles.
+			value, err := fs.Free.Float64()
+			if err != nil || value < 0 || value >= 1<<63 || math.Trunc(value) != value {
+				return fmt.Errorf("%w: invalid free space %s", errProtocol, fs.Free)
+			}
+			free = int64(value)
+		}
+		if free < 0 {
+			return fmt.Errorf("%w: invalid free space %s", errProtocol, fs.Free)
+		}
+	}
 	d.state.Lock()
-	d.info.FreeSpace = fs.Free
+	d.info.FreeSpace = free
 	d.state.Unlock()
 	return nil
 }
@@ -420,19 +437,25 @@ func (d *Device) keepAlive() {
 		case <-d.done:
 			return
 		case <-t.C:
+			d.keepAliveIfIdle()
 		}
-		if !d.mu.TryLock() {
-			continue
-		}
-		d.busy.Store(true)
-		d.state.Lock()
-		due := time.Since(d.lastUsed) >= noopEvery
-		d.state.Unlock()
-		if due {
-			d.ask(opNoop, nil, nil)
-		}
-		d.end()
 	}
+}
+
+func (d *Device) keepAliveIfIdle() {
+	if !d.mu.TryLock() {
+		return
+	}
+	d.state.Lock()
+	due := time.Since(d.lastUsed) >= noopEvery
+	d.state.Unlock()
+	if !due {
+		d.mu.Unlock()
+		return
+	}
+	d.busy.Store(true)
+	defer d.end()
+	d.ask(opNoop, nil, nil)
 }
 
 // Book is a book to send.

@@ -4,9 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/base64"
 	"errors"
 	"image"
 	"image/jpeg"
@@ -67,6 +67,7 @@ type fakeReader struct {
 	password string
 	books    []map[string]any // what it has, as metadata.calibre
 	refuse   string           // an lpath it answers ERROR to
+	free     json.Number
 
 	mu        sync.Mutex
 	inbox     map[string][]byte
@@ -122,7 +123,11 @@ func (r *fakeReader) serve() {
 			r.mu.Unlock()
 			r.reply(opOK, nil)
 		case opFreeSpace:
-			r.reply(opOK, map[string]any{"free_space_on_device": 1 << 30})
+			free := r.free
+			if free == "" {
+				free = "1073741824"
+			}
+			r.reply(opOK, map[string]any{"free_space_on_device": free})
 		case opGetBookCount:
 			r.reply(opOK, map[string]any{"willStream": true, "willScan": true, "count": len(r.books)})
 			for i, b := range r.books {
@@ -211,10 +216,11 @@ func TestSendBooks(t *testing.T) {
 	r := dialReader(t, s.Port(), &fakeReader{
 		books:  []map[string]any{{"uuid": "u-old", "lpath": "A/Old.epub", "last_modified": "2020-01-01T00:00:00+00:00"}},
 		refuse: "Unknown/Too Big.pdf",
+		free:   "19327352832.0", // 32-bit KOReader can send large byte counts as decimals.
 	})
 	waitFor(t, "the reader to connect", func() bool { return s.Device() != nil })
 	d := s.Device()
-	if info := d.Info(); info.Name != "KOReader (Kobo)" || info.App != "KOReader" || info.FreeSpace != 1<<30 {
+	if info := d.Info(); info.Name != "KOReader (Kobo)" || info.App != "KOReader" || info.FreeSpace != 18<<30 {
 		t.Fatalf("Info = %+v", info)
 	}
 	if !d.Has("u-old") || d.Has("u-new") || d.Count() != 1 {
@@ -390,5 +396,41 @@ func TestDeleteAndUpdateMetadata(t *testing.T) {
 	// The connection is still in step.
 	if err := d.Delete([]string{"u-2"}); err != nil || d.Count() != 1 {
 		t.Fatalf("Delete = %v, %d left", err, d.Count())
+	}
+}
+
+func TestKeepAlivePreservesIdleTime(t *testing.T) {
+	conn, peer := net.Pipe()
+	t.Cleanup(func() { peer.Close() })
+	d := newDevice(&Server{}, conn)
+	t.Cleanup(d.close)
+	go d.read()
+
+	if err := peer.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	opcodes := make(chan int, 1)
+	go func() {
+		defer close(opcodes)
+		if f, err := readFrame(bufio.NewReader(peer)); err == nil && writeFrame(peer, opOK, nil) == nil {
+			opcodes <- f.op
+		}
+	}()
+
+	recent := time.Now().Add(-noopEvery / 4)
+	d.lastUsed = recent
+	d.keepAliveIfIdle()
+	if !d.lastUsed.Equal(recent) {
+		t.Fatal("an early keep-alive check reset the idle time")
+	}
+
+	idle := time.Now().Add(-noopEvery)
+	d.lastUsed = idle
+	d.keepAliveIfIdle()
+	if op, ok := <-opcodes; !ok || op != opNoop {
+		t.Fatalf("keep-alive opcode = %d, received = %t", op, ok)
+	}
+	if !d.lastUsed.After(idle) {
+		t.Fatal("sending a keep-alive did not update the activity time")
 	}
 }

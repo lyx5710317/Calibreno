@@ -25,6 +25,8 @@ const wirelessSecret = "wireless-device"
 // deviceState is the wireless connection, while it is on.
 type deviceState struct {
 	srv      *smartdevice.Server
+	ready    chan *smartdevice.Server // hands the listener to the next settings change
+	on       bool
 	port     int  // as set; 0 for calibre's
 	password bool // as set
 	err      error
@@ -41,18 +43,19 @@ type deviceState struct {
 func (a *App) applyDevice() {
 	w := a.settings.Wireless
 	if cur := a.device; cur != nil {
-		if w.On && cur.port == w.Port && cur.password == w.Password && cur.err == nil {
+		if cur.on == w.On && cur.port == w.Port && cur.password == w.Password && cur.err == nil {
 			return
 		}
-		if cur.srv != nil {
-			go cur.srv.Close()
-		}
 	}
-	a.device = nil
-	if !w.On {
+	a.restartDevice()
+}
+
+func (a *App) restartDevice() {
+	w, previous := a.settings.Wireless, a.device
+	if !w.On && previous == nil {
 		return
 	}
-	st := &deviceState{port: w.Port, password: w.Password}
+	st := &deviceState{on: w.On, port: w.Port, password: w.Password, ready: make(chan *smartdevice.Server, 1)}
 	a.device = st
 	content := 0
 	if sh := a.settings.OPDS.Share; sh.On {
@@ -62,6 +65,15 @@ func (a *App) applyDevice() {
 	name, _, _ = strings.Cut(name, ".")
 	post, secrets := a.post, a.secrets
 	a.run(func() {
+		if previous != nil {
+			if srv := <-previous.ready; srv != nil {
+				srv.Close()
+			}
+		}
+		if !w.On {
+			st.ready <- nil
+			return
+		}
 		pw := ""
 		if w.Password && secrets != nil {
 			pw, _ = secrets.Get(wirelessSecret)
@@ -76,11 +88,9 @@ func (a *App) applyDevice() {
 			Library:  a.deviceLibrary,
 			OnChange: func() { post(a.deviceChanged) },
 		})
+		st.ready <- srv
 		a.post(func() {
 			if a.device != st {
-				if srv != nil {
-					srv.Close()
-				}
 				return
 			}
 			if err != nil {
@@ -92,6 +102,7 @@ func (a *App) applyDevice() {
 				return
 			}
 			st.srv = srv
+			a.deviceChanged()
 		})
 	})
 }
@@ -216,6 +227,8 @@ func (a *App) deviceStatus() (string, bool) {
 		return locales.WirelessWrongPassword(), true
 	case errors.Is(err, smartdevice.ErrTooOld):
 		return locales.WirelessTooOld(), true
+	case err != nil:
+		return locales.WirelessConnectionFailed(presentError(err)), true
 	}
 	return locales.WirelessWaiting(), false
 }

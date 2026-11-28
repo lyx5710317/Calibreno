@@ -8311,24 +8311,36 @@ func (msgs Messages) WirelessLost(device string) string {
 	return Catalog.Format(msgs.locale, "wirelessLost", map[string]any{"device": device})
 }
 
-// WirelessBody says "Reading apps that connect to calibre over Wi‑Fi, such as KOReader, connect to Calibreno the same way: in KOReader, …"
+// WirelessBody says "Connect the computer and reader to the same local network. In KOReader, tap the top of the screen, then open 🔧 Too…"
 // in the language the app shows.
 func WirelessBody() string { return In(i18n.Locale()).WirelessBody() }
 
-// WirelessBody says "Reading apps that connect to calibre over Wi‑Fi, such as KOReader, connect to Calibreno the same way: in KOReader, …"
+// WirelessBody says "Connect the computer and reader to the same local network. In KOReader, tap the top of the screen, then open 🔧 Too…"
 // in the language of msgs.
 func (msgs Messages) WirelessBody() string {
 	return Catalog.Format(msgs.locale, "wirelessBody", nil)
 }
 
-// WirelessNote says "The reader needs the same password; in KOReader, Calibre › Wireless settings › Set password. Port 9090 is calibre…"
+// WirelessNote says "Enter the local IPv4 address of the computer running Calibreno and the port shown above. If a password is enabled, en…"
 // in the language the app shows.
 func WirelessNote() string { return In(i18n.Locale()).WirelessNote() }
 
-// WirelessNote says "The reader needs the same password; in KOReader, Calibre › Wireless settings › Set password. Port 9090 is calibre…"
+// WirelessNote says "Enter the local IPv4 address of the computer running Calibreno and the port shown above. If a password is enabled, en…"
 // in the language of msgs.
 func (msgs Messages) WirelessNote() string {
 	return Catalog.Format(msgs.locale, "wirelessNote", nil)
+}
+
+// WirelessConnectionFailed says "KOReader connection failed: {reason}"
+// in the language the app shows.
+func WirelessConnectionFailed(reason string) string {
+	return In(i18n.Locale()).WirelessConnectionFailed(reason)
+}
+
+// WirelessConnectionFailed says "KOReader connection failed: {reason}"
+// in the language of msgs.
+func (msgs Messages) WirelessConnectionFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "wirelessConnectionFailed", map[string]any{"reason": reason})
 }
 
 // WirelessRequirePassword says "Require a password"

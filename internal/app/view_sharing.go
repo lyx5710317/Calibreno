@@ -237,13 +237,7 @@ func (a *App) wirelessPane(c *ui.Context) {
 						if secrets != nil && req {
 							secrets.Set(wirelessSecret, pw)
 						}
-						a.post(func() {
-							if a.device != nil && a.device.srv != nil {
-								go a.device.srv.Close()
-							}
-							a.device = nil // restart with the new password
-							a.applyDevice()
-						})
+						a.post(a.restartDevice)
 					})
 				}
 			})
