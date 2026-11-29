@@ -191,17 +191,40 @@ func (l *Library) UpdateMetadataAndBookTypes(old *Book, m Metadata, edit BookTyp
 
 // UpdateMetadataAddingBookTypes merges IDs into the current assignments and optionally saves metadata.
 func (l *Library) UpdateMetadataAddingBookTypes(old *Book, m *Metadata, ids []string) error {
-	if len(ids) == 0 {
+	return l.UpdateMetadataChangingBookTypes(old, m, ids, nil)
+}
+
+// UpdateMetadataChangingBookTypes adds and removes IDs from the current assignments,
+// saving metadata with the assignment changes when m is given.
+func (l *Library) UpdateMetadataChangingBookTypes(old *Book, m *Metadata, adding, removing []string) error {
+	if len(adding) == 0 && len(removing) == 0 {
 		if m == nil {
 			return nil
 		}
 		return l.UpdateMetadataChecked(old, *m)
 	}
-	change := bookTypeWrite{adding: ids}
+	change := bookTypeWrite{adding: adding, removing: removing}
 	if m == nil {
 		return l.writeBookTypes(old, change)
 	}
 	return l.updateMetadata(old, *m, true, &change)
+}
+
+// PreviewBookTypeChanges reads and validates the same assignment changes as a write.
+func (l *Library) PreviewBookTypeChanges(old *Book, adding, removing []string) (before, after []string, err error) {
+	if len(adding) == 0 && len(removing) == 0 {
+		return old.BookTypeIDs, old.BookTypeIDs, nil
+	}
+	definitions, err := bookTypeDefinitions(l.db)
+	if err != nil {
+		return nil, nil, err
+	}
+	before, err = readBookTypeIDs(l.db, old)
+	if err != nil {
+		return nil, nil, err
+	}
+	after, err = changeBookTypeIDs(before, definitions, adding, removing)
+	return before, after, err
 }
 
 func (l *Library) writeBookTypes(old *Book, change bookTypeWrite) error {
@@ -228,28 +251,33 @@ func (l *Library) writeBookTypes(old *Book, change bookTypeWrite) error {
 }
 
 type bookTypeWrite struct {
-	edit   *BookTypeEdit
-	adding []string
+	edit             *BookTypeEdit
+	adding, removing []string
+}
+
+func bookTypeDefinitions(db queryRower) ([]BookType, error) {
+	for _, table := range []string{"preferences", "books_plugin_data"} {
+		exists, err := hasTable(db, table)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, ErrBookTypesUnavailable
+		}
+	}
+	return readCustomBookTypes(db)
 }
 
 func (w bookTypeWrite) apply(tx *sql.Tx, old *Book) error {
-	for _, table := range []string{"preferences", "books_plugin_data"} {
-		exists, err := hasTable(tx, table)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return ErrBookTypesUnavailable
-		}
+	definitions, err := bookTypeDefinitions(tx)
+	if err != nil {
+		return err
 	}
 	current, err := readBookTypeIDs(tx, old)
 	if err != nil {
 		return err
 	}
-	definitions, err := readCustomBookTypes(tx)
-	if err != nil {
-		return err
-	}
+	var ids []string
 	if w.edit != nil {
 		if !slices.Equal(current, sortedBookTypeIDs(w.edit.Before)) {
 			return ErrBookTypesChanged
@@ -258,20 +286,16 @@ func (w bookTypeWrite) apply(tx *sql.Tx, old *Book) error {
 		if err != nil {
 			return err
 		}
-	}
-	ids := w.adding
-	if w.edit != nil {
-		ids = w.edit.IDs
-	}
-	for _, id := range ids {
-		if !hasBookType(presetBookTypes[:], id) && !hasBookType(definitions, id) {
-			return fmt.Errorf("%w: %s", ErrUnknownBookType, id)
+		if err := validateBookTypeIDs(definitions, w.edit.IDs); err != nil {
+			return err
+		}
+		ids = sortedBookTypeIDs(w.edit.IDs)
+	} else {
+		ids, err = changeBookTypeIDs(current, definitions, w.adding, w.removing)
+		if err != nil {
+			return err
 		}
 	}
-	if w.edit == nil {
-		ids = append(current, ids...)
-	}
-	ids = sortedBookTypeIDs(ids)
 	if slices.Equal(current, ids) {
 		return nil
 	}
@@ -285,6 +309,31 @@ func (w bookTypeWrite) apply(tx *sql.Tx, old *Book) error {
 	}
 	_, err = tx.Exec("INSERT INTO books_plugin_data (book, name, val) VALUES (?, ?, ?) ON CONFLICT (book, name) DO UPDATE SET val = excluded.val", old.ID, bookTypeData, string(raw))
 	return err
+}
+
+func changeBookTypeIDs(current []string, definitions []BookType, adding, removing []string) ([]string, error) {
+	if err := validateBookTypeIDs(definitions, adding); err != nil {
+		return nil, err
+	}
+	if err := validateBookTypeIDs(definitions, removing); err != nil {
+		return nil, err
+	}
+	for _, id := range adding {
+		if slices.Contains(removing, id) {
+			return nil, fmt.Errorf("cannot both add and remove book type %q", id)
+		}
+	}
+	ids := slices.DeleteFunc(slices.Clone(current), func(id string) bool { return slices.Contains(removing, id) })
+	return sortedBookTypeIDs(append(ids, adding...)), nil
+}
+
+func validateBookTypeIDs(definitions []BookType, ids []string) error {
+	for _, id := range ids {
+		if !hasBookType(presetBookTypes[:], id) && !hasBookType(definitions, id) {
+			return fmt.Errorf("%w: %s", ErrUnknownBookType, id)
+		}
+	}
+	return nil
 }
 
 func readBookTypeIDs(db queryRower, book *Book) ([]string, error) {

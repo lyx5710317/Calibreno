@@ -156,7 +156,7 @@ func isWrite(tool string, args json.RawMessage) bool {
 		}
 		return json.Unmarshal(args, &in) == nil && len(in.Pages) == 0
 	}
-	return slices.Contains(writeTools, tool) || tool == "download_book"
+	return slices.Contains(writeTools, tool) || tool == "download_book" || tool == "send_books"
 }
 
 // begin logs the start of a call by ci and returns its record.

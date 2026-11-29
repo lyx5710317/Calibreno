@@ -111,8 +111,10 @@ type Server struct {
 	calls     []*Call           // oldest first
 	nextCall  int64
 
-	conversions []*conversionJob // oldest first
-	converting  *conversionJob
+	conversions  []*conversionJob // oldest first
+	converting   *conversionJob
+	transfers    []*transferJob // oldest first
+	transferring *transferJob
 }
 
 // clientMeta is the key in a call's _meta under which the stdio bridge
@@ -124,8 +126,9 @@ func New(h Host, version string, allowChanges bool) *Server {
 	s := &Server{host: h, version: version, found: map[string]plugin.Result{}, agents: map[string]*Agent{}}
 	s.srv = sdk.NewServer(&sdk.Implementation{Name: implementationName, Title: "Calibreno", Version: version}, &sdk.ServerOptions{
 		Instructions: "Calibreno is the user's e-book library, a calibre library. Before acting on book IDs from search_books, use get_library_context to identify the open library and its capabilities. " +
-			"For book classification, use list_book_types for IDs, search_books with uncategorized to find unclassified books, and update_books with add_book_type_ids to assign types. " +
+			"For book classification, use list_book_types for IDs and preview_book_updates to review changes before calling update_books. " +
 			"For native conversion, check conversion in get_library_context, then use convert_book and get_conversion_job when available. The native tool keeps the source and adds a new format. " +
+			"For a requested transfer, check list_transfer_targets and select the exact destination before starting send_books. Read get_transfer_status for each book's outcome. " +
 			"To write a plugin for Calibreno (metadata, file processing, or actions), read " + PluginDocs +
 			" first, then use create_plugin, add_plugin and test_plugin; reload_plugins after an edit. " +
 			"What the user's plugins can do with books and the library (find duplicates and the like) is in list_actions; run_action runs one.",
@@ -134,6 +137,8 @@ func New(h Host, version string, allowChanges bool) *Server {
 	s.srv.AddReceivingMiddleware(s.noteUse)
 	s.addReadTools()
 	sdk.AddTool(s.srv, readTool("get_library_context", "Reports the open library's name and ID, Calibreno's version, permission to make changes, and native conversion support."), s.getLibraryContext)
+	sdk.AddTool(s.srv, readTool("preview_book_updates", "Previews the field-level changes update_books would make, without writing to the library."), s.previewBookUpdates)
+	s.addLibraryReviewTools()
 	s.SetAllowChanges(allowChanges)
 	return s
 }
@@ -195,14 +200,21 @@ func (s *Server) SetAllowChanges(on bool) {
 		if _, ok := s.host.(Converter); ok {
 			s.addConversionTools()
 		}
+		if _, ok := s.host.(TransferHost); ok {
+			s.addTransferTools()
+		}
 		return
 	}
 	s.srv.RemoveTools(writeTools...)
 	s.srv.RemoveTools(sourceTools...)
 	s.srv.RemoveTools(pluginTools...)
 	s.srv.RemoveTools(conversionTools...)
+	s.srv.RemoveTools(transferTools...)
 	if s.converting != nil {
 		s.converting.stop()
+	}
+	if s.transferring != nil {
+		s.transferring.cancel()
 	}
 }
 

@@ -16,11 +16,13 @@ type libraryContext struct {
 	LibraryID     string            `json:"library_id,omitempty"`
 	LibraryName   string            `json:"library_name,omitempty"`
 	AllowsChanges bool              `json:"allows_changes"`
+	ImportBatches bool              `json:"import_batches"`
 	Conversion    ConversionOptions `json:"conversion"`
 }
 
 func (s *Server) getLibraryContext(ctx context.Context, _ *sdk.CallToolRequest, _ noIn) (*sdk.CallToolResult, libraryContext, error) {
 	out := libraryContext{Version: s.version, AllowsChanges: s.allowsChanges()}
+	_, out.ImportBatches = s.host.(ImportBatchReader)
 	if lib := s.host.Library(); lib != nil {
 		out.LibraryOpen = true
 		out.LibraryID = lib.UUID()

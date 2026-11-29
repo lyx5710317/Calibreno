@@ -85,6 +85,70 @@ func cleanList(in []string) []string {
 	return out
 }
 
+// PreviewMetadata resolves the values a metadata write would show in the
+// library, including the spelling of existing authors, tags and other names.
+func (l *Library) PreviewMetadata(m Metadata) (Metadata, error) {
+	m.normalize()
+	lookup := func(table, column, value string) (string, error) {
+		if value == "" {
+			return "", nil
+		}
+		var stored string
+		err := l.db.QueryRow(`SELECT `+column+` FROM `+table+` WHERE `+column+` = ?`, value).Scan(&stored)
+		if errors.Is(err, sql.ErrNoRows) {
+			return value, nil
+		}
+		return stored, err
+	}
+	for i, name := range m.Authors {
+		stored, err := lookup("authors", "name", storedAuthor(name))
+		if err != nil {
+			return Metadata{}, err
+		}
+		m.Authors[i] = AuthorName(stored)
+	}
+	for _, names := range []struct {
+		table, column string
+		values        []string
+	}{
+		{"tags", "name", m.Tags},
+		{"languages", "lang_code", m.Languages},
+	} {
+		for i, value := range names.values {
+			stored, err := lookup(names.table, names.column, value)
+			if err != nil {
+				return Metadata{}, err
+			}
+			names.values[i] = stored
+		}
+	}
+	var err error
+	if m.Series, err = lookup("series", "name", m.Series); err != nil {
+		return Metadata{}, err
+	}
+	if m.Publisher, err = lookup("publishers", "name", m.Publisher); err != nil {
+		return Metadata{}, err
+	}
+	m.Pubdate = parseTime(formatTime(m.Pubdate))
+	identifiers := make(map[string]string, len(m.Identifiers))
+	for kind, value := range m.Identifiers {
+		kind, value = cleanIdentifier(kind, value)
+		if kind == "" || value == "" {
+			continue
+		}
+		if _, exists := identifiers[kind]; exists {
+			return Metadata{}, fmt.Errorf("duplicate identifier %q", kind)
+		}
+		identifiers[kind] = value
+	}
+	m.Identifiers = identifiers
+	return m, nil
+}
+
+func cleanIdentifier(kind, value string) (string, string) {
+	return strings.ToLower(strings.TrimSpace(kind)), strings.TrimSpace(value)
+}
+
 // itemID returns the id of the row of table whose column equals value
 // (case-insensitively, as calibre's columns collate), creating it.
 func itemID(tx *sql.Tx, table, column, value string, extra map[string]any) (int64, error) {
@@ -189,7 +253,7 @@ func setMetadata(tx *sql.Tx, id int64, m *Metadata, now time.Time) error {
 		return err
 	}
 	for typ, val := range m.Identifiers {
-		typ, val = strings.ToLower(strings.TrimSpace(typ)), strings.TrimSpace(val)
+		typ, val = cleanIdentifier(typ, val)
 		if typ == "" || val == "" {
 			continue
 		}

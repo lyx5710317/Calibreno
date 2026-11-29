@@ -177,6 +177,38 @@ func TestBookTypeChangesRollBackOnSaveFailure(t *testing.T) {
 	}
 }
 
+func TestBookTypeRemovalMergesAndRollsBackWithMetadata(t *testing.T) {
+	lib := newTestLibrary(t)
+	book := bookForTypeTest(t, lib)
+	if err := lib.UpdateMetadataAddingBookTypes(book, nil, []string{"fiction", "history"}); err != nil {
+		t.Fatal(err)
+	}
+	prior, projected, err := lib.PreviewBookTypeChanges(book, []string{"literature"}, []string{"fiction"})
+	want := []string{"history", "literature"}
+	if err != nil || !slices.Equal(prior, []string{"fiction", "history"}) || !slices.Equal(projected, want) {
+		t.Fatalf("preview delta: %v → %v, %v", prior, projected, err)
+	}
+	if err := lib.UpdateMetadataChangingBookTypes(book, nil, []string{"literature"}, []string{"fiction"}); err != nil {
+		t.Fatal(err)
+	}
+	fresh := loadTypeTestBook(t, lib, book.ID)
+	if !slices.Equal(fresh.BookTypeIDs, want) || !fresh.LastModified.Equal(book.LastModified) {
+		t.Fatalf("delta replaced unrelated types or touched timestamp: %+v", fresh)
+	}
+
+	if _, err := lib.db.Exec("CREATE TRIGGER reject_title BEFORE UPDATE OF title ON books BEGIN SELECT RAISE(ABORT, 'forced failure'); END"); err != nil {
+		t.Fatal(err)
+	}
+	m := fresh.Metadata(nil)
+	m.Title = "Rejected"
+	if err := lib.UpdateMetadataChangingBookTypes(fresh, &m, nil, []string{"history"}); err == nil {
+		t.Fatal("metadata save succeeded despite rejecting trigger")
+	}
+	if got := loadTypeTestBook(t, lib, book.ID); !slices.Equal(got.BookTypeIDs, want) || got.Title != fresh.Title {
+		t.Fatalf("failed metadata write did not roll back removal: %+v", got)
+	}
+}
+
 func TestCustomBookTypeNames(t *testing.T) {
 	lib := newTestLibrary(t)
 	old := bookForTypeTest(t, lib)

@@ -6,7 +6,8 @@ Implementation notes for Calibreno developers.
 
 1. **The user's own agent can work on their library.** Claude Code,
    Claude Desktop, Cursor and others search it, read and edit metadata,
-   add books, and convert formats supported by the installed runtime.
+   review duplicates and imports, add books, convert formats supported
+   by the installed runtime, and send books to configured destinations.
 2. **What the agent changes shows in the window right away.** Edits go
    through the same path the UI's edits take.
 3. **Local access.** The HTTP server requires a token from a client on
@@ -67,12 +68,25 @@ compact; `get_book` has the rest.
 | `get_book(id)` | Catalog metadata, description as plain text, identifiers, absolute format paths and file sizes, and the cover path. |
 | `list_facets(kind)` | Authors, series, tags, publishers, languages or formats, with counts; from `catalog.Tally`. |
 | `list_book_types` | Stable IDs, names and custom status for the current library's book types. |
+| `preview_book_updates(ids, patch, library_id?)` | Uses the same input as `update_books`. Returns per-book field changes and failures for the current catalog values. |
+| `scan_duplicate_formats(library_id, format?, offset?, limit?, book_offset?)` | Calls the library's duplicate-file scanner and pages byte-identical groups of the same format. Every call starts a fresh scan. |
+
+### Import review (running app)
+
+| Tool | |
+|---|---|
+| `list_import_batches(library_id, pending_only?, offset?, limit?)` | Lists saved batches and their status counts, newest first. |
+| `get_import_batch(library_id, batch_id, pending_only?, offset?, limit?)` | Returns the batch summary and a page of item states, book matches and required metadata. |
+
+The desktop host resolves the batch store for the current library.
+These tools read saved snapshots. The app handles batch recovery and
+resuming imports. Both tools remain available in online read-only mode.
 
 ### Write (unless read only)
 
 | Tool | |
 |---|---|
-| `update_books(ids, patch, library_id?)` | Patches supplied metadata fields and can add book types or modify tags. An optional expected library ID prevents writing to a different open library. |
+| `update_books(ids, patch, library_id?)` | Patches supplied metadata fields, adds or removes type assignments, and modifies tags. An optional expected library ID prevents writing to a different open library. |
 | `set_cover(id, path \| url)` | `SetCover`. |
 | `add_books(paths)` | `Prepare` and `Duplicates.Find`; duplicates are reported, not added. |
 | `remove_books(ids)` | To the Recycle Bin. |
@@ -152,6 +166,30 @@ The server runs one conversion at a time and remembers up to 64 jobs.
 The app shares the desktop conversion slot with the MCP worker. Revoking
 write access requests cancellation and removes the conversion tools.
 
+### Transfers (unless read only)
+
+| Tool | |
+|---|---|
+| `list_transfer_targets` | Discovers KOReader, BOOXDrop and WeRead, with readiness, accepted formats and a current destination ID. |
+| `send_books(library_id, target_id, book_ids, format?, request_id?)` | Starts a transfer from the named library to the named destination. Existing formats are selected according to the target unless one is specified. |
+| `get_transfer_status(job_id)` | Returns a job snapshot and an outcome for each book processed. |
+
+The desktop host revalidates the library and target before using the
+existing transfer providers. A job succeeds when every book is
+`confirmed`, and reports `partial` when some books are confirmed.
+Per-book states include `pending` and `unconfirmed` when receipt is
+uncertain, `login_required` when WeRead needs a login, and `duplicate`
+when WeRead has a prior record. `previous_state` shows whether that
+record is confirmed or pending.
+The result records the attempt. Check the destination before resending
+a book whose receipt is uncertain.
+
+Transfers and conversions share the desktop operation slot. The server
+retains up to 64 transfer jobs in memory. A retained `request_id` returns
+the existing job for matching arguments and rejects changed arguments.
+Target IDs can change when the reader or destination changes. Revoking
+write access requests cancellation and removes all three transfer tools.
+
 ## Safety
 
 - Listens on `127.0.0.1` only and checks `Host` and `Origin` against
@@ -159,9 +197,10 @@ write access requests cancellation and removes the conversion tools.
 - Each request carries a token kept in the settings; the stdio bridge
   reads it from the same settings file. Other programs and web pages on
   the computer can't call the server.
-- This build's app offers 26 tools with changes allowed. Read-only mode
-  (`settings.MCP.ReadOnly`) and the offline stdio bridge expose the five
-  tools in the read group. `remove_books` moves book folders to the system trash.
+- This build's app offers 33 tools with changes allowed. Read-only mode
+  (`settings.MCP.ReadOnly`) exposes nine tools. The offline stdio bridge
+  exposes the seven tools in the read group.
+  `remove_books` moves book folders to the system trash.
   `remove_format` permanently deletes the individual format file.
 
 ## UI

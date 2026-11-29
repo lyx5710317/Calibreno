@@ -194,7 +194,7 @@ func TestReadTools(t *testing.T) {
 	s := New(&testHost{lib: lib}, "test", false)
 	cs := connect(t, s)
 
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets preview_book_updates scan_duplicate_formats search_books" {
 		t.Fatalf("read-only tools: %s", got)
 	}
 	for tool, _ := range cs.Tools(context.Background(), nil) {
@@ -237,11 +237,11 @@ func TestReadTools(t *testing.T) {
 
 	// Write tools appear when changes are allowed.
 	s.SetAllowChanges(true)
-	if n := len(toolNames(t, cs)); n != 23 {
+	if n := len(toolNames(t, cs)); n != 25 {
 		t.Errorf("with changes: %d tools", n)
 	}
 	s.SetAllowChanges(false)
-	if n := len(toolNames(t, cs)); n != 5 {
+	if n := len(toolNames(t, cs)); n != 7 {
 		t.Errorf("read-only again: %d tools", n)
 	}
 }
@@ -507,7 +507,9 @@ func TestHTTP(t *testing.T) {
 
 func TestBridge(t *testing.T) {
 	lib := testLibrary(t)
-	s := New(&conversionTestHost{testHost: testHost{lib: lib}}, "test", true)
+	host := &desktopTestHost{}
+	host.lib = lib
+	s := New(host, "test", true)
 	s.SetToken("secret")
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
@@ -536,7 +538,7 @@ func TestBridge(t *testing.T) {
 
 	// The app runs: every tool, and the app sees who called.
 	cs := bridge(srv.URL+Path, "secret", "")
-	if n := len(toolNames(t, cs)); n != 26 {
+	if n := len(toolNames(t, cs)); n != 33 {
 		t.Errorf("through the app: %d tools", n)
 	}
 	var sr searchOut
@@ -556,7 +558,7 @@ func TestBridge(t *testing.T) {
 	s.SetAllowChanges(false)
 	until := time.Now().Add(connectTimeout)
 	for {
-		if names := toolNames(t, cs); len(names) == len(readTools) {
+		if names := toolNames(t, cs); len(names) == len(readTools)+len(Tools(ImportGroup)) {
 			break
 		} else if time.Now().After(until) {
 			t.Fatalf("bridge stayed writable after read-only change: %v", names)
@@ -568,7 +570,7 @@ func TestBridge(t *testing.T) {
 	srv.CloseClientConnections()
 	srv.Close()
 	cs = bridge(srv.URL+Path, "secret", lib.Root)
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets preview_book_updates scan_duplicate_formats search_books" {
 		t.Errorf("without the app: %s", got)
 	}
 	var info libraryContext
@@ -590,7 +592,7 @@ func TestBridge(t *testing.T) {
 
 	// The desktop service is disabled: stdio goes straight to the saved library.
 	cs = bridge("", "old-token", lib.Root)
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets preview_book_updates scan_duplicate_formats search_books" {
 		t.Errorf("desktop service disabled: %s", got)
 	}
 }
@@ -645,9 +647,11 @@ func TestBridgeConnectionErrors(t *testing.T) {
 
 // TestToolGroups checks that Settings' lists name every tool there is.
 func TestToolGroups(t *testing.T) {
-	s := New(&conversionTestHost{testHost: testHost{lib: testLibrary(t)}}, "test", true)
+	host := &desktopTestHost{}
+	host.lib = testLibrary(t)
+	s := New(host, "test", true)
 	var all []string
-	for _, g := range []Group{ReadGroup, ChangeGroup, SourceGroup, PluginGroup, ConversionGroup} {
+	for _, g := range []Group{ReadGroup, ImportGroup, ChangeGroup, SourceGroup, PluginGroup, ConversionGroup, TransferGroup} {
 		all = append(all, Tools(g)...)
 	}
 	slices.Sort(all)

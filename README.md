@@ -54,9 +54,16 @@ go tool mygo build ./cmd/dalibre
 - [变更记录](CHANGELOG.md)
 - [插件开发](docs/plugins/README.md)
 - [MCP 接入](docs/mcp/README.md)
-- [Calibreno 书库分类与元数据复核技能](skills/calibreno-metadata-review/SKILL.md)。将该文件夹放入支持 Agent Skills 的客户端技能目录，并按 MCP 接入说明连接 Calibreno。
 - [电子书转换](docs/conversion.md)
 - [阅读设备](docs/devices.md)
+
+## Agent Skills
+
+将所需技能文件夹放入支持 Agent Skills 的客户端技能目录，并按 [MCP 接入说明](docs/mcp/README.md) 连接 Calibreno。
+
+- [书库分类与元数据复核](skills/calibreno-metadata-review/SKILL.md)
+- [导入与重复文件复核](skills/calibreno-import-review/SKILL.md)
+- [格式转换与设备传书](skills/calibreno-convert-and-transfer/SKILL.md)
 
 ## 开源许可
 

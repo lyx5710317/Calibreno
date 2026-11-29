@@ -181,6 +181,7 @@ type App struct {
 	emailTestState   emailTest
 	readingTransfers readingTransfers
 	weRead           weReadState
+	mcpTransfers     mcpTransferState
 
 	// OPDS: the catalogs' sources, what checking each found (by catalog
 	// id), the catalog page, and the server sharing the library.
@@ -433,7 +434,7 @@ func (a *App) openLibrary(root string) {
 		a.toast("%s", locales.BooxSwitchBusy())
 		return
 	}
-	if a.weRead.busy || a.dev != nil && a.dev.sending != nil || a.device != nil && a.device.sending > 0 {
+	if a.weRead.busy || a.dev != nil && a.dev.sending != nil || a.device != nil && a.device.sending > 0 || a.mcpTransfers.active != nil {
 		a.toast("%s", locales.DeviceTransferSwitchBusy())
 		return
 	}

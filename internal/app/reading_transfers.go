@@ -137,6 +137,17 @@ func formatForBOOX(formats []string, preferred string) string {
 	return ""
 }
 
+func booxFileName(book *calibre.Book, format, original string) string {
+	name := book.Title
+	if len(book.Authors) > 0 {
+		name += " - " + book.Authors[0]
+	}
+	if name = calibre.SafeFileName(name, 100); name == "" {
+		return filepath.Base(original)
+	}
+	return name + "." + strings.ToLower(format)
+}
+
 func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 	lib, t := a.lib, &a.readingTransfers
 	if a.settings.BOOXAddress == "" {
@@ -187,17 +198,7 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 			} else if original, file, err := libraryFormatPaths(lib, b, format); err != nil {
 				failures = append(failures, failure{title: b.Title, err: err})
 			} else {
-				name := b.Title
-				if len(b.Authors) > 0 {
-					name += " - " + b.Authors[0]
-				}
-				name = calibre.SafeFileName(name, 100)
-				if name == "" {
-					name = filepath.Base(original)
-				} else {
-					name += "." + strings.ToLower(format)
-				}
-				outcome, err := send(ctx, address, format, name, file)
+				outcome, err := send(ctx, address, format, booxFileName(b, format, original), file)
 				switch {
 				case errors.Is(err, context.Canceled):
 					pending = len(books) - i

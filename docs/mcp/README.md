@@ -3,8 +3,8 @@
 Calibreno serves the open library to AI agents on your computer over the
 [Model Context Protocol](https://modelcontextprotocol.io). An agent can
 search your library, retrieve catalog metadata and local file paths,
-edit metadata, add books and formats, import from configured OPDS
-catalogs, and try plugins while Calibreno is open.
+review duplicates and imports, edit metadata, add books and formats,
+convert files, and send books to a configured destination.
 
 How it is built is in [design.md](design.md).
 For reusable instructions on classification and metadata review, see the
@@ -122,14 +122,26 @@ paths in `files` to open the actual ebook in a reader.
 
 ### Tidy up metadata
 
-> Tag every Liu Cixin book "Chinese SF" and "Hard SF".
-
-`search_books {"author": "Liu Cixin"}`, then one call for all of them.
-Use the `library_id` from `get_library_context` to bind the update to
-the intended library:
+Use `preview_book_updates` with the same `library_id`, `ids` and `patch`
+you intend to pass to `update_books`. The preview returns before and
+after values for changed fields and lists per-book failures:
 
 ```json
-update_books {"library_id": "<library_id>", "ids": [3, 4, 9], "patch": {"add_tags": ["Chinese SF", "Hard SF"]}}
+{"library_id": "<library_id>", "ids": [42], "patch": {"add_book_type_ids": ["scienceFiction"], "remove_book_type_ids": ["mystery"]}}
+```
+
+Use type IDs returned by `list_book_types`. Removing a type unassigns it
+from these books while preserving its definition. Use different IDs for
+additions and removals. The preview reflects current book values, so
+refresh it if the books change before you apply the approved patch.
+> Tag every Liu Cixin book "Chinese SF" and "Hard SF".
+
+Use `search_books {"author": "Liu Cixin"}` to get the book IDs.
+Preview the same patch for all of them, using the `library_id` from
+`get_library_context` to bind the update to the intended library.
+
+```json
+preview_book_updates {"library_id": "<library_id>", "ids": [3, 4, 9], "patch": {"add_tags": ["Chinese SF", "Hard SF"]}}
 ```
 
 > The tags "sci-fi", "SciFi" and "Science Fiction" are the same; keep
@@ -221,8 +233,48 @@ Pass a result's `source` and `id` to `download_book`, with
 **Get books**. Run the search again if the result has left the server's
 cache, such as after a restart. Enable library changes to use these tools.
 
-### Remove
 
+### Review duplicates and imports
+
+Call `get_library_context` for the current `library_id`. For an exact
+file scan, use `scan_duplicate_formats {"library_id": "<library_id>", "format": "EPUB"}`.
+Each group contains book IDs with byte-identical files of the same format.
+Check other formats and metadata before removing a book. Each call scans
+again. Use `next_offset` to page groups, or `limit: 1` and
+`next_book_offset` for additional IDs in a large group.
+
+In the running app, use `list_import_batches {"library_id": "<library_id>", "pending_only": true}`
+to find batches with waiting items, items needing review or metadata,
+or failures. Use `get_import_batch {"library_id": "<library_id>", "batch_id": "<batch_id>", "pending_only": true}`
+for item states, matched books and fields to fill.
+Both tools support `offset`, `limit` and `pending_only`. They read saved
+batch snapshots. Resolve or resume imports in the desktop app.
+
+### Send books
+
+1. Call `list_transfer_targets {}` and select the requested destination's
+   current ID. KOReader must be connected. BOOXDrop must have a saved
+   address. WeRead uses its Calibreno browser session and accepts EPUB.
+2. Call `send_books {"library_id": "<library_id>", "target_id": "<target_id>", "book_ids": [42, 43], "request_id": "send-42-43"}`.
+   Omit `format` to use the destination's preferred existing format.
+3. Use `get_transfer_status {"job_id": "<job_id>"}` and check each book's
+   state. `confirmed` means the destination acknowledged receipt.
+   `pending` or `unconfirmed` means you should check the destination
+   before sending again. Sign in from Calibreno for `login_required`.
+   WeRead skips a repeated file as `duplicate`. Its `previous_state`
+   distinguishes a confirmed import from a pending attempt. `failed` and
+   `skipped` identify items to review.
+
+Transfer tools require the running app with MCP changes allowed.
+When retrying a request, reuse its `request_id` of up to 128 bytes and
+the same library, destination, ordered book IDs and format to retrieve
+its record while the same server retains it. Job status reflects the
+transfer attempt at the time it ran. Check WeRead's desktop transfer
+history for later confirmations. The server retains up to 64 transfer
+jobs for its current run. Refresh targets when a reader reconnects or
+its configuration changes.
+
+### Remove
 > Remove the duplicates of Dune, keeping the one with the most formats.
 
 `search_books {"query": "dune"}`, `get_book` for each, then
@@ -254,7 +306,12 @@ loaded plugin appears in **Edit metadata › Fetch metadata**.
 | `get_book` | Catalog metadata, including the description and type IDs, plus local file and cover paths. | ✓ |
 | `list_facets` | Authors, series, tags, publishers, languages or formats, with how many books have each. | ✓ |
 | `list_book_types` | Lists type IDs, names and whether each is custom, including types with no assigned books. | ✓ |
-| `update_books` | Patches book metadata, adds book type IDs, or adds and removes tags. Optionally supply the expected `library_id`. | |
+
+| `preview_book_updates` | Shows the field changes a metadata patch would make to each book. | ✓ |
+| `scan_duplicate_formats` | Groups byte-identical files of the same format. | ✓ |
+| `list_import_batches` | Lists saved import batches for the open library. Available while the desktop app runs. | ✓ |
+| `get_import_batch` | Shows a saved batch's item states, matches and missing metadata. Available while the desktop app runs. | ✓ |
+| `update_books` | Patches book metadata and adds or removes type IDs or tags. Optionally supply the expected `library_id`. | |
 | `set_cover` | Replaces a book's cover with an image file or URL. | |
 | `add_books` | Adds e-book files or scans folders for e-books. Reports detected duplicates separately. | |
 | `remove_books` | Moves books to the Trash. | |
@@ -276,16 +333,19 @@ loaded plugin appears in **Edit metadata › Fetch metadata**.
 | `get_conversion_job` | Returns the conversion job's state, progress, result or error. | |
 | `cancel_conversion_job` | Requests cancellation of a conversion job. | |
 
+| `list_transfer_targets` | Lists KOReader, BOOXDrop and WeRead destinations with readiness and accepted formats. | |
+| `send_books` | Starts a transfer of existing formats to the selected destination. | |
+| `get_transfer_status` | Returns recorded progress and per-book outcomes for a transfer. | |
 Settings › MCP lists them too.
 
 ## Read only
 
-The desktop build documented here offers 26 tools with changes allowed.
-Older builds may expose fewer tools. Turn off **Let agents edit, add and
-remove books** in Settings › MCP to leave the five tools marked in the
-last column and request cancellation of any active MCP conversion.
-The MCP popover then says "Running · read only" and offers **Allow changes**.
-The offline stdio bridge also offers the five read-only tools.
+The desktop build documented here offers 33 tools with changes allowed
+and 9 in read-only mode. Older builds may expose fewer tools. Turn off
+**Let agents edit, add and remove books** in Settings › MCP to restrict
+access and request cancellation of any active MCP conversion or transfer.
+The offline stdio bridge offers 7 read-only tools from the last library.
+The two import-batch tools require the running app.
 
 ## See what agents did
 

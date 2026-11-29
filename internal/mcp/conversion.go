@@ -121,6 +121,9 @@ func (s *Server) convertBook(ctx context.Context, _ *sdk.CallToolRequest, in Con
 	if s.converting != nil {
 		return nil, out, errors.New("a native conversion is already running")
 	}
+	if s.transferring != nil {
+		return nil, out, errors.New("a transfer is already running")
+	}
 	// The job outlives this tool call. Permission changes and explicit
 	// cancellation can stop it.
 	jobCtx, cancel := context.WithCancel(context.Background())

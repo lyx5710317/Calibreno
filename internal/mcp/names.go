@@ -3,7 +3,7 @@ package mcp
 import "slices"
 
 // readTools are the tools every agent gets.
-var readTools = []string{"get_library_context", "search_books", "get_book", "list_facets", "list_book_types"}
+var readTools = []string{"get_library_context", "search_books", "get_book", "list_facets", "list_book_types", "preview_book_updates", "scan_duplicate_formats"}
 
 // Group is a kind of tool, as Settings lists them.
 type Group int
@@ -21,6 +21,10 @@ const (
 	PluginGroup
 	// ConversionGroup runs native conversion jobs while changes are allowed.
 	ConversionGroup
+	// ImportGroup inspects batches stored by the running app.
+	ImportGroup
+	// TransferGroup sends books when changes are allowed.
+	TransferGroup
 )
 
 // Tools are the names of a group's tools, in the order Settings lists
@@ -35,6 +39,10 @@ func Tools(g Group) []string {
 		return slices.Clone(pluginTools)
 	case ConversionGroup:
 		return slices.Clone(conversionTools)
+	case ImportGroup:
+		return []string{"list_import_batches", "get_import_batch"}
+	case TransferGroup:
+		return slices.Clone(transferTools)
 	}
 	return slices.Clone(readTools)
 }

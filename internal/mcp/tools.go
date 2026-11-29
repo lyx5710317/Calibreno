@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -310,6 +311,9 @@ func (s *Server) searchBooks(ctx context.Context, _ *sdk.CallToolRequest, in sea
 func ref(b *calibre.Book) BookRef { return BookRef{ID: b.ID, Title: b.Title} }
 
 func (s *Server) book(lib *calibre.Library, id int64) (*calibre.Book, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("no book %d", id)
+	}
 	b, err := lib.Book(id)
 	if err != nil {
 		return nil, fmt.Errorf("no book %d", id)
@@ -381,26 +385,47 @@ func (s *Server) listFacets(ctx context.Context, _ *sdk.CallToolRequest, in face
 
 // Patch is what update_books changes; fields left out keep their value.
 type Patch struct {
-	Title          *string           `json:"title,omitempty"`
-	Authors        []string          `json:"authors,omitempty"`
-	Series         *string           `json:"series,omitempty" jsonschema:"empty removes the book from its series"`
-	SeriesIndex    *float64          `json:"series_index,omitempty"`
-	Tags           []string          `json:"tags,omitempty" jsonschema:"replaces all of the book's tags; an empty list removes them"`
-	AddTags        []string          `json:"add_tags,omitempty"`
-	RemoveTags     []string          `json:"remove_tags,omitempty"`
-	AddBookTypeIDs []string          `json:"add_book_type_ids,omitempty" jsonschema:"adds these IDs from list_book_types, retaining existing book types; unknown IDs are errors and duplicates are ignored"`
-	Publisher      *string           `json:"publisher,omitempty"`
-	Rating         *float64          `json:"rating,omitempty" jsonschema:"stars, 0 to 5 in halves; 0 removes the rating"`
-	Languages      []string          `json:"languages,omitempty" jsonschema:"language codes, as eng or en"`
-	Published      *string           `json:"published,omitempty" jsonschema:"as 2006-01-02, 2006-01 or 2006; empty clears it"`
-	Identifiers    map[string]string `json:"identifiers,omitempty" jsonschema:"merged into the book's, as isbn; an empty value removes one"`
-	Comments       *string           `json:"comments,omitempty" jsonschema:"plain text, paragraphs separated by blank lines"`
+	Title             *string           `json:"title,omitempty"`
+	Authors           []string          `json:"authors,omitempty"`
+	Series            *string           `json:"series,omitempty" jsonschema:"empty removes the book from its series"`
+	SeriesIndex       *float64          `json:"series_index,omitempty"`
+	Tags              []string          `json:"tags,omitempty" jsonschema:"replaces all of the book's tags; an empty list removes them"`
+	AddTags           []string          `json:"add_tags,omitempty"`
+	RemoveTags        []string          `json:"remove_tags,omitempty"`
+	AddBookTypeIDs    []string          `json:"add_book_type_ids,omitempty" jsonschema:"adds these IDs from list_book_types, retaining existing book types; unknown IDs are errors and duplicates are ignored"`
+	RemoveBookTypeIDs []string          `json:"remove_book_type_ids,omitempty" jsonschema:"unassigns these IDs from the book without deleting the type definitions; use IDs from list_book_types and do not also add them"`
+	Publisher         *string           `json:"publisher,omitempty"`
+	Rating            *float64          `json:"rating,omitempty" jsonschema:"stars, 0 to 5 in halves; 0 removes the rating"`
+	Languages         []string          `json:"languages,omitempty" jsonschema:"language codes, as eng or en"`
+	Published         *string           `json:"published,omitempty" jsonschema:"as 2006-01-02, 2006-01 or 2006; empty clears it"`
+	Identifiers       map[string]string `json:"identifiers,omitempty" jsonschema:"merged into the book's, as isbn; an empty value removes one"`
+	Comments          *string           `json:"comments,omitempty" jsonschema:"plain text, paragraphs separated by blank lines"`
 }
+
+func (p Patch) hasBookTypePatch() bool {
+	return p.AddBookTypeIDs != nil || p.RemoveBookTypeIDs != nil
+}
+
+func (p Patch) savesMetadata() bool { return !p.hasBookTypePatch() || p.changesMetadata() }
 
 func (p Patch) changesMetadata() bool {
 	return p.Title != nil || p.Authors != nil || p.Series != nil || p.SeriesIndex != nil ||
 		p.Tags != nil || len(p.AddTags) != 0 || len(p.RemoveTags) != 0 || p.Publisher != nil ||
 		p.Rating != nil || p.Languages != nil || p.Published != nil || len(p.Identifiers) != 0 || p.Comments != nil
+}
+
+func identifierKey(key string) string { return strings.ToLower(strings.TrimSpace(key)) }
+
+func (p Patch) validateIdentifiers() error {
+	seen := make(map[string]bool, len(p.Identifiers))
+	for key := range p.Identifiers {
+		key = identifierKey(key)
+		if seen[key] {
+			return fmt.Errorf("duplicate identifier name %q after normalizing", key)
+		}
+		seen[key] = true
+	}
+	return nil
 }
 
 func (p *Patch) apply(m *calibre.Metadata) {
@@ -441,7 +466,7 @@ func (p *Patch) apply(m *calibre.Metadata) {
 		m.Pubdate = plugin.ParseDate(*p.Published)
 	}
 	for k, v := range p.Identifiers {
-		k = strings.ToLower(strings.TrimSpace(k))
+		k = identifierKey(k)
 		if strings.TrimSpace(v) == "" {
 			delete(m.Identifiers, k)
 		} else {
@@ -469,6 +494,132 @@ type Failure struct {
 type updateOut struct {
 	Updated []BookSummary `json:"updated"`
 	Failed  []Failure     `json:"failed,omitempty"`
+}
+
+type bookUpdateChange struct {
+	Field  string `json:"field"`
+	Before any    `json:"before"`
+	After  any    `json:"after"`
+}
+
+type bookUpdatePreview struct {
+	BookRef
+	Changes []bookUpdateChange `json:"changes" jsonschema:"the changed fields; an empty array means no field would change"`
+}
+
+type previewUpdatesOut struct {
+	Books  []bookUpdatePreview `json:"books"`
+	Failed []Failure           `json:"failed,omitempty"`
+}
+
+func (s *Server) previewBookUpdates(ctx context.Context, _ *sdk.CallToolRequest, in updateIn) (*sdk.CallToolResult, previewUpdatesOut, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, previewUpdatesOut{}, err
+	}
+	lib, err := s.library()
+	if err != nil {
+		return nil, previewUpdatesOut{}, err
+	}
+	if err := checkLibraryID(lib, in.LibraryID); err != nil {
+		return nil, previewUpdatesOut{}, err
+	}
+	if len(in.IDs) == 0 {
+		return nil, previewUpdatesOut{}, errors.New("no ids")
+	}
+	if err := in.Patch.validateIdentifiers(); err != nil {
+		return nil, previewUpdatesOut{}, err
+	}
+	checkScope := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if s.host.Library() != lib {
+			return errReviewLibraryChanged
+		}
+		return nil
+	}
+	out := previewUpdatesOut{Books: []bookUpdatePreview{}}
+	var refs []BookRef
+	for _, id := range in.IDs {
+		if err := checkScope(); err != nil {
+			return nil, previewUpdatesOut{}, err
+		}
+		b, err := s.book(lib, id)
+		if err != nil {
+			out.Failed = append(out.Failed, Failure{ID: id, Error: err.Error()})
+			continue
+		}
+		changes, err := previewBookUpdate(lib, b, in.Patch)
+		if err != nil {
+			out.Failed = append(out.Failed, Failure{ID: id, Error: err.Error()})
+			continue
+		}
+		item := bookUpdatePreview{BookRef: ref(b), Changes: changes}
+		out.Books = append(out.Books, item)
+		refs = append(refs, item.BookRef)
+	}
+	if err := checkScope(); err != nil {
+		return nil, previewUpdatesOut{}, err
+	}
+	s.noteBooks(ctx, len(refs), refs...)
+	return nil, out, nil
+}
+
+func previewBookUpdate(lib *calibre.Library, book *calibre.Book, patch Patch) ([]bookUpdateChange, error) {
+	changes := []bookUpdateChange{}
+	if patch.savesMetadata() {
+		details, err := lib.Details(book)
+		if err != nil {
+			return nil, err
+		}
+		before, after := book.Metadata(details), book.Metadata(details)
+		patch.apply(&after)
+		after, err = lib.PreviewMetadata(after)
+		if err != nil {
+			return nil, err
+		}
+		slices.Sort(before.Tags)
+		slices.Sort(after.Tags)
+		beforeComments, afterComments := htmlToText(before.Comments), htmlToText(after.Comments)
+		for _, field := range []bookUpdateChange{
+			{"title", before.Title, after.Title},
+			{"authors", nonNil(before.Authors), nonNil(after.Authors)},
+			{"author_sort", before.AuthorSort, after.AuthorSort},
+			{"series", before.Series, after.Series},
+			{"series_index", before.SeriesIndex, after.SeriesIndex},
+			{"tags", nonNil(before.Tags), nonNil(after.Tags)},
+			{"publisher", before.Publisher, after.Publisher},
+			{"rating", float64(before.Rating) / 2, float64(after.Rating) / 2},
+			{"languages", nonNil(before.Languages), nonNil(after.Languages)},
+			{"published", bookUpdateDate(before.Pubdate), bookUpdateDate(after.Pubdate)},
+			{"identifiers", before.Identifiers, after.Identifiers},
+			{"comments", beforeComments, afterComments},
+		} {
+			if !reflect.DeepEqual(field.Before, field.After) {
+				changes = append(changes, field)
+			}
+		}
+		if patch.Comments != nil && beforeComments == afterComments && before.Comments != after.Comments {
+			changes = append(changes, bookUpdateChange{"comments_formatting", "existing HTML markup", "generated from plain text"})
+		}
+	}
+	if patch.hasBookTypePatch() {
+		before, after, err := lib.PreviewBookTypeChanges(book, patch.AddBookTypeIDs, patch.RemoveBookTypeIDs)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Equal(before, after) {
+			changes = append(changes, bookUpdateChange{"book_type_ids", nonNil(before), nonNil(after)})
+		}
+	}
+	return changes, nil
+}
+
+func bookUpdateDate(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format("2006-01-02")
 }
 
 type coverIn struct {
@@ -536,7 +687,7 @@ type removeFormatIn struct {
 }
 
 func (s *Server) addWriteTools() {
-	sdk.AddTool(s.srv, writeTool("update_books", "Changes books' metadata: only the fields in patch change, on every book in ids. add_book_type_ids adds book types from list_book_types; add_tags and remove_tags update regular tags.", true, true), s.updateBooks)
+	sdk.AddTool(s.srv, writeTool("update_books", "Changes the fields in patch on every book in ids. Use preview_book_updates first to see the field-level effects. add_book_type_ids and remove_book_type_ids use IDs from list_book_types; add_tags and remove_tags update regular tags.", true, true), s.updateBooks)
 	cover := writeTool("set_cover", "Replaces a book's cover with an image from a local file or an HTTP(S) URL.", true, false)
 	cover.Annotations.OpenWorldHint = boolp(true)
 	sdk.AddTool(s.srv, cover, s.setCover)
@@ -557,9 +708,12 @@ func (s *Server) updateBooks(ctx context.Context, _ *sdk.CallToolRequest, in upd
 	if len(in.IDs) == 0 {
 		return nil, updateOut{}, errors.New("no ids")
 	}
+	if err := in.Patch.validateIdentifiers(); err != nil {
+		return nil, updateOut{}, err
+	}
 	out := updateOut{Updated: []BookSummary{}}
-	hasBookTypePatch := in.Patch.AddBookTypeIDs != nil
-	changesMetadata := !hasBookTypePatch || in.Patch.changesMetadata()
+	hasBookTypePatch := in.Patch.hasBookTypePatch()
+	changesMetadata := in.Patch.savesMetadata()
 	var changed []int64
 	for _, id := range in.IDs {
 		err := func() error {
@@ -578,9 +732,9 @@ func (s *Server) updateBooks(ctx context.Context, _ *sdk.CallToolRequest, in upd
 				metadata = &m
 			}
 			if hasBookTypePatch {
-				err = lib.UpdateMetadataAddingBookTypes(b, metadata, in.Patch.AddBookTypeIDs)
+				err = lib.UpdateMetadataChangingBookTypes(b, metadata, in.Patch.AddBookTypeIDs, in.Patch.RemoveBookTypeIDs)
 			} else {
-				err = lib.UpdateMetadata(id, *metadata)
+				err = lib.UpdateMetadataChecked(b, *metadata)
 			}
 			if err != nil {
 				return err

@@ -451,34 +451,41 @@ func (a *App) mcpConnect(c *ui.Context) {
 var mcpToolInfo = map[string]func() string{
 	"get_library_context": locales.McpToolLibraryContext,
 	"search_books":        locales.McpToolSearchBooks, "get_book": locales.McpToolGetBook, "list_facets": locales.McpToolListFacets,
-	"list_book_types": locales.McpToolListBookTypes,
-	"update_books":    locales.McpToolUpdateBooks, "set_cover": locales.McpToolSetCover, "add_books": locales.McpToolAddBooks,
+	"list_book_types":      locales.McpToolListBookTypes,
+	"preview_book_updates": locales.McpToolPreviewBookUpdates, "scan_duplicate_formats": locales.McpToolScanDuplicateFormats,
+	"list_import_batches": locales.McpToolListImportBatches, "get_import_batch": locales.McpToolGetImportBatch,
+	"update_books": locales.McpToolUpdateBooks, "set_cover": locales.McpToolSetCover, "add_books": locales.McpToolAddBooks,
 	"add_format": locales.McpToolAddFormat, "remove_format": locales.McpToolRemoveFormat, "remove_books": locales.McpToolRemoveBooks,
 	"find_books": locales.McpToolFindBooks, "download_book": locales.McpToolDownloadBook, "find_metadata": locales.McpToolFindMetadata,
 	"list_plugins": locales.McpToolListPlugins, "create_plugin": locales.McpToolCreatePlugin, "add_plugin": locales.McpToolAddPlugin,
 	"reload_plugins": locales.McpToolReloadPlugins, "test_plugin": locales.McpToolTestPlugin, "enable_plugin": locales.McpToolEnablePlugin,
 	"remove_plugin": locales.McpToolRemovePlugin, "list_actions": locales.McpToolListActions, "run_action": locales.McpToolRunAction,
 	"convert_book": locales.McpToolConvertBook, "get_conversion_job": locales.McpToolGetConversionJob, "cancel_conversion_job": locales.McpToolCancelConversionJob,
+	"list_transfer_targets": locales.McpToolListTransferTargets, "send_books": locales.McpToolSendBooks, "get_transfer_status": locales.McpToolGetTransferStatus,
 }
 
 // mcpTools lists the tools agents get, by group; those they don't have
 // now are dimmed.
 func (a *App) mcpTools(c *ui.Context) {
 	groups := []struct {
-		group mcp.Group
-		title func() string
+		group           mcp.Group
+		title           func() string
+		requiresChanges bool
 	}{
-		{mcp.ReadGroup, locales.McpGroupRead},
-		{mcp.ChangeGroup, locales.McpGroupChange},
-		{mcp.SourceGroup, locales.McpGroupSources},
-		{mcp.PluginGroup, locales.McpGroupPlugins},
-		{mcp.ConversionGroup, locales.McpGroupConversion},
+		{mcp.ReadGroup, locales.McpGroupRead, false},
+		{mcp.ImportGroup, locales.McpGroupImport, false},
+		{mcp.ChangeGroup, locales.McpGroupChange, true},
+		{mcp.SourceGroup, locales.McpGroupSources, true},
+		{mcp.PluginGroup, locales.McpGroupPlugins, true},
+		{mcp.ConversionGroup, locales.McpGroupConversion, true},
+		{mcp.TransferGroup, locales.McpGroupTransfer, true},
 	}
+	changes := a.settings.MCP.AllowsChanges()
 	total, have := 0, 0
 	for _, g := range groups {
 		n := len(mcp.Tools(g.group))
 		total += n
-		if g.group == mcp.ReadGroup || a.settings.MCP.AllowsChanges() {
+		if !g.requiresChanges || changes {
 			have += n
 		}
 	}
@@ -488,7 +495,7 @@ func (a *App) mcpTools(c *ui.Context) {
 			ui.Text(c, locales.McpToolsCount(strconv.Itoa(have), strconv.Itoa(total))).FontSize(12).TextColor(pal().TextTertiary)
 		})
 		for _, g := range groups {
-			on := g.group == mcp.ReadGroup || a.settings.MCP.AllowsChanges()
+			on := !g.requiresChanges || changes
 			ui.Column(c.Key(g.group)).Gap(theme.Space4).AlignItems(ui.Stretch).Children(func() {
 				ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 					widgets.Overline(c, strings.ToUpper(g.title())).Grow(1)

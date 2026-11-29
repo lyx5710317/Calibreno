@@ -161,28 +161,34 @@ func (a *App) startWeReadSend(request weReadRequest, approvedDigest string) {
 		result := sendWeRead(ctx, client, history, request.lib, b, approvedDigest)
 		return func() {
 			a.busy = ""
-			state.records = history.Recent()
-			if result.historyErr != nil {
-				state.historyErr = locales.WeReadHistoryError()
-				a.toastErrorSummary(state.historyErr, result.historyErr)
-			} else if result.recorded {
-				state.historyErr = ""
-			}
-			state.status = result.status
-			if result.duplicate != nil {
-				state.duplicate, state.resend = result.duplicate, request
-				a.toasts = append(a.toasts, toastMsg{
-					text: locales.WeReadDuplicate(), action: locales.SettingsSectionTransfer(),
-					onAction: func() { a.openTransferSettings(transferWeRead) },
-				})
-				return
-			}
-			if result.status == weread.StatusManual {
-				state.manual = request
-			}
-			a.weReadOutcomeToast(request, result.status, result.err)
+			a.applyWeReadSendResult(request, history, result)
 		}
 	})
+}
+
+func (a *App) applyWeReadSendResult(request weReadRequest, history *weread.History, result weReadResult) {
+	state := &a.weRead
+	state.records = history.Recent()
+	if result.historyErr != nil {
+		state.historyErr = locales.WeReadHistoryError()
+		a.toastErrorSummary(state.historyErr, result.historyErr)
+	} else if result.recorded {
+		state.historyErr = ""
+	}
+	state.status = result.status
+	state.duplicate, state.resend, state.manual = nil, weReadRequest{}, weReadRequest{}
+	if result.duplicate != nil {
+		state.duplicate, state.resend = result.duplicate, request
+		a.toasts = append(a.toasts, toastMsg{
+			text: locales.WeReadDuplicate(), action: locales.SettingsSectionTransfer(),
+			onAction: func() { a.openTransferSettings(transferWeRead) },
+		})
+		return
+	}
+	if result.status == weread.StatusManual {
+		state.manual = request
+	}
+	a.weReadOutcomeToast(request, result.status, result.err)
 }
 
 type weReadResult struct {

@@ -8001,6 +8001,96 @@ func (msgs Messages) McpGroupConversion() string {
 	return Catalog.Format(msgs.locale, "mcpGroupConversion", nil)
 }
 
+// McpGroupImport says "Import batches"
+// in the language the app shows.
+func McpGroupImport() string { return In(i18n.Locale()).McpGroupImport() }
+
+// McpGroupImport says "Import batches"
+// in the language of msgs.
+func (msgs Messages) McpGroupImport() string {
+	return Catalog.Format(msgs.locale, "mcpGroupImport", nil)
+}
+
+// McpGroupTransfer says "Transfers"
+// in the language the app shows.
+func McpGroupTransfer() string { return In(i18n.Locale()).McpGroupTransfer() }
+
+// McpGroupTransfer says "Transfers"
+// in the language of msgs.
+func (msgs Messages) McpGroupTransfer() string {
+	return Catalog.Format(msgs.locale, "mcpGroupTransfer", nil)
+}
+
+// McpToolPreviewBookUpdates says "Preview per-book metadata and book-type changes."
+// in the language the app shows.
+func McpToolPreviewBookUpdates() string { return In(i18n.Locale()).McpToolPreviewBookUpdates() }
+
+// McpToolPreviewBookUpdates says "Preview per-book metadata and book-type changes."
+// in the language of msgs.
+func (msgs Messages) McpToolPreviewBookUpdates() string {
+	return Catalog.Format(msgs.locale, "mcpToolPreviewBookUpdates", nil)
+}
+
+// McpToolScanDuplicateFormats says "Scan for identical files within the same format."
+// in the language the app shows.
+func McpToolScanDuplicateFormats() string { return In(i18n.Locale()).McpToolScanDuplicateFormats() }
+
+// McpToolScanDuplicateFormats says "Scan for identical files within the same format."
+// in the language of msgs.
+func (msgs Messages) McpToolScanDuplicateFormats() string {
+	return Catalog.Format(msgs.locale, "mcpToolScanDuplicateFormats", nil)
+}
+
+// McpToolListImportBatches says "List the current library’s import batches."
+// in the language the app shows.
+func McpToolListImportBatches() string { return In(i18n.Locale()).McpToolListImportBatches() }
+
+// McpToolListImportBatches says "List the current library’s import batches."
+// in the language of msgs.
+func (msgs Messages) McpToolListImportBatches() string {
+	return Catalog.Format(msgs.locale, "mcpToolListImportBatches", nil)
+}
+
+// McpToolGetImportBatch says "Read an import batch and its review items."
+// in the language the app shows.
+func McpToolGetImportBatch() string { return In(i18n.Locale()).McpToolGetImportBatch() }
+
+// McpToolGetImportBatch says "Read an import batch and its review items."
+// in the language of msgs.
+func (msgs Messages) McpToolGetImportBatch() string {
+	return Catalog.Format(msgs.locale, "mcpToolGetImportBatch", nil)
+}
+
+// McpToolListTransferTargets says "Show configured reading destinations and their readiness."
+// in the language the app shows.
+func McpToolListTransferTargets() string { return In(i18n.Locale()).McpToolListTransferTargets() }
+
+// McpToolListTransferTargets says "Show configured reading destinations and their readiness."
+// in the language of msgs.
+func (msgs Messages) McpToolListTransferTargets() string {
+	return Catalog.Format(msgs.locale, "mcpToolListTransferTargets", nil)
+}
+
+// McpToolSendBooks says "Send books to a selected reading destination."
+// in the language the app shows.
+func McpToolSendBooks() string { return In(i18n.Locale()).McpToolSendBooks() }
+
+// McpToolSendBooks says "Send books to a selected reading destination."
+// in the language of msgs.
+func (msgs Messages) McpToolSendBooks() string {
+	return Catalog.Format(msgs.locale, "mcpToolSendBooks", nil)
+}
+
+// McpToolGetTransferStatus says "Check a transfer’s progress and per-book results."
+// in the language the app shows.
+func McpToolGetTransferStatus() string { return In(i18n.Locale()).McpToolGetTransferStatus() }
+
+// McpToolGetTransferStatus says "Check a transfer’s progress and per-book results."
+// in the language of msgs.
+func (msgs Messages) McpToolGetTransferStatus() string {
+	return Catalog.Format(msgs.locale, "mcpToolGetTransferStatus", nil)
+}
+
 // McpToolLibraryContext says "Show the current library, MCP write permission, and available conversion routes."
 // in the language the app shows.
 func McpToolLibraryContext() string { return In(i18n.Locale()).McpToolLibraryContext() }
