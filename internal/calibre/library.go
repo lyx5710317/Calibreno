@@ -356,6 +356,9 @@ func (l *Library) Details(b *Book) (*Details, error) {
 		d.Identifiers[t] = v
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	rows, err = l.db.Query(`SELECT upper(format), name, uncompressed_size FROM data WHERE book = ? ORDER BY format`, b.ID)
 	if err != nil {
 		return nil, err

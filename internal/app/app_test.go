@@ -417,6 +417,30 @@ func TestWelcomeMissingLibrary(t *testing.T) {
 	}
 }
 
+func TestLibrarySwitchReportsFailure(t *testing.T) {
+	for _, target := range []string{"Missing", "Corrupt"} {
+		t.Run(target, func(t *testing.T) {
+			a := newTestApp(t)
+			current := a.lib
+			root := filepath.Join(t.TempDir(), target)
+			if target == "Corrupt" {
+				if err := os.Mkdir(root, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, "metadata.db"), []byte("not a database"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a.openLibrary(root)
+			tt := ui.NewTester(a.View, 1440, 900)
+			tt.Frame()
+			if a.lib != current || a.loading || !tt.HasText("Couldn’t open “"+target+"”") {
+				t.Fatalf("failed switch did not keep the current library and show an error: %q", tt.Texts())
+			}
+		})
+	}
+}
+
 func TestSelectionFollowsBook(t *testing.T) {
 	a := newTestApp(t)
 	a.settings.ListView = true

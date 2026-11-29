@@ -358,6 +358,8 @@ func Load(path string) *Settings {
 			_ = json.Unmarshal(data, s)
 		}
 	}
+	maps.DeleteFunc(s.Plugins, func(_ string, state *PluginState) bool { return state == nil })
+	s.OPDS.Catalogs = slices.DeleteFunc(s.OPDS.Catalogs, func(c *Catalog) bool { return c == nil })
 	return s
 }
 

@@ -1,12 +1,7 @@
 package app
 
 import (
-	"bytes"
 	"hash/fnv"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
-	"os"
 	"strings"
 	"time"
 
@@ -35,7 +30,7 @@ type coverUse struct {
 	seen time.Time
 }
 
-// cachedCover is a decoded cover and when it was last drawn.
+// cachedCover holds a decoded cover, or a failed load, and its last use.
 type cachedCover struct {
 	bmp *ui.Bitmap
 	coverUse
@@ -47,7 +42,6 @@ type cachedCover struct {
 type coverCache struct {
 	thumbs  *thumbs.Cache
 	bitmaps map[coverKey]*cachedCover
-	failed  map[coverKey]bool
 	loading map[coverKey]*coverUse
 	// gen counts the window's builds; sweeping says a later build is
 	// asked for, to sweep again.
@@ -57,7 +51,7 @@ type coverCache struct {
 
 func newCoverCache() *coverCache {
 	tc, _ := thumbs.New()
-	return &coverCache{thumbs: tc, bitmaps: map[coverKey]*cachedCover{}, failed: map[coverKey]bool{}, loading: map[coverKey]*coverUse{}}
+	return &coverCache{thumbs: tc, bitmaps: map[coverKey]*cachedCover{}, loading: map[coverKey]*coverUse{}}
 }
 
 // sweep starts a build of the window: it drops the covers no build drew
@@ -95,11 +89,16 @@ func (cc *coverCache) forget(id int64) {
 			delete(cc.bitmaps, k)
 		}
 	}
-	for k := range cc.failed {
+	for k := range cc.loading {
 		if k.id == id {
-			delete(cc.failed, k)
+			delete(cc.loading, k)
 		}
 	}
+}
+
+func (cc *coverCache) reset() {
+	clear(cc.bitmaps)
+	clear(cc.loading)
 }
 
 // cover returns the book's cover at about height pixels, or nil while it
@@ -118,31 +117,19 @@ func (a *App) cover(b *calibre.Book, height int) *ui.Bitmap {
 		*u = coverUse{cc.gen, time.Now()}
 		return nil
 	}
-	if cc.failed[k] {
-		return nil
-	}
 	use := &coverUse{cc.gen, time.Now()}
 	cc.loading[k] = use
 	src := a.lib.CoverPath(b)
 	a.run(func() {
 		var bmp *ui.Bitmap
-		path := src
-		if cc.thumbs != nil {
-			if p, err := cc.thumbs.Get(src, height); err == nil {
-				path = p
-			}
-		}
-		if data, err := os.ReadFile(path); err == nil {
-			if img, _, err := image.Decode(bytes.NewReader(data)); err == nil {
-				bmp = ui.NewBitmap(img)
-			}
+		if img, err := cc.thumbs.Load(src, height); err == nil {
+			bmp = ui.NewBitmap(img)
 		}
 		a.post(func() {
-			delete(cc.loading, k)
-			if bmp == nil {
-				cc.failed[k] = true
+			if cc.loading[k] != use {
 				return
 			}
+			delete(cc.loading, k)
 			// Kept as last asked for: one a fling scrolled past while it
 			// loaded goes with the next sweep.
 			cc.bitmaps[k] = &cachedCover{bmp, *use}

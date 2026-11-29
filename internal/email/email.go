@@ -71,12 +71,18 @@ const timeout = 5 * time.Minute
 func Send(ctx context.Context, s Server, msgs []Message, progress func(done int)) (int, error) {
 	c, err := dial(ctx, s)
 	if err != nil {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
 		return 0, err
 	}
 	defer c.Close()
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
 	for i, m := range msgs {
+		if err := ctx.Err(); err != nil {
+			return i, err
+		}
 		if err := send(c, s.From, m); err != nil {
 			if ctx.Err() != nil {
 				err = ctx.Err()
@@ -95,11 +101,14 @@ func Send(ctx context.Context, s Server, msgs []Message, progress func(done int)
 func dial(ctx context.Context, s Server) (*smtp.Client, error) {
 	addr := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
 	d := &net.Dialer{Timeout: 30 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	raw, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
 	}
-	conn = deadlineConn{conn}
+	// TCP is connected, but the greeting, TLS and login can still block.
+	stop := context.AfterFunc(ctx, func() { raw.Close() })
+	defer stop()
+	var conn net.Conn = deadlineConn{raw}
 	cfg := &tls.Config{ServerName: s.Host}
 	if s.Security == TLS {
 		conn = tls.Client(conn, cfg)
@@ -204,7 +213,8 @@ func send(c *smtp.Client, from string, m Message) error {
 		return err
 	}
 	if err := Write(w, from, m); err != nil {
-		w.Close()
+		// Closing the DATA writer commits the message. Send will close the
+		// connection instead, so a partial attachment is not delivered.
 		return err
 	}
 	return w.Close()

@@ -252,11 +252,12 @@ func write(ctx context.Context, dst string, it Item) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	part := filepath.Join(filepath.Dir(dst), ".dalibre-"+filepath.Base(dst)+".part")
-	out, err := os.Create(part)
+	out, err := os.CreateTemp(filepath.Dir(dst), ".dalibre-export-*.part")
 	if err != nil {
 		return err
 	}
+	part := out.Name()
+	defer os.Remove(part)
 	if it.data != nil {
 		_, err = out.Write(it.data())
 	} else {
@@ -269,13 +270,13 @@ func write(ctx context.Context, dst string, it Item) error {
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil {
-		err = os.Rename(part, dst)
-	}
 	if err != nil {
-		os.Remove(part)
+		return err
 	}
-	return err
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return os.Rename(part, dst)
 }
 
 // readerCtx stops a copy when ctx is done.

@@ -225,12 +225,6 @@ func Hairline(c *ui.Context) ui.Element {
 	return ui.Box(c).Height(1).Background(pal().BorderSubtle)
 }
 
-// Card is a raised surface, as the Menu and the dialogs.
-func Card(c *ui.Context) ui.Element {
-	return ui.Column(c).Background(pal().SurfaceRaised).Border(1, pal().BorderSubtle).Radius(theme.RadiusLG).
-		Shadow(0, 2, 6, 0, ui.RGBA(26, 23, 18, 0.08)).Shadow(0, 24, 48, -8, ui.RGBA(26, 23, 18, 0.18))
-}
-
 func pal() *theme.Palette { return theme.P() }
 
 // DialogFrame is a dialog in the design's look: a dimmed window, a raised
@@ -306,41 +300,6 @@ func Field(c *ui.Context, label, hint string, control func()) ui.Element {
 			}
 		})
 		control()
-	})
-}
-
-// FormatOption is the FormatOption component: a radio card choosing an
-// output format.
-func FormatOption(c *ui.Context, name, title, description string, selected bool) ui.Element {
-	e := ui.ButtonBase(c).Grow(1).Basis(0).Padding(theme.Space16).Radius(theme.RadiusMD).AlignItems(ui.Stretch).
-		Role(ui.RoleRadio).Label(name + ", " + title)
-	switch {
-	case selected:
-		e.Background(pal().Selected).Border(1.5, pal().BorderSelected)
-	case e.Hovered():
-		e.Background(pal().Hover).Border(1, pal().BorderStrong)
-	default:
-		e.Background(pal().Surface).Border(1, pal().Border)
-	}
-	return e.Children(func() {
-		ui.Column(c).Grow(1).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				FormatBadge(c, name, false)
-				ui.Spacer(c)
-				r := ui.Box(c).Size(16, 16).Radius(theme.RadiusFull).Center()
-				if selected {
-					r.Background(pal().Accent).Children(func() {
-						ui.Box(c).Size(6, 6).Radius(theme.RadiusFull).Background(pal().TextOnAccent)
-					})
-				} else {
-					r.Background(pal().Surface).Border(1, pal().BorderStrong)
-				}
-			})
-			ui.Column(c).Gap(theme.Space4).Children(func() {
-				ui.Text(c, title).FontSize(13).FontWeight(500)
-				ui.Text(c, description).FontSize(12).TextColor(pal().TextSecondary)
-			})
-		})
 	})
 }
 

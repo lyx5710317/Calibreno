@@ -229,14 +229,11 @@ type App struct {
 	conversion       *conversionSession
 	conversionHome   string
 	conversionEngine bookconvert.Engine
-	// editors are the book editor windows open, by book; editorToasts
-	// the messages waiting for theirs.
-	editors      map[int64]*bookEditor
-	editorToasts map[int64][]toastMsg
-	readers      appReaders
-	searchFocus  ui.Handle
-	mainBox      ui.Handle // the middle column, measured to fit the toolbar
-	gridBox      ui.Handle // the Marketplace's grid, measured to fit its cards
+	editors          map[bookEditorKey]*bookEditor
+	readers          appReaders
+	searchFocus      ui.Handle
+	mainBox          ui.Handle // the middle column, measured to fit the toolbar
+	gridBox          ui.Handle // the Marketplace's grid, measured to fit its cards
 }
 
 type toastMsg struct {
@@ -456,6 +453,9 @@ func (a *App) openLibrary(root string) {
 				a.inboxLinkWait = false
 				a.loadErr = func() string { return locales.AppCouldntOpenLibrary(filepath.Base(root)) }
 				a.loadErrDetail = func() string { return locales.AppLibraryGone(abbreviateHome(root)) }
+				if a.lib != nil {
+					a.toastErrorSummary(a.loadErr(), err)
+				}
 			})
 			return
 		}
@@ -493,6 +493,9 @@ func (a *App) openLibrary(root string) {
 				}
 				a.loadErr = func() string { return locales.AppCouldntOpenLibrary(filepath.Base(root)) }
 				a.loadErrDetail = func() string { return presentError(err) }
+				if a.lib != nil {
+					a.toastErrorSummary(a.loadErr(), err)
+				}
 				return
 			}
 			if a.lib != nil {
@@ -507,7 +510,10 @@ func (a *App) openLibrary(root string) {
 			a.libShared.Store(lib)
 			a.idIndex = ids
 			a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]bool{}
-			a.curID, a.chosen = 0, ui.Selection[int64]{}
+			a.curID, a.cur, a.curAt, a.curList = 0, -1, -1, nil
+			a.chosen = ui.Selection[int64]{}
+			a.shown = nil
+			a.covers.reset()
 			a.grid, a.table, a.tableLayout = ui.GridState{}, ui.ListState{}, ui.TableLayout{}
 			a.query.Filter, a.query.Search, a.query.Shelf = catalog.Filter{}, "", catalog.AllBooks
 			a.pickerOpen, a.pickerQuery = [catalog.ByBookType + 1]bool{}, ""
@@ -749,13 +755,6 @@ func splitHandoffFolders(paths []string) (ordinary, inboxes []string) {
 		}
 	}
 	return ordinary, inboxes
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }
 
 // removeBooks moves the books to the Recycle Bin.

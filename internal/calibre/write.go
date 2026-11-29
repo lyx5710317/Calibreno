@@ -330,7 +330,7 @@ func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookT
 	if err := removeUnused(tx); err != nil {
 		return err
 	}
-	undo, err := l.relocate(tx, id, old.Path, m.Title, m.Authors[0])
+	undo, oldParent, err := l.relocate(tx, id, old.Path, m.Title, m.Authors[0])
 	if err != nil {
 		return err
 	}
@@ -338,13 +338,16 @@ func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookT
 		undo()
 		return err
 	}
+	if oldParent != "" {
+		removeIfEmpty(oldParent, l.Root)
+	}
 	l.writeOPFBestEffort(id)
 	return nil
 }
 
 // relocate moves the book's folder and files to the names for title and
-// author, inside tx, and returns a function that moves them back.
-func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) (undo func(), err error) {
+// author, inside tx. Keep the old parent available for rollback until commit.
+func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) (undo func(), oldParent string, err error) {
 	undo = func() {}
 	keep := l.keepNames.Load()
 	newPath := BookPath(id, title, author, keep)
@@ -352,17 +355,20 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 	var files []file
 	rows, err := tx.Query(`SELECT format, name FROM data WHERE book = ?`, id)
 	if err != nil {
-		return undo, err
+		return undo, "", err
 	}
 	for rows.Next() {
 		var f file
 		if err := rows.Scan(&f.format, &f.name); err != nil {
 			rows.Close()
-			return undo, err
+			return undo, "", err
 		}
 		files = append(files, f)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return undo, "", err
+	}
 	newName := BookFileName(title, author, keep)
 	if newPath == oldPath {
 		same := true
@@ -370,7 +376,7 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 			same = same && f.name == newName
 		}
 		if same {
-			return undo, nil
+			return undo, "", nil
 		}
 	}
 
@@ -385,18 +391,18 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 	if newPath != oldPath && oldPath != "" {
 		if _, err := os.Stat(oldDir); err == nil {
 			if err := os.MkdirAll(filepath.Dir(newDir), 0o755); err != nil {
-				return undo, err
+				return undo, "", err
 			}
 			if err := os.Rename(oldDir, newDir); err != nil {
-				return undo, fmt.Errorf("move book folder: %w", err)
+				return undo, "", fmt.Errorf("move book folder: %w", err)
 			}
 			moves = append(moves, [2]string{oldDir, newDir})
-			removeIfEmpty(filepath.Dir(oldDir), l.Root)
+			oldParent = filepath.Dir(oldDir)
 		}
 	}
 	if err := os.MkdirAll(newDir, 0o755); err != nil {
 		undo()
-		return func() {}, err
+		return func() {}, "", err
 	}
 	for _, f := range files {
 		ext := "." + strings.ToLower(f.format)
@@ -405,7 +411,7 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 			if _, err := os.Stat(from); err == nil {
 				if err := os.Rename(from, to); err != nil {
 					undo()
-					return func() {}, err
+					return func() {}, "", err
 				}
 				moves = append(moves, [2]string{from, to})
 			}
@@ -413,13 +419,13 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 	}
 	if _, err := tx.Exec(`UPDATE books SET path = ? WHERE id = ?`, newPath, id); err != nil {
 		undo()
-		return func() {}, err
+		return func() {}, "", err
 	}
 	if _, err := tx.Exec(`UPDATE data SET name = ? WHERE book = ?`, newName, id); err != nil {
 		undo()
-		return func() {}, err
+		return func() {}, "", err
 	}
-	return undo, nil
+	return undo, oldParent, nil
 }
 
 func removeIfEmpty(dir, root string) {

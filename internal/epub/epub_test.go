@@ -82,6 +82,9 @@ func TestOpen(t *testing.T) {
 		if sp[i] != want[i] {
 			t.Errorf("spine[%d] = %+v, want %+v", i, sp[i], want[i])
 		}
+		if b.byName[sp[i].Name].read {
+			t.Errorf("opening the book cached unvisited chapter %q", sp[i].Name)
+		}
 	}
 	if got := b.Type("OEBPS/Styles/style.css"); got != "text/css" {
 		t.Errorf("css type = %q", got)

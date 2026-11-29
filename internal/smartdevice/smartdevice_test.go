@@ -321,6 +321,29 @@ func TestPassword(t *testing.T) {
 	}
 }
 
+func TestCloseDropsPendingHandshake(t *testing.T) {
+	s, _ := listen(t, Config{})
+	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(s.Port()), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	br := bufio.NewReader(conn)
+	if f, err := readFrame(br); err != nil || f.op != opGetInitializationInfo {
+		t.Fatalf("expected initial handshake frame, got %+v, %v", f, err)
+	}
+	// Withhold the reply, then stop the listener while this reader is pending.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = readFrame(br)
+	var timeout net.Error
+	if err == nil || errors.As(err, &timeout) && timeout.Timeout() {
+		t.Fatalf("pending reader was not disconnected: %v", err)
+	}
+}
+
 func TestSendWithoutFinalResponse(t *testing.T) {
 	s, _ := listen(t, Config{})
 	r := dialReader(t, s.Port(), &fakeReader{})

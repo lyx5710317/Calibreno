@@ -2,8 +2,11 @@
 package batch
 
 import (
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -268,10 +271,17 @@ func (s *Store) Save(b *Batch) error {
 var ErrStorage = errors.New("could not save the import batch")
 
 func (s *Store) List(library string) ([]Summary, error) {
+	return s.ListContext(context.Background(), library)
+}
+
+func (s *Store) ListContext(ctx context.Context, library string) ([]Summary, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := s.init(); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query("SELECT summary FROM batches WHERE library = ? ORDER BY created DESC", library)
+	rows, err := s.db.QueryContext(ctx, "SELECT summary FROM batches WHERE library = ? ORDER BY created DESC", library)
 	if err != nil {
 		return nil, err
 	}
@@ -292,20 +302,27 @@ func (s *Store) List(library string) ([]Summary, error) {
 }
 
 func (s *Store) Load(library, id string) (*Batch, error) {
-	return s.load("SELECT payload FROM batches WHERE library = ? AND id = ?", library, id)
+	return s.LoadContext(context.Background(), library, id)
+}
+
+func (s *Store) LoadContext(ctx context.Context, library, id string) (*Batch, error) {
+	return s.load(ctx, "SELECT payload FROM batches WHERE library = ? AND id = ?", library, id)
 }
 
 // LoadHandoff finds a delivery regardless of which library originally collected it.
 func (s *Store) LoadHandoff(id string) (*Batch, error) {
-	return s.load("SELECT payload FROM batches WHERE id = ?", "zlibrary-"+id)
+	return s.load(context.Background(), "SELECT payload FROM batches WHERE id = ?", "zlibrary-"+id)
 }
 
-func (s *Store) load(query string, args ...any) (*Batch, error) {
+func (s *Store) load(ctx context.Context, query string, args ...any) (*Batch, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := s.init(); err != nil {
 		return nil, err
 	}
 	var payload []byte
-	if err := s.db.QueryRow(query, args...).Scan(&payload); err != nil {
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&payload); err != nil {
 		return nil, err
 	}
 	var b Batch
@@ -350,16 +367,13 @@ func (s *Store) Stage(b *Batch, item *Item, source string) (digest string, size 
 		return "", 0, err
 	}
 	defer os.Remove(out.Name())
-	_, copyErr := io.Copy(out, in)
+	hash := sha256.New()
+	size, copyErr := io.Copy(io.MultiWriter(out, hash), in)
 	closeErr := out.Close()
 	if err := errors.Join(copyErr, closeErr); err != nil {
 		return "", 0, err
 	}
-	digest, size, err = calibre.FileFingerprint(out.Name())
-	if err != nil {
-		return "", 0, err
-	}
-	return digest, size, os.Rename(out.Name(), dst)
+	return hex.EncodeToString(hash.Sum(nil)), size, os.Rename(out.Name(), dst)
 }
 
 func (s *Store) Clean(b *Batch, item *Item) {

@@ -191,40 +191,36 @@ func (r *bookReader) contents(c *ui.Context, ready bool) {
 				FontSize(12).TextColor(pal().TextSecondary)
 			return
 		}
-		ui.Scroll(c.Key("chapters")).Grow(1).MinHeight(0).Gap(theme.Space2).
-			Padding(0, theme.Space8, theme.Space16, theme.Space8).AlignItems(ui.Stretch).Children(func() {
-			r.chapters(c, r.state.TOC, 0, "chapter")
-		})
+		ui.List(c.Key("chapters"), nil, len(r.state.TOC), func(i int) {
+			r.chapter(c, r.state.TOC[i])
+		}).Grow(1).MinHeight(0).Gap(theme.Space2).
+			Padding(0, theme.Space8, theme.Space16, theme.Space8).AlignItems(ui.Stretch)
 	})
 }
 
-func (r *bookReader) chapters(c *ui.Context, chapters []readerChapter, depth int, prefix string) {
-	pad := float32(theme.Space8 + min(depth, 5)*theme.Space12)
-	for i, chapter := range chapters {
-		key := prefix + "/" + strconv.Itoa(i)
-		if chapter.Href == "" {
-			ui.Text(c.Key(key), chapter.Label).Padding(theme.Space6, theme.Space8, theme.Space6, pad).
-				FontSize(12).FontWeight(600).MaxLines(2).TextColor(pal().TextSecondary)
-		} else {
-			selected := chapter.Href == r.state.ActiveHref
-			render := ui.ButtonBase(c.Key(key)).MinHeight(theme.ControlS).Padding(theme.Space6, theme.Space8, theme.Space6, pad).
-				Radius(theme.RadiusSM).AlignItems(ui.Center).Label(chapter.Label).Tooltip(chapter.Label).Selected(selected)
-			fg := pal().Text
-			if selected {
-				render.Background(pal().Selected)
-				fg = pal().TextAccent
-			} else if render.Hovered() {
-				render.Background(pal().Hover)
-			}
-			render.OnClick(func() { r.goTo(chapter.Href) }).Children(func() {
-				line := ui.Text(c, chapter.Label).Grow(1).MinWidth(0).MaxLines(2).FontSize(13).TextColor(fg)
-				if selected {
-					line.FontWeight(600)
-				}
-			})
-		}
-		r.chapters(c, chapter.Children, depth+1, key)
+func (r *bookReader) chapter(c *ui.Context, chapter readerChapter) {
+	pad := float32(theme.Space8 + min(chapter.Depth, 5)*theme.Space12)
+	if chapter.Href == "" {
+		ui.Text(c, chapter.Label).Padding(theme.Space6, theme.Space8, theme.Space6, pad).
+			FontSize(12).FontWeight(600).MaxLines(2).TextColor(pal().TextSecondary)
+		return
 	}
+	selected := chapter.Href == r.state.ActiveHref
+	render := ui.ButtonBase(c).MinHeight(theme.ControlS).Padding(theme.Space6, theme.Space8, theme.Space6, pad).
+		Radius(theme.RadiusSM).AlignItems(ui.Center).Label(chapter.Label).Tooltip(chapter.Label).Selected(selected)
+	fg := pal().Text
+	if selected {
+		render.Background(pal().Selected)
+		fg = pal().TextAccent
+	} else if render.Hovered() {
+		render.Background(pal().Hover)
+	}
+	render.OnClick(func() { r.goTo(chapter.Href) }).Children(func() {
+		line := ui.Text(c, chapter.Label).Grow(1).MinWidth(0).MaxLines(2).FontSize(13).TextColor(fg)
+		if selected {
+			line.FontWeight(600)
+		}
+	})
 }
 
 func (r *bookReader) page(c *ui.Context, ready, failed bool) {
@@ -270,8 +266,8 @@ func (r *bookReader) footer(c *ui.Context, ready bool) {
 			widgets.IconButton(c.Key("left"), leftIcon, leftLabel, false).Disabled(!ready).OnClick(leftAction)
 		}
 		ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space10).AlignItems(ui.Center).Children(func() {
-			if ready && r.state.Position != nil {
-				fraction := min(1, max(0, r.state.Position.Fraction))
+			if ready && r.state.Progress != nil {
+				fraction := min(1, max(0, *r.state.Progress))
 				percent := int(math.Round(fraction * 100))
 				ui.Progress(c.Key("progress"), fraction).Grow(1).Height(3).Label(locales.ReaderProgress(percent))
 				ui.Text(c, strconv.Itoa(percent)+"%").Font(theme.FontMono).FontSize(12).TextColor(pal().TextSecondary)

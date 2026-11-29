@@ -34,6 +34,8 @@ var claimedVersion = []int{8, 0, 0}
 const (
 	replyTimeout = 30 * time.Second
 	writeTimeout = 60 * time.Second
+	// Bound the entire farewell, including a write to a stalled reader.
+	disconnectTimeout = 5 * time.Second
 	// noopEvery is how long a quiet reader waits for a NOOP. KOReader
 	// lets go after five minutes without a word.
 	noopEvery = time.Minute
@@ -144,8 +146,11 @@ func (d *Device) close() {
 func (d *Device) Disconnect() {
 	if d.mu.TryLock() {
 		d.busy.Store(true)
-		if d.send(opNoop, map[string]any{"ejecting": true}) == nil {
-			d.recvWithin(5*time.Second, nil)
+		deadline := time.Now().Add(disconnectTimeout)
+		if d.conn.SetWriteDeadline(deadline) == nil {
+			if writeFrame(d.conn, opNoop, map[string]any{"ejecting": true}) == nil {
+				d.recvWithin(time.Until(deadline), nil)
+			}
 		}
 		d.busy.Store(false)
 		d.mu.Unlock()

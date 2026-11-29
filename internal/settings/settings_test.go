@@ -1,9 +1,22 @@
 package settings
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestLoadIgnoresNullPluginAndCatalogEntries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	data := []byte(`{"library":"example", "plugins":{"missing":null,"valid":{"disabled":true}},"opds":{"catalogs":[null,{"id":"catalog"}]}}`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Load(path)
+	if s.Library != "example" || len(s.Plugins) != 1 || !s.Plugins["valid"].Disabled || len(s.OPDS.Catalogs) != 1 || s.OPDS.Catalogs[0].ID != "catalog" {
+		t.Fatalf("unexpected settings: %+v, catalogs %v", s.Plugins, s.OPDS.Catalogs)
+	}
+}
 
 func TestRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "x", "settings.json")

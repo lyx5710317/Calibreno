@@ -102,14 +102,14 @@ func (h *testHost) Trash() func(string) error { return nil }
 
 func (h *testHost) BookSources(context.Context) []*plugin.Plugin     { return h.sources }
 func (h *testHost) MetadataSources(context.Context) []*plugin.Plugin { return nil }
-func (h *testHost) Download(ctx context.Context, p *plugin.Plugin, r plugin.Result, format string) (int64, error) {
+func (h *testHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string) (int64, error) {
 	dir := os.TempDir()
 	file, err := p.Download(ctx, r, format, dir, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer os.Remove(file)
-	return h.lib.ImportWith(file, calibre.Metadata{Title: r.Title, Authors: r.Authors}, nil)
+	return lib.ImportWith(file, calibre.Metadata{Title: r.Title, Authors: r.Authors}, nil)
 }
 
 func testLibrary(t *testing.T) *calibre.Library {
@@ -451,6 +451,37 @@ func TestSourceTools(t *testing.T) {
 	}
 	if msg := call(t, cs, "find_books", map[string]any{"query": "x", "source": "nope"}, nil); !strings.Contains(msg, `no source "nope"`) {
 		t.Errorf("unknown source: %q", msg)
+	}
+}
+
+type switchingSourceHost struct {
+	testHost
+	next       *calibre.Library
+	downloaded bool
+}
+
+func (h *switchingSourceHost) BookSources(context.Context) []*plugin.Plugin {
+	h.lib = h.next
+	return h.sources
+}
+
+func (h *switchingSourceHost) Download(context.Context, *calibre.Library, *plugin.Plugin, plugin.Result, string) (int64, error) {
+	h.downloaded = true
+	return 1, nil
+}
+
+func TestSourceDownloadRejectsLibrarySwitchDuringPreparation(t *testing.T) {
+	m := &plugin.Manifest{ID: "test.books", Name: "Books", Capabilities: plugin.Capabilities{BookSource: &plugin.BookSource{}}}
+	p := plugin.NewNative(m, oneBook{}, plugin.Options{})
+	h := &switchingSourceHost{
+		testHost: testHost{lib: testLibrary(t), sources: []*plugin.Plugin{p}},
+		next:     testLibrary(t),
+	}
+	s := New(h, "test", true)
+	s.found["test.books\x001"] = plugin.Result{ID: "1", Title: "Middlemarch", Formats: []plugin.Format{{Format: "EPUB"}}}
+	_, _, err := s.downloadBook(context.Background(), nil, downloadIn{Source: "test.books", ID: "1"})
+	if err == nil || !strings.Contains(err.Error(), "open library changed") || h.downloaded {
+		t.Fatalf("download after library switch = %v, host download called = %v", err, h.downloaded)
 	}
 }
 

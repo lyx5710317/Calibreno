@@ -16,6 +16,12 @@ import (
 	"golang.org/x/image/draw"
 )
 
+const maxCoverPixels = 24_000_000
+
+// A burst of visible covers can queue many jobs. Limit full-size source
+// decodes so a few large covers cannot exhaust memory while scrolling.
+var coverDecoders = make(chan struct{}, 2)
+
 // Cache stores thumbnails in a folder.
 type Cache struct{ Dir string }
 
@@ -26,50 +32,83 @@ func New() (*Cache, error) {
 		return nil, err
 	}
 	dir := filepath.Join(base, "Dalibre", "thumbs")
-	return &Cache{Dir: dir}, os.MkdirAll(dir, 0o755)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	return &Cache{Dir: dir}, nil
 }
 
-// Get returns the path of a thumbnail of src at most height pixels tall,
-// making it when src is newer than the one kept.
-func (c *Cache) Get(src string, height int) (string, error) {
+// Load returns a thumbnail of src at most size pixels on either side.
+// A nil Cache reads the source without storing a thumbnail on disk.
+func (c *Cache) Load(src string, size int) (image.Image, error) {
+	if size <= 0 {
+		return nil, fmt.Errorf("invalid thumbnail size %d", size)
+	}
 	st, err := os.Stat(src)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	sum := sha1.Sum(fmt.Appendf(nil, "%s|%d|%d|%d", src, st.ModTime().UnixNano(), st.Size(), height))
-	dst := filepath.Join(c.Dir, hex.EncodeToString(sum[:10])+".jpg")
-	if _, err := os.Stat(dst); err == nil {
-		return dst, nil
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("cover is not a regular file: %s", src)
 	}
+	var dst string
+	if c != nil {
+		sum := sha1.Sum(fmt.Appendf(nil, "%s|%d|%d|%d", src, st.ModTime().UnixNano(), st.Size(), size))
+		dst = filepath.Join(c.Dir, hex.EncodeToString(sum[:10])+".jpg")
+		if img, err := decode(dst, size); err == nil {
+			return img, nil
+		}
+	}
+
+	coverDecoders <- struct{}{}
+	defer func() { <-coverDecoders }()
+	img, err := decode(src, size)
+	if err == nil && dst != "" {
+		c.store(dst, img)
+	}
+	return img, err
+}
+
+func decode(src string, size int) (image.Image, error) {
 	f, err := os.Open(src)
 	if err != nil {
-		return "", err
+		return nil, err
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxCoverPixels/cfg.Height {
+		return nil, fmt.Errorf("cover dimensions exceed the supported size: %d × %d", cfg.Width, cfg.Height)
+	}
+	if _, err := f.Seek(0, 0); err != nil {
+		return nil, err
 	}
 	img, _, err := image.Decode(f)
-	f.Close()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	b := img.Bounds()
-	if b.Dy() > height {
-		w := max(1, b.Dx()*height/b.Dy())
-		small := image.NewRGBA(image.Rect(0, 0, w, height))
+	if longest := max(b.Dx(), b.Dy()); longest > size {
+		w := max(1, int(int64(b.Dx())*int64(size)/int64(longest)))
+		h := max(1, int(int64(b.Dy())*int64(size)/int64(longest)))
+		small := image.NewRGBA(image.Rect(0, 0, w, h))
 		draw.CatmullRom.Scale(small, small.Bounds(), img, b, draw.Src, nil)
-		img = small
+		return small, nil
 	}
+	return img, nil
+}
+
+// Storing on disk is optional. A read-only cache does not prevent drawing.
+func (c *Cache) store(dst string, img image.Image) {
 	tmp, err := os.CreateTemp(c.Dir, "thumb-*")
 	if err != nil {
-		return "", err
+		return
 	}
-	if err := jpeg.Encode(tmp, img, &jpeg.Options{Quality: 88}); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return "", err
+	defer os.Remove(tmp.Name())
+	err = jpeg.Encode(tmp, img, &jpeg.Options{Quality: 88})
+	if closeErr := tmp.Close(); err == nil && closeErr == nil {
+		_ = os.Rename(tmp.Name(), dst)
 	}
-	tmp.Close()
-	if err := os.Rename(tmp.Name(), dst); err != nil {
-		os.Remove(tmp.Name())
-		return "", err
-	}
-	return dst, nil
 }

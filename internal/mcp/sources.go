@@ -200,8 +200,9 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 	if err != nil {
 		return nil, downloadOut{}, err
 	}
-	if s.host.Library() == nil {
-		return nil, downloadOut{}, errNoLibrary
+	lib, err := s.changeable()
+	if err != nil {
+		return nil, downloadOut{}, err
 	}
 	s.mu.Lock()
 	r, ok := s.found[in.Source+"\x00"+in.ID]
@@ -233,15 +234,23 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 	if !slices.Contains(have, format) {
 		return nil, downloadOut{}, fmt.Errorf("%q comes as %s", r.Title, strings.Join(have, ", "))
 	}
-	id, err := src.Download(ctx, p, r, format)
+	if err := ctx.Err(); err != nil {
+		return nil, downloadOut{}, err
+	}
+	current, err := s.changeable()
+	if err != nil {
+		return nil, downloadOut{}, err
+	}
+	if current != lib {
+		return nil, downloadOut{}, errors.New("the open library changed during download")
+	}
+	id, err := src.Download(ctx, lib, p, r, format)
 	if err != nil {
 		return nil, downloadOut{}, err
 	}
 	title := r.Title
-	if lib := s.host.Library(); lib != nil {
-		if b, err := lib.Book(id); err == nil {
-			title = b.Title
-		}
+	if b, err := lib.Book(id); err == nil {
+		title = b.Title
 	}
 	s.noteBooks(ctx, 1, BookRef{id, title})
 	return nil, downloadOut{ID: id, Title: title, Format: format}, nil

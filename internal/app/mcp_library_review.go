@@ -34,7 +34,7 @@ func (h mcpHost) ListImportBatches(ctx context.Context, lib *calibre.Library) ([
 	if err != nil {
 		return nil, err
 	}
-	rows, err := store.List(key)
+	rows, err := store.ListContext(ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (h mcpHost) GetImportBatch(ctx context.Context, lib *calibre.Library, id st
 	if err != nil {
 		return nil, err
 	}
-	record, err := store.Load(key, id)
+	record, err := store.LoadContext(ctx, key, id)
 	if err != nil {
 		return nil, err
 	}

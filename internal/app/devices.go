@@ -99,13 +99,6 @@ func (a *App) readerName(id int64) string {
 	return ""
 }
 
-// readerBooksChanged forgets which reader each book is on, to look again.
-func (a *App) readerBooksChanged() {
-	if a.dev != nil {
-		a.dev.on = nil
-	}
-}
-
 // readerRemoval is books to remove from a reader, once the user says so.
 type readerRemoval struct {
 	open   bool

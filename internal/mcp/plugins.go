@@ -452,6 +452,11 @@ func (s *Server) callPlugin(ctx context.Context, p *plugin.Plugin, in testIn) (a
 			return nil, err
 		}
 		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			res.Done()
+			return nil, errReadOnly
+		}
 		old := s.processed
 		s.processed = res
 		s.mu.Unlock()

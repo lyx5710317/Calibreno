@@ -584,10 +584,7 @@ func (a *App) sharePane(c *ui.Context) {
 					if secrets != nil && req {
 						secrets.Set(shareSecret, pw)
 					}
-					a.post(func() {
-						a.share = nil // restart with the new password
-						a.applyShare()
-					})
+					a.post(a.restartShare)
 				})
 			}
 		})

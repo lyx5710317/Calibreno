@@ -44,7 +44,7 @@ func (a *App) applyMCP() {
 			cur.mcp.SetToken(cfg.Token)
 			return
 		}
-		cur.mcp.SetAllowChanges(false)
+		cur.mcp.Close()
 		srv := cur.server
 		go srv.Close()
 	}
@@ -77,10 +77,10 @@ func (a *App) applyMCP() {
 	})
 }
 
-// ShutdownMCP stops accepting calls and cancels native conversion jobs.
+// ShutdownMCP stops accepting calls, cancels jobs and cleans up test files.
 func (a *App) ShutdownMCP() {
 	if st := a.mcpSrv; st != nil && st.server != nil {
-		st.mcp.SetAllowChanges(false)
+		st.mcp.Close()
 		st.server.Close()
 	}
 }
@@ -178,19 +178,34 @@ func (h mcpHost) Changed(ids ...int64) {
 
 func (h mcpHost) Trash() func(path string) error { return h.a.trash }
 
-// onMain runs fn on the main thread and waits for it.
+// onMain runs fn on the main thread. Cancelled work that is still queued
+// is skipped. A callback that has started finishes before its caller returns.
 func (h mcpHost) onMain(ctx context.Context, fn func()) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	started := make(chan struct{})
 	done := make(chan struct{})
+	var ran bool
 	h.a.post(func() {
-		fn()
-		close(done)
+		close(started)
+		defer close(done)
+		if ctx.Err() == nil {
+			fn()
+			ran = true
+		}
 	})
 	select {
 	case <-done:
-		return true
 	case <-ctx.Done():
-		return false
+		select {
+		case <-started:
+			<-done
+		default:
+			return false
+		}
 	}
+	return ran
 }
 
 func (h mcpHost) BookSources(ctx context.Context) []*plugin.Plugin {
@@ -204,8 +219,16 @@ func (h mcpHost) BookSources(ctx context.Context) []*plugin.Plugin {
 // Added calls the hooks for a file an agent added, as adding books in the
 // window does.
 func (h mcpHost) Added(ctx context.Context, id int64, format string, newBook bool) {
+	h.addedTo(ctx, h.Library(), id, format, newBook)
+}
+
+func (h mcpHost) addedTo(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool) {
 	var after []*plugin.Plugin
-	if lib := h.Library(); lib != nil && h.onMain(ctx, func() { after = h.a.hookPlugins() }) {
+	if lib != nil && h.onMain(ctx, func() {
+		if h.a.lib == lib {
+			after = h.a.hookPlugins()
+		}
+	}) && len(after) != 0 {
 		afterAdd(ctx, lib, after, id, format, newBook)
 	}
 }
@@ -237,13 +260,12 @@ func (h mcpHost) MetadataSources(ctx context.Context) []*plugin.Plugin {
 }
 
 // Download adds r to the library as Get books' downloadBook does.
-func (h mcpHost) Download(ctx context.Context, p *plugin.Plugin, r plugin.Result, format string) (int64, error) {
+func (h mcpHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string) (int64, error) {
 	if p == nil || p.Native() == nil {
 		return 0, errors.New(locales.PluginsStatusDownloadUnsupported())
 	}
-	lib := h.Library()
-	if lib == nil {
-		return 0, errors.New("no library is open in " + Name)
+	if h.Library() != lib {
+		return 0, errors.New("the open library changed during download")
 	}
 	dir, err := os.MkdirTemp("", "dalibre-download-")
 	if err != nil {
@@ -257,12 +279,20 @@ func (h mcpHost) Download(ctx context.Context, p *plugin.Plugin, r plugin.Result
 	cover, _ := p.Cover(ctx, r) // the file's own cover comes first; a missing one is no failure
 	file, done, _ := h.ProcessImport(ctx, file)
 	defer done()
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if h.Library() != lib {
+		return 0, errors.New("the open library changed during download")
+	}
 	id, err := lib.ImportWith(file, resultMetadata(r), cover)
 	if err != nil {
 		return 0, err
 	}
-	h.Added(ctx, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), true)
-	h.Changed()
+	h.addedTo(ctx, lib, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), true)
+	if h.Library() == lib {
+		h.Changed()
+	}
 	return id, nil
 }
 

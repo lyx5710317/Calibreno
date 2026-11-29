@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
 	"dalibre/internal/opds"
 	"dalibre/internal/plugin"
@@ -148,6 +149,22 @@ func TestOPDSCatalog(t *testing.T) {
 	if !tt.HasText("Search: emma") || !tt.HasText("Jane Austen") {
 		t.Fatalf("search: %q", tt.Texts())
 	}
+	// A search whose template finishes after leaving the catalog is stale.
+	queryURL := a.cp.path[1].url
+	run := a.run
+	var findTemplate func()
+	a.run = func(fn func()) { findTemplate = fn }
+	a.cp.text = "earthsea"
+	a.catalogSearch()
+	a.run = run
+	a.page = pageLibrary
+	if findTemplate == nil {
+		t.Fatal("search did not start")
+	}
+	findTemplate()
+	if len(a.cp.path) != 2 || a.cp.path[1].url != queryURL {
+		t.Fatal("search changed the catalog after leaving its page")
+	}
 
 	// It is a Get books source too, unless kept out.
 	if p := a.pluginByID(catalogPrefix + cats[0].ID); p == nil || !containsSource(a.sources(), p) {
@@ -196,10 +213,10 @@ func TestShareLibrary(t *testing.T) {
 		a.settings.OPDS.Share.On = false
 		a.applyShare()
 	}()
-	get := func(user string) (int, string) {
+	get := func(user, password string) (int, string) {
 		req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+strconv.Itoa(port)+"/opds/all", nil)
 		if user != "" {
-			req.SetBasicAuth(user, "pw")
+			req.SetBasicAuth(user, password)
 		}
 		var resp *http.Response
 		var err error
@@ -216,10 +233,10 @@ func TestShareLibrary(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
-	if code, _ := get(""); code != 401 {
+	if code, _ := get("", ""); code != 401 {
 		t.Fatalf("without the password: %d", code)
 	}
-	code, body := get("me")
+	code, body := get("me", "pw")
 	if code != 200 || !strings.Contains(body, "Piranesi") {
 		t.Fatalf("all books: %d %.200s", code, body)
 	}
@@ -242,6 +259,24 @@ func TestShareLibrary(t *testing.T) {
 		t.Fatalf("share pane: %q", tt.Texts())
 	}
 	shot(t, tt, "opds-share")
+
+	// Changing the password on the same port replaces the old listener.
+	a.shareEdit.pw = "new-password"
+	if err := tt.Click(locales.SettingsApply()); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := get("me", "pw"); code != 401 {
+		t.Fatalf("old password was still accepted after Apply: %d", code)
+	}
+	if code, _ := get("me", "new-password"); code != 200 {
+		t.Fatalf("new password was not accepted after Apply: %d", code)
+	}
+	a.settings.OPDS.Share.On = false
+	a.applyShare()
+	if conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), time.Second); err == nil {
+		conn.Close()
+		t.Fatal("OPDS still has a listener after sharing was turned off")
+	}
 }
 
 // fakeGitHub answers GitHub's API for one repository, o/r, whose

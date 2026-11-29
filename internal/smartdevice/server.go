@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Config is how a Server presents itself.
@@ -36,7 +37,7 @@ type Server struct {
 
 	mu      sync.Mutex
 	dev     *Device
-	pending bool // a reader is connecting
+	pending *Device // a reader is connecting
 	lastErr error
 	closed  bool
 }
@@ -97,12 +98,15 @@ func (s *Server) Err() error {
 func (s *Server) Close() error {
 	s.mu.Lock()
 	s.closed = true
-	dev := s.dev
+	dev, pending := s.dev, s.pending
 	s.mu.Unlock()
 	if s.udp != nil {
 		s.udp.Close()
 	}
 	err := s.ln.Close()
+	if pending != nil {
+		pending.close()
+	}
 	if dev != nil {
 		dev.Disconnect()
 	}
@@ -155,34 +159,34 @@ func (s *Server) accept() {
 			continue
 		}
 		s.mu.Lock()
-		busy := s.dev != nil || s.pending || s.closed
+		busy := s.dev != nil || s.pending != nil || s.closed
 		other := ""
 		if s.dev != nil {
 			other = s.dev.Info().Name
 		}
-		if !busy {
-			s.pending = true
-		}
-		s.mu.Unlock()
 		if busy {
+			s.mu.Unlock()
 			// As calibre does: one reader at a time.
 			go func() {
+				defer conn.Close()
+				conn.SetWriteDeadline(time.Now().Add(disconnectTimeout))
 				writeFrame(conn, opCalibreBusy, map[string]any{"otherDevice": other})
-				conn.Close()
 			}()
 			continue
 		}
-		go s.serve(conn)
+		d := newDevice(s, conn)
+		s.pending = d
+		s.mu.Unlock()
+		go s.serve(d)
 	}
 }
 
 // serve greets a reader that connected and keeps it until it goes.
-func (s *Server) serve(conn net.Conn) {
-	d := newDevice(s, conn)
+func (s *Server) serve(d *Device) {
 	err := d.handshake()
 	s.mu.Lock()
-	s.pending = false
-	if err == nil && s.closed {
+	s.pending = nil
+	if s.closed {
 		err = net.ErrClosed
 	}
 	if err != nil {

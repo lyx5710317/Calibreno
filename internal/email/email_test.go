@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // received is a message the fake server took.
@@ -162,5 +163,53 @@ func TestSendStopsAtARefusal(t *testing.T) {
 	// The client is closed on the error; the server sees the end.
 	if got := <-out; len(got) != 1 {
 		t.Errorf("server got %d messages, want 1", len(got))
+	}
+}
+
+func TestSendCancelDuringHandshake(t *testing.T) {
+	ln, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ln.SetDeadline(time.Now().Add(2 * time.Second))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		s := Server{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: TLS, From: "me@example.com"}
+		_, err := Send(ctx, s, []Message{{To: "reader@kindle.com"}}, nil)
+		done <- err
+	}()
+	peer, err := ln.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	// Wait for the beginning of the TLS handshake, then withhold its reply.
+	peer.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := peer.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != context.Canceled {
+			t.Fatalf("Send = %v; want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Cancel did not stop SMTP handshake")
+	}
+}
+
+func TestSendDoesNotCommitIncompleteMessage(t *testing.T) {
+	port, out := fakeSMTP(t, "")
+	s := Server{Host: "127.0.0.1", Port: port, Security: None, From: "me@example.com"}
+	msg := Message{To: "reader@kindle.com", Attachment: &Attachment{Path: filepath.Join(t.TempDir(), "missing.epub")}}
+	if n, err := Send(context.Background(), s, []Message{msg}, nil); n != 0 || !os.IsNotExist(err) {
+		t.Fatalf("Send = %d, %v; want a missing-attachment error", n, err)
+	}
+	if got := <-out; len(got) != 0 {
+		t.Fatalf("server accepted %d incomplete messages", len(got))
 	}
 }

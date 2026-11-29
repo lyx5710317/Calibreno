@@ -2,6 +2,7 @@ package export
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,28 @@ import (
 
 	"dalibre/internal/calibre"
 )
+
+func TestExportCancellationKeepsExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "book.epub")
+	if err := os.WriteFile(dst, []byte("existing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	item := Item{Path: "book.epub", Format: "EPUB", Note: Replaces, data: func() []byte {
+		cancel()
+		return []byte("new data")
+	}}
+	if n, err := Run(ctx, dir, []Item{item}, nil); n != 0 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled export = %d, %v", n, err)
+	}
+	if data, err := os.ReadFile(dst); err != nil || string(data) != "existing" {
+		t.Fatalf("existing file = %q, %v", data, err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Fatalf("export left staged files: %v, %v", entries, err)
+	}
+}
 
 func book(id int64, title string, authors []string, series string, index float64, files ...calibre.FormatFile) Book {
 	return Book{

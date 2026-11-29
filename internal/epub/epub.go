@@ -174,6 +174,14 @@ func (b *Book) Read(name string) ([]byte, error) {
 }
 
 func (b *Book) load(e *entry) ([]byte, error) {
+	data, err := entryContents(e)
+	if err == nil {
+		e.data, e.read = data, true
+	}
+	return data, err
+}
+
+func entryContents(e *entry) ([]byte, error) {
 	if e.read {
 		return e.data, nil
 	}
@@ -182,12 +190,7 @@ func (b *Book) load(e *entry) ([]byte, error) {
 		return nil, err
 	}
 	defer rc.Close()
-	data, err := io.ReadAll(rc)
-	if err != nil {
-		return nil, err
-	}
-	e.data, e.read = data, true
-	return data, nil
+	return io.ReadAll(rc)
 }
 
 // Set replaces a file's contents; Save writes them.
@@ -505,35 +508,41 @@ func (b *Book) navTitles(name string, titles map[string]string) {
 // else their opening words, else their name.
 func (b *Book) setSpine(names []string, toc map[string]string) {
 	type page struct {
-		name, title, doc string
-		data             []byte
+		item         Item
+		doc, opening string
 	}
 	pages := make([]page, 0, len(names))
 	docs := map[string]int{}
 	for _, name := range names {
-		data, _ := b.load(b.byName[name])
-		p := page{name: name, title: toc[name], data: data}
+		// Summarize one chapter at a time. Only chapters actually opened by
+		// the editor need to stay decompressed in memory.
+		data, _ := entryContents(b.byName[name])
+		p := page{item: Item{Name: name, Title: toc[name], Words: countMarkupWords(data)}}
 		if m := titleRe.FindSubmatch(data); m != nil {
 			p.doc = clean(string(m[1]))
 			docs[p.doc]++
 		}
+		if p.item.Title == "" {
+			p.item.Title = firstHeading(data)
+			if p.item.Title == "" {
+				p.opening = openingWords(data)
+			}
+		}
 		pages = append(pages, p)
 	}
 	for _, p := range pages {
-		t := p.title
-		if t == "" {
-			t = firstHeading(p.data)
-		}
+		t := p.item.Title
 		if t == "" && p.doc != "" && docs[p.doc] == 1 {
 			t = p.doc
 		}
 		if t == "" {
-			t = openingWords(p.data)
+			t = p.opening
 		}
 		if t == "" {
-			t = strings.TrimSuffix(path.Base(p.name), path.Ext(p.name))
+			t = strings.TrimSuffix(path.Base(p.item.Name), path.Ext(p.item.Name))
 		}
-		b.spine = append(b.spine, Item{Name: p.name, Title: unquote(t), Words: countMarkupWords(p.data)})
+		p.item.Title = unquote(t)
+		b.spine = append(b.spine, p.item)
 	}
 }
 

@@ -2,6 +2,7 @@
 package readerhost
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -69,7 +70,10 @@ type Session struct {
 }
 
 // Open opens the book and fingerprints the same file handle that will serve it.
-func Open(source Source, assets fs.FS, positions *readingstate.Store) (*Session, error) {
+func Open(ctx context.Context, source Source, assets fs.FS, positions *readingstate.Store) (*Session, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	format := strings.ToLower(strings.TrimSpace(source.Format))
 	switch format {
 	case "epub", "mobi", "azw3":
@@ -80,14 +84,14 @@ func Open(source Source, assets fs.FS, positions *readingstate.Store) (*Session,
 	if err != nil {
 		return nil, err
 	}
-	session, err := openFile(file, format, source, assets, positions)
+	session, err := openFile(ctx, file, format, source, assets, positions)
 	if err != nil {
 		_ = file.Close()
 	}
 	return session, err
 }
 
-func openFile(file *os.File, format string, source Source, assets fs.FS, positions *readingstate.Store) (*Session, error) {
+func openFile(ctx context.Context, file *os.File, format string, source Source, assets fs.FS, positions *readingstate.Store) (*Session, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return nil, err
@@ -98,7 +102,8 @@ func openFile(file *os.File, format string, source Source, assets fs.FS, positio
 	key := readingstate.Key{Library: source.Library, BookID: source.BookID, Format: format}
 	if positions != nil {
 		sum := sha256.New()
-		if _, err := io.CopyN(sum, io.NewSectionReader(file, 0, info.Size()), info.Size()); err != nil {
+		reader := contextReader{ctx: ctx, reader: io.NewSectionReader(file, 0, info.Size())}
+		if _, err := io.CopyN(sum, reader, info.Size()); err != nil {
 			return nil, fmt.Errorf("fingerprint ebook: %w", err)
 		}
 		after, err := file.Stat()
@@ -110,11 +115,26 @@ func openFile(file *os.File, format string, source Source, assets fs.FS, positio
 		}
 		key.Fingerprint = hex.EncodeToString(sum.Sum(nil))
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return &Session{
 		file: file, info: info, assets: assets, positions: positions, key: key,
 		fontSize: source.FontSize, pageMode: source.PageMode, writingMode: source.WritingMode,
 		token: strings.ToLower(rand.Text()),
 	}, nil
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
 }
 
 // Attach authorizes page to load the session and returns the startup URL.

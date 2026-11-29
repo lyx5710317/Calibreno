@@ -113,7 +113,10 @@ func (a *App) loadPlugins() {
 	seq := a.loadSeq
 	states := map[string]settings.PluginState{}
 	for id, st := range a.settings.Plugins {
-		states[id] = *st
+		snapshot := *st
+		snapshot.Values = maps.Clone(st.Values)
+		snapshot.Tools = maps.Clone(st.Tools)
+		states[id] = snapshot
 	}
 	a.pluginsLoading = true
 	a.run(func() {

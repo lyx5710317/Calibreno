@@ -49,24 +49,24 @@ type appReaders struct {
 }
 
 type readerChapter struct {
-	Label    string          `json:"label"`
-	Href     string          `json:"href"`
-	Children []readerChapter `json:"children"`
+	Label string `json:"label"`
+	Href  string `json:"href"`
+	Depth int    `json:"depth"`
 }
 
 type readerViewState struct {
-	Status            string                 `json:"status"`
-	Error             string                 `json:"error"`
-	TOC               []readerChapter        `json:"toc"`
-	Position          *readingstate.Position `json:"position"`
-	FontSize          int                    `json:"fontSize"`
-	FixedLayout       bool                   `json:"fixedLayout"`
-	ActiveHref        string                 `json:"activeHref"`
-	RightToLeft       bool                   `json:"rightToLeft"`
-	PageMode          string                 `json:"pageMode"`
-	WritingMode       string                 `json:"writingMode"`
-	CanSetWritingMode bool                   `json:"canSetWritingMode"`
-	DoubleSpread      bool                   `json:"doubleSpread"`
+	Status            string          `json:"status"`
+	Error             string          `json:"error"`
+	TOC               []readerChapter `json:"toc"`
+	Progress          *float64        `json:"progress"`
+	FontSize          int             `json:"fontSize"`
+	FixedLayout       bool            `json:"fixedLayout"`
+	ActiveHref        string          `json:"activeHref"`
+	RightToLeft       bool            `json:"rightToLeft"`
+	PageMode          string          `json:"pageMode"`
+	WritingMode       string          `json:"writingMode"`
+	CanSetWritingMode bool            `json:"canSetWritingMode"`
+	DoubleSpread      bool            `json:"doubleSpread"`
 }
 
 type bookReader struct {
@@ -82,6 +82,7 @@ type bookReader struct {
 	showContents bool
 	showLayout   bool
 	session      *readerhost.Session
+	cancelOpen   context.CancelFunc
 	cancel       context.CancelFunc
 	commands     chan string
 	closing      bool
@@ -183,13 +184,17 @@ func (a *App) openBookReader(lib *calibre.Library, b *calibre.Book, file calibre
 		FontSize: fontSize, PageMode: pageMode, WritingMode: writingMode,
 	}
 	store := a.readers.store
+	ctx, cancel := context.WithCancel(context.Background())
+	r.cancelOpen = cancel
 	a.run(func() {
-		s, err := readerhost.Open(source, readerengine.Assets, store)
+		defer cancel()
+		s, err := readerhost.Open(ctx, source, readerengine.Assets, store)
 		attached := false
 		mygo.RunOnMain(func() {
 			if r.closed {
 				return
 			}
+			r.cancelOpen = nil
 			if err != nil {
 				r.fail(err)
 				return
@@ -250,6 +255,7 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page) {
 	defer tick.Stop()
 	var last readerViewState
 	started := time.Now()
+	lastResponse := started
 	for {
 		if ctx.Err() != nil {
 			return
@@ -264,6 +270,7 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page) {
 			err = json.Unmarshal([]byte(jsonString), &state)
 		}
 		if err == nil && state.Status != "" {
+			lastResponse = time.Now()
 			if !includeTOC {
 				state.TOC = last.TOC
 			}
@@ -286,8 +293,7 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page) {
 				return
 			}
 		}
-		elapsed := time.Since(started)
-		if last.Status != readerReady && (elapsed > time.Minute || last.Status == "" && elapsed > 15*time.Second) {
+		if time.Since(lastResponse) > 15*time.Second || (last.Status != readerReady && time.Since(started) > time.Minute) {
 			r.win.Update(func() {
 				if !r.closed && !r.closing {
 					r.fail(context.DeadlineExceeded)
@@ -413,6 +419,10 @@ func (r *bookReader) fail(err error) {
 }
 
 func (r *bookReader) releaseResources() {
+	if r.cancelOpen != nil {
+		r.cancelOpen()
+		r.cancelOpen = nil
+	}
 	r.stopWatching()
 	if web := r.web; web != nil {
 		r.web = nil

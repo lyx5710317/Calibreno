@@ -7,6 +7,7 @@ package app
 // view shows the edits before they are saved.
 
 import (
+	"errors"
 	"net/url"
 	"path"
 	"runtime"
@@ -50,9 +51,15 @@ const (
 	modeEdit
 )
 
+type bookEditorKey struct {
+	root string
+	id   int64
+}
+
 // bookEditor is an open book editor window.
 type bookEditor struct {
 	a      *App
+	key    bookEditorKey
 	book   *calibre.Book
 	format string
 	bk     *epub.Book
@@ -75,6 +82,7 @@ type bookEditor struct {
 	reloadWait bool
 	words      map[string]wordCount // live counts of edited chapters
 	closing    bool
+	toasts     []toastMsg
 	pane       ui.Handle // the editor pane, measured to fit its find bar
 	// savingSettings: the sidebar's new width is due to be saved.
 	savingSettings bool
@@ -153,7 +161,8 @@ func (a *App) editBook(b *calibre.Book, format string) {
 	if b == nil || a.lib == nil {
 		return
 	}
-	if ed := a.editors[b.ID]; ed != nil {
+	key := bookEditorKey{root: a.lib.Root, id: b.ID}
+	if ed := a.editors[key]; ed != nil {
 		ed.win.Show()
 		ed.win.Focus()
 		return
@@ -178,11 +187,11 @@ func (a *App) editBook(b *calibre.Book, format string) {
 			}
 		}
 		a.post(func() {
-			if err != nil {
-				a.toastError(err)
+			if lib != a.lib || a.editors[key] != nil {
 				return
 			}
-			if lib != a.lib || a.editors[b.ID] != nil {
+			if err != nil {
+				a.toastError(err)
 				return
 			}
 			a.openEditorWindow(b, format, bk)
@@ -233,16 +242,20 @@ func (a *App) openEditorWindow(b *calibre.Book, format string, bk *epub.Book) {
 // closed forgets an editor whose window closed.
 func (ed *bookEditor) closed() {
 	unregisterBookResources(ed.token)
-	if ed.a.editors[ed.book.ID] == ed {
-		delete(ed.a.editors, ed.book.ID)
+	if ed.a.editors[ed.key] == ed {
+		delete(ed.a.editors, ed.key)
 	}
 }
 
 // newBookEditor makes the editor of a book, serving its files to web
 // views, without its window.
 func (a *App) newBookEditor(b *calibre.Book, format string, bk *epub.Book) *bookEditor {
+	key := bookEditorKey{id: b.ID}
+	if a.lib != nil {
+		key.root = a.lib.Root
+	}
 	ed := &bookEditor{
-		a: a, book: b, format: format, bk: bk,
+		a: a, key: key, book: b, format: format, bk: bk,
 		bufs: map[string]*editor.State{}, collapsed: map[string]bool{}, words: map[string]wordCount{},
 	}
 	if sp := bk.Spine(); len(sp) > 0 {
@@ -252,9 +265,9 @@ func (a *App) newBookEditor(b *calibre.Book, format string, bk *epub.Book) *book
 	}
 	ed.buildTree()
 	if a.editors == nil {
-		a.editors = map[int64]*bookEditor{}
+		a.editors = map[bookEditorKey]*bookEditor{}
 	}
-	a.editors[b.ID] = ed
+	a.editors[key] = ed
 	ed.token = registerBookResources(func(name string) ([]byte, string, bool) {
 		data, media, ok := ed.content(name)
 		if ok && epub.IsMarkup(media) {
@@ -426,29 +439,43 @@ func (ed *bookEditor) save() bool {
 		st.Buffer.MarkSaved()
 	}
 	ed.toast(locales.EditorSaved(ed.book.Title), false)
-	a, lib, id, format := ed.a, ed.a.lib, ed.book.ID, ed.format
-	if lib != nil {
+	a, key, bookUUID, format := ed.a, ed.key, ed.book.UUID, ed.format
+	if key.root != "" {
 		a.run(func() {
-			err := lib.FormatRewritten(id, format, size)
+			err := recordEditorSave(key, bookUUID, format, size)
 			a.post(func() {
 				if err != nil {
 					a.toastError(err)
 					return
 				}
-				a.reload(nil)
+				if a.lib != nil && a.lib.Root == key.root {
+					a.reload(nil)
+				}
 			})
 		})
 	}
 	return true
 }
 
+func recordEditorSave(key bookEditorKey, bookUUID, format string, size int64) error {
+	lib, err := calibre.Open(key.root)
+	if err != nil {
+		return err
+	}
+	defer lib.Close()
+	book, err := lib.Book(key.id)
+	if err != nil {
+		return err
+	}
+	if book.UUID != bookUUID || !slices.Contains(book.Formats, format) {
+		return errors.New("the book format changed while the editor was open")
+	}
+	return lib.FormatRewritten(key.id, format, size)
+}
+
 // toast shows a message in the editor's window.
 func (ed *bookEditor) toast(text string, isErr bool) {
-	a := ed.a
-	if a.editorToasts == nil {
-		a.editorToasts = map[int64][]toastMsg{}
-	}
-	a.editorToasts[ed.book.ID] = append(a.editorToasts[ed.book.ID], toastMsg{text: text, error: isErr})
+	ed.toasts = append(ed.toasts, toastMsg{text: text, error: isErr})
 	if ed.win != nil {
 		ed.win.Invalidate()
 	}

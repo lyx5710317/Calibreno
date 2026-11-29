@@ -21,14 +21,14 @@ func (ed *bookEditor) view(c *ui.Context) {
 	sys := c.Theme()
 	c.SetTheme(theme.Use(sys.Dark).Theme(sys))
 	c.SetMenuPresentation(ui.PopoverMenus)
-	for _, t := range ed.a.editorToasts[ed.book.ID] {
+	for _, t := range ed.toasts {
 		typ := "success"
 		if t.error {
 			typ = "error"
 		}
 		c.AddToast(ui.Toast{Title: t.text, Type: typ})
 	}
-	delete(ed.a.editorToasts, ed.book.ID)
+	ed.toasts = nil
 
 	c.OnWindowShortcut(ui.Cmd, ui.KeyS, func() { ed.save() })
 	glanceOK, editOK := ed.modes()
@@ -112,7 +112,11 @@ func (ed *bookEditor) sidebar(c *ui.Context) {
 		}
 		ui.Box(c).Height(top).DragWindow()
 		ui.Row(c).Padding(theme.Space4, theme.Space16, theme.Space16, theme.Space16).Gap(theme.Space12).AlignItems(ui.Center).Children(func() {
-			ed.a.coverView(c, ed.book, 36, 54, true)
+			if ed.a.lib != nil && ed.a.lib.Root == ed.key.root {
+				ed.a.coverView(c, ed.book, 36, 54, true)
+			} else {
+				coverOf(c, ed.book, nil, 36, 54, true)
+			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space4).AlignItems(ui.Start).Children(func() {
 				ui.Text(c, ed.book.Title).FontSize(14).FontWeight(600).MaxLines(2)
 				ui.Text(c, strings.Join(ed.book.Authors, ", ")).FontSize(12).TextColor(pal().TextSecondary).SingleLine()

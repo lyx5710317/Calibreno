@@ -578,6 +578,7 @@ type formAsk struct {
 
 // formBook is the book an action runs on, as its form's header shows it.
 type formBook struct {
+	lib    *calibre.Library
 	id     int64
 	title  string
 	author string
@@ -655,7 +656,7 @@ func (a *App) formAsker(p *plugin.Plugin, act *plugin.Action, books []*calibre.B
 	var book *formBook
 	if len(books) == 1 && a.lib != nil {
 		if d, err := a.lib.Details(books[0]); err == nil {
-			fb := formBook{id: books[0].ID, title: books[0].Title, isbn: d.Identifiers["isbn"]}
+			fb := formBook{lib: a.lib, id: books[0].ID, title: books[0].Title, isbn: d.Identifiers["isbn"]}
 			if len(books[0].Authors) > 0 {
 				fb.author = books[0].Authors[0]
 			}

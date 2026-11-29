@@ -46,9 +46,9 @@ type Host interface {
 type Sources interface {
 	BookSources(ctx context.Context) []*plugin.Plugin
 	MetadataSources(ctx context.Context) []*plugin.Plugin
-	// Download adds result r of source p to the library as format, as Get
+	// Download adds result r of source p to lib as format, as Get
 	// books does, and returns the new book.
-	Download(ctx context.Context, p *plugin.Plugin, r plugin.Result, format string) (int64, error)
+	Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string) (int64, error)
 }
 
 // Processor is what a Host with file type plugins gives too: what they
@@ -99,6 +99,7 @@ type Server struct {
 	OnUse func()
 
 	mu       sync.Mutex
+	closed   bool
 	writable bool
 	found    map[string]plugin.Result // find_books' results, by source and id
 	order    []string                 // keys of found, oldest first
@@ -178,11 +179,27 @@ func (s *Server) LastUse() (string, time.Time) {
 // MCP is the server, to run on a transport of its own, as stdio.
 func (s *Server) MCP() *sdk.Server { return s.srv }
 
+// Close cancels jobs and discards the temporary output retained for plugin
+// tests. The owner closes its transport separately.
+func (s *Server) Close() {
+	s.mu.Lock()
+	s.closed = true
+	s.setAllowChanges(false)
+	output := s.processed
+	s.processed = nil
+	s.mu.Unlock()
+	output.Done()
+}
+
 // SetAllowChanges adds or removes the tools that change the library.
 func (s *Server) SetAllowChanges(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if on == s.writable {
+	s.setAllowChanges(on)
+}
+
+func (s *Server) setAllowChanges(on bool) {
+	if on == s.writable || on && s.closed {
 		return
 	}
 	s.writable = on
@@ -221,7 +238,7 @@ func (s *Server) SetAllowChanges(on bool) {
 func (s *Server) allowsChanges() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.writable
+	return s.writable && !s.closed
 }
 
 // SetToken sets the token requests must carry; the one before stops

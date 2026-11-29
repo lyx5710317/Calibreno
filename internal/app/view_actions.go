@@ -10,6 +10,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/calibre"
 	"dalibre/internal/plugin"
 )
 
@@ -138,7 +139,11 @@ func (a *App) formField(c *ui.Context, fa *formAsk, i int, fd plugin.FormField) 
 // answers will be about.
 func (a *App) formBookStrip(c *ui.Context, b *formBook) {
 	ui.Row(c).Gap(theme.Space12).AlignItems(ui.Center).Children(func() {
-		a.coverView(c, a.byID[b.id], 28, 40, true)
+		if book := a.byID[b.id]; b.lib == a.lib && book != nil {
+			a.coverView(c, book, 28, 40, true)
+		} else {
+			coverOf(c, &calibre.Book{Title: b.title}, nil, 28, 40, true)
+		}
 		ui.Column(c).Gap(theme.Space2).MinWidth(0).Children(func() {
 			ui.Text(c, b.title).FontSize(13).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
 			line := b.author

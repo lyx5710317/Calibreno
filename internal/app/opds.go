@@ -33,6 +33,8 @@ import (
 // a colon, so the two never clash.
 const catalogPrefix = "opds:"
 
+const catalogRequestTimeout = 30 * time.Second
+
 // secretStore keeps passwords; the system's credential store in the app,
 // a map in tests.
 type secretStore interface {
@@ -163,7 +165,7 @@ func (a *App) checkCatalog(p *plugin.Plugin) {
 	a.catalogStatus[id] = st
 	src := p.Native().(*opds.Source)
 	a.run(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), catalogRequestTimeout)
 		defer cancel()
 		f, err := opds.Fetch(ctx, p.Fetcher(), src.Root)
 		searchable := false
@@ -271,7 +273,7 @@ func (a *App) probeCatalog(rawURL, user, password string) *catalogProbe {
 	pr := &catalogProbe{url: rawURL, checking: true}
 	transport := a.pluginTransport
 	a.run(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), catalogRequestTimeout)
 		defer cancel()
 		u, err := url.Parse(rawURL)
 		if err == nil && (u.Scheme != "http" && u.Scheme != "https" || u.Host == "") {
@@ -362,8 +364,13 @@ func (a *App) catalogSearch() {
 	}
 	src := p.Native().(*opds.Source)
 	a.run(func() {
-		t, err := src.SearchTemplate(context.Background(), p.Fetcher())
+		ctx, cancel := context.WithTimeout(context.Background(), catalogRequestTimeout)
+		defer cancel()
+		t, err := src.SearchTemplate(ctx, p.Fetcher())
 		a.post(func() {
+			if a.page != pageCatalog || a.catalogByID(a.cp.id) != p || strings.TrimSpace(a.cp.text) != text || len(a.cp.path) == 0 {
+				return
+			}
 			if err != nil || t == "" {
 				a.toast("%s", locales.OpdsCantSearch(p.Manifest.Name))
 				return
@@ -407,7 +414,9 @@ func (a *App) loadFeed(u string, more bool) {
 		fs.loading, fs.err = true, nil
 	}
 	a.run(func() {
-		f, err := opds.Fetch(context.Background(), p.Fetcher(), target)
+		ctx, cancel := context.WithTimeout(context.Background(), catalogRequestTimeout)
+		defer cancel()
+		f, err := opds.Fetch(ctx, p.Fetcher(), target)
 		a.post(func() {
 			fs.loading, fs.loadingMore = false, false
 			if err != nil {
@@ -437,37 +446,44 @@ func (a *App) retryFeed() {
 
 // shareState is the server sharing the library, while it runs.
 type shareState struct {
-	server *http.Server
-	opds   *opds.Server
-	port   int
-	user   string
-	err    error
+	server   *http.Server
+	opds     *opds.Server
+	settings settings.Share
+	ready    chan func() // stop function once startup has finished, or nil
+	err      error
 }
 
 // applyShare starts, stops or restarts sharing to match the settings.
 func (a *App) applyShare() {
-	sh := a.settings.OPDS.Share
-	want := sh.On
-	port := sh.SharePort()
-	user := ""
-	if sh.Password {
-		user = sh.Username
-	}
-	if cur := a.share; cur != nil && cur.server != nil {
-		if want && cur.port == port && cur.user == user && cur.err == nil {
-			return
-		}
-		srv := cur.server
-		go srv.Close()
-	}
-	a.share = nil
-	if !want {
+	if cur := a.share; cur != nil && cur.settings == a.settings.OPDS.Share && cur.err == nil {
 		return
 	}
-	st := &shareState{port: port, user: user}
+	a.restartShare()
+}
+
+func (a *App) restartShare() {
+	sh, previous := a.settings.OPDS.Share, a.share
+	if !sh.On && previous == nil {
+		return
+	}
+	st := &shareState{settings: sh, ready: make(chan func(), 1)}
 	a.share = st
 	secrets := a.secrets
 	a.run(func() {
+		if previous != nil {
+			if stop := <-previous.ready; stop != nil {
+				stop()
+			}
+		}
+		if !sh.On {
+			st.ready <- nil
+			return
+		}
+		port := sh.SharePort()
+		user := ""
+		if sh.Password {
+			user = sh.Username
+		}
 		pw := ""
 		if user != "" && secrets != nil {
 			pw, _ = secrets.Get(shareSecret)
@@ -479,11 +495,18 @@ func (a *App) applyShare() {
 		}
 		ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
 		srv := &http.Server{Handler: o, ReadHeaderTimeout: 10 * time.Second}
+		var stop func()
+		if err == nil {
+			go srv.Serve(ln)
+			stop = func() {
+				// Serve may not have registered the listener yet.
+				ln.Close()
+				srv.Close()
+			}
+		}
+		st.ready <- stop
 		a.post(func() {
 			if a.share != st {
-				if ln != nil {
-					ln.Close()
-				}
 				return
 			}
 			if err != nil {
@@ -491,7 +514,6 @@ func (a *App) applyShare() {
 				return
 			}
 			st.server, st.opds = srv, o
-			go srv.Serve(ln)
 		})
 	})
 }
@@ -505,7 +527,7 @@ func (a *App) shareAddress() string {
 	if a.share == nil || a.share.server == nil {
 		return ""
 	}
-	return fmt.Sprintf("http://%s:%d/opds", lanAddress(), a.share.port)
+	return fmt.Sprintf("http://%s:%d/opds", lanAddress(), a.share.settings.SharePort())
 }
 
 // lanAddress is this computer's address on the local network.
