@@ -21,7 +21,11 @@ func TestResolveLibraryFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, err := lib.ResolveLibraryFile(inside); err != nil || !withinLibrary(root, got) {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := lib.ResolveLibraryFile(inside); err != nil || !withinLibrary(realRoot, got) {
 		t.Fatalf("in-library file returned %q, %v", got, err)
 	}
 	if _, err := lib.ResolveLibraryFile(outside); !errors.Is(err, ErrLibraryFileOutside) {

@@ -44,7 +44,7 @@ func TestBookTypeEditorAndHomeFilter(t *testing.T) {
 		t.Fatal("duplicate book type name was accepted")
 	}
 	click(locales.BookTypesName())
-	view.Key(ui.Ctrl, ui.KeyA)
+	view.Key(ui.Cmd, ui.KeyA)
 	view.Type("地方志")
 	view.Frame()
 	click(locales.BookTypesCreate())

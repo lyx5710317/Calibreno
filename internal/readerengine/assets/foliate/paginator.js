@@ -1,3 +1,5 @@
+import { frameSource } from './frame.js'
+
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 const debounce = (f, wait, immediate) => {
@@ -251,9 +253,14 @@ class View {
     }
     async load(src, afterLoad, beforeRender) {
         if (typeof src !== 'string') throw new Error(`${src} is not string`)
-        return new Promise(resolve => {
+        const { attributes } = await frameSource(src)
+        return new Promise((resolve, reject) => {
             this.#iframe.addEventListener('load', () => {
                 const doc = this.document
+                if (!doc) {
+                    reject(new Error('Cannot access chapter document'))
+                    return
+                }
                 afterLoad?.(doc)
 
                 // it needs to be visible for Firefox to get computed style
@@ -278,7 +285,7 @@ class View {
 
                 resolve()
             }, { once: true })
-            this.#iframe.src = src
+            Object.assign(this.#iframe, attributes)
         })
     }
     render(layout) {

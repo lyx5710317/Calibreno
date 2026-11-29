@@ -153,8 +153,15 @@ func TestPluginTools(t *testing.T) {
 
 	// Uninstalling keeps only the builds other plugins declare.
 	a.uninstallPlugin("com.example.tooly")
-	if entries, _ := os.ReadDir(plugin.ToolsDir(a.pluginDir)); len(entries) != 0 {
-		t.Errorf("the store kept %d builds no plugin declares", len(entries))
+	entries, err := os.ReadDir(plugin.ToolsDir(a.pluginDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		// Publishers keep the lock file so all processes lock the same file.
+		if entry.Name() != ".publish.lock" || entry.IsDir() {
+			t.Errorf("the store kept an unused entry %q", entry.Name())
+		}
 	}
 }
 
