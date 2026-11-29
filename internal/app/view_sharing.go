@@ -449,7 +449,8 @@ func (a *App) mcpConnect(c *ui.Context) {
 
 // mcpToolInfo says what each tool does, for Settings › MCP.
 var mcpToolInfo = map[string]func() string{
-	"search_books": locales.McpToolSearchBooks, "get_book": locales.McpToolGetBook, "list_facets": locales.McpToolListFacets,
+	"get_library_context": locales.McpToolLibraryContext,
+	"search_books":        locales.McpToolSearchBooks, "get_book": locales.McpToolGetBook, "list_facets": locales.McpToolListFacets,
 	"list_book_types": locales.McpToolListBookTypes,
 	"update_books":    locales.McpToolUpdateBooks, "set_cover": locales.McpToolSetCover, "add_books": locales.McpToolAddBooks,
 	"add_format": locales.McpToolAddFormat, "remove_format": locales.McpToolRemoveFormat, "remove_books": locales.McpToolRemoveBooks,
@@ -457,6 +458,7 @@ var mcpToolInfo = map[string]func() string{
 	"list_plugins": locales.McpToolListPlugins, "create_plugin": locales.McpToolCreatePlugin, "add_plugin": locales.McpToolAddPlugin,
 	"reload_plugins": locales.McpToolReloadPlugins, "test_plugin": locales.McpToolTestPlugin, "enable_plugin": locales.McpToolEnablePlugin,
 	"remove_plugin": locales.McpToolRemovePlugin, "list_actions": locales.McpToolListActions, "run_action": locales.McpToolRunAction,
+	"convert_book": locales.McpToolConvertBook, "get_conversion_job": locales.McpToolGetConversionJob, "cancel_conversion_job": locales.McpToolCancelConversionJob,
 }
 
 // mcpTools lists the tools agents get, by group; those they don't have
@@ -465,7 +467,13 @@ func (a *App) mcpTools(c *ui.Context) {
 	groups := []struct {
 		group mcp.Group
 		title func() string
-	}{{mcp.ReadGroup, locales.McpGroupRead}, {mcp.ChangeGroup, locales.McpGroupChange}, {mcp.SourceGroup, locales.McpGroupSources}, {mcp.PluginGroup, locales.McpGroupPlugins}}
+	}{
+		{mcp.ReadGroup, locales.McpGroupRead},
+		{mcp.ChangeGroup, locales.McpGroupChange},
+		{mcp.SourceGroup, locales.McpGroupSources},
+		{mcp.PluginGroup, locales.McpGroupPlugins},
+		{mcp.ConversionGroup, locales.McpGroupConversion},
+	}
 	total, have := 0, 0
 	for _, g := range groups {
 		n := len(mcp.Tools(g.group))
@@ -499,7 +507,7 @@ func (a *App) mcpTools(c *ui.Context) {
 						}
 						row.Children(func() {
 							ui.Icon(c, toolIcon(name)).FontSize(16).TextColor(pal().Icon)
-							ui.Text(c, name).Font(theme.FontMono).FontSize(12).Width(120).SingleLine()
+							ui.Text(c, name).Font(theme.FontMono).FontSize(12).Width(160).SingleLine()
 							if info := mcpToolInfo[name]; info != nil {
 								ui.Text(c, info()).FontSize(13).TextColor(pal().TextSecondary).Grow(1).MinWidth(0)
 							}

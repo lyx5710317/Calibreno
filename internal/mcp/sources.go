@@ -100,8 +100,8 @@ type metadataOut struct {
 }
 
 func (s *Server) addSourceTools() {
-	sdk.AddTool(s.srv, sourceTool("find_books", "Searches your configured OPDS catalogs for books to add.", true), s.findBooks)
-	sdk.AddTool(s.srv, sourceTool("download_book", "Adds a book found with find_books from your configured OPDS catalog to the library.", false), s.downloadBook)
+	sdk.AddTool(s.srv, sourceTool("find_books", "Returns the first page of matching books from each configured, searchable OPDS catalog available in Get books.", true), s.findBooks)
+	sdk.AddTool(s.srv, sourceTool("download_book", "Adds a book from a cached find_books result. Run find_books first and pass its source and id while the catalog is still available in Get books.", false), s.downloadBook)
 	sdk.AddTool(s.srv, sourceTool("find_metadata", "Looks a book up in the metadata sources. Nothing changes: apply a candidate with update_books.", true), s.findMetadata)
 }
 

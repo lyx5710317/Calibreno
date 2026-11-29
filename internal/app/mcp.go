@@ -44,6 +44,7 @@ func (a *App) applyMCP() {
 			cur.mcp.SetToken(cfg.Token)
 			return
 		}
+		cur.mcp.SetAllowChanges(false)
 		srv := cur.server
 		go srv.Close()
 	}
@@ -74,6 +75,14 @@ func (a *App) applyMCP() {
 			go srv.Serve(ln)
 		})
 	})
+}
+
+// ShutdownMCP stops accepting calls and cancels native conversion jobs.
+func (a *App) ShutdownMCP() {
+	if st := a.mcpSrv; st != nil && st.server != nil {
+		st.mcp.SetAllowChanges(false)
+		st.server.Close()
+	}
 }
 
 // mcpStatus is how the MCP server is, as Settings shows it.

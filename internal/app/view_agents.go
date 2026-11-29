@@ -253,6 +253,8 @@ func toolIcon(tool string) *ui.SVG {
 		return icons.Search
 	case "get_book":
 		return icons.BookOpen
+	case "get_library_context":
+		return icons.Library
 	case "list_facets", "list_book_types":
 		return icons.Tag
 	case "update_books", "find_metadata":
@@ -265,6 +267,12 @@ func toolIcon(tool string) *ui.SVG {
 		return icons.Trash
 	case "download_book":
 		return icons.Download
+	case "convert_book":
+		return icons.Replace
+	case "get_conversion_job":
+		return icons.List
+	case "cancel_conversion_job":
+		return icons.X
 	case "reload_plugins":
 		return icons.Refresh
 	case "list_plugins", "create_plugin", "add_plugin", "test_plugin", "enable_plugin", "remove_plugin", "list_actions", "run_action":

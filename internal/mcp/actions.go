@@ -107,8 +107,9 @@ func (s *Server) actions() (Actions, error) {
 func (s *Server) addActionTools() {
 	sdk.AddTool(s.srv, readTool("list_actions", "Lists the actions the user's plugins add: what runs on books (merge, clean up) and on the whole library (find duplicates, check quality)."), s.listActions)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "run_action", Description: "Runs a plugin's action from list_actions and returns what it found and what it wants changed. " +
-		"Nothing is written unless apply is true. An action that asks a form fails with the fields it needs: give them in answers.",
-		Annotations: &sdk.ToolAnnotations{DestructiveHint: boolp(false), OpenWorldHint: boolp(true)}}, s.runAction)
+		"Use apply: false to preview. With apply: true, the action can write changes to books, replace formats, or write to a device when the plugin has permission. " +
+		"If a form is required, the action returns the fields to pass in answers.",
+		Annotations: &sdk.ToolAnnotations{DestructiveHint: boolp(true), OpenWorldHint: boolp(true)}}, s.runAction)
 }
 
 type actionsOut struct {

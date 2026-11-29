@@ -194,7 +194,7 @@ func TestReadTools(t *testing.T) {
 	s := New(&testHost{lib: lib}, "test", false)
 	cs := connect(t, s)
 
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book list_book_types list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets search_books" {
 		t.Fatalf("read-only tools: %s", got)
 	}
 	for tool, _ := range cs.Tools(context.Background(), nil) {
@@ -237,11 +237,11 @@ func TestReadTools(t *testing.T) {
 
 	// Write tools appear when changes are allowed.
 	s.SetAllowChanges(true)
-	if n := len(toolNames(t, cs)); n != 22 {
+	if n := len(toolNames(t, cs)); n != 23 {
 		t.Errorf("with changes: %d tools", n)
 	}
 	s.SetAllowChanges(false)
-	if n := len(toolNames(t, cs)); n != 4 {
+	if n := len(toolNames(t, cs)); n != 5 {
 		t.Errorf("read-only again: %d tools", n)
 	}
 }
@@ -250,6 +250,10 @@ func TestNoLibrary(t *testing.T) {
 	cs := connect(t, New(&testHost{}, "test", true))
 	if msg := call(t, cs, "search_books", map[string]any{}, nil); msg != errNoLibrary.Error() {
 		t.Errorf("no library: %q", msg)
+	}
+	var info libraryContext
+	if msg := call(t, cs, "get_library_context", noIn{}, &info); msg != "" || info.LibraryOpen || info.LibraryID != "" {
+		t.Fatalf("empty context: %+v; %s", info, msg)
 	}
 }
 
@@ -503,7 +507,7 @@ func TestHTTP(t *testing.T) {
 
 func TestBridge(t *testing.T) {
 	lib := testLibrary(t)
-	s := New(&testHost{lib: lib}, "test", true)
+	s := New(&conversionTestHost{testHost: testHost{lib: lib}}, "test", true)
 	s.SetToken("secret")
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
@@ -532,7 +536,7 @@ func TestBridge(t *testing.T) {
 
 	// The app runs: every tool, and the app sees who called.
 	cs := bridge(srv.URL+Path, "secret", "")
-	if n := len(toolNames(t, cs)); n != 22 {
+	if n := len(toolNames(t, cs)); n != 26 {
 		t.Errorf("through the app: %d tools", n)
 	}
 	var sr searchOut
@@ -542,7 +546,7 @@ func TestBridge(t *testing.T) {
 	}
 	var up updateOut
 	if msg := call(t, cs, "update_books", map[string]any{
-		"ids": []int64{sr.Books[0].ID}, "patch": map[string]any{"add_book_type_ids": []string{"fiction"}},
+		"ids": []int64{sr.Books[0].ID}, "library_id": lib.UUID(), "patch": map[string]any{"add_book_type_ids": []string{"fiction"}},
 	}, &up); msg != "" || len(up.Updated) != 1 || len(up.Failed) != 0 {
 		t.Fatalf("classify through the app: %+v, %s", up, msg)
 	}
@@ -564,8 +568,13 @@ func TestBridge(t *testing.T) {
 	srv.CloseClientConnections()
 	srv.Close()
 	cs = bridge(srv.URL+Path, "secret", lib.Root)
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book list_book_types list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets search_books" {
 		t.Errorf("without the app: %s", got)
+	}
+	var info libraryContext
+	if msg := call(t, cs, "get_library_context", map[string]any{}, &info); msg != "" || !info.LibraryOpen ||
+		info.LibraryID != lib.UUID() || info.AllowsChanges || info.Conversion.Available {
+		t.Fatalf("context from the offline bridge: %+v, %s", info, msg)
 	}
 	call(t, cs, "search_books", map[string]any{"query": "earthsea"}, &sr)
 	if sr.Total != 1 {
@@ -581,7 +590,7 @@ func TestBridge(t *testing.T) {
 
 	// The desktop service is disabled: stdio goes straight to the saved library.
 	cs = bridge("", "old-token", lib.Root)
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book list_book_types list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets search_books" {
 		t.Errorf("desktop service disabled: %s", got)
 	}
 }
@@ -636,9 +645,9 @@ func TestBridgeConnectionErrors(t *testing.T) {
 
 // TestToolGroups checks that Settings' lists name every tool there is.
 func TestToolGroups(t *testing.T) {
-	s := New(&testHost{lib: testLibrary(t)}, "test", true)
+	s := New(&conversionTestHost{testHost: testHost{lib: testLibrary(t)}}, "test", true)
 	var all []string
-	for _, g := range []Group{ReadGroup, ChangeGroup, SourceGroup, PluginGroup} {
+	for _, g := range []Group{ReadGroup, ChangeGroup, SourceGroup, PluginGroup, ConversionGroup} {
 		all = append(all, Tools(g)...)
 	}
 	slices.Sort(all)

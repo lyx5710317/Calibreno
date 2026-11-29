@@ -1,20 +1,19 @@
 ---
 title: MCP
-description: Let your own AI agents, such as Claude Code, Claude Desktop and Cursor, search and change your Dalibre library over MCP. Setup, examples and every tool. Also available as plain Markdown at /docs/mcp.md.
+description: Let your own AI agents, such as Claude Code, Claude Desktop and Cursor, search and change your Calibreno library over MCP. Setup, examples and every tool. Also available as plain Markdown at /docs/mcp.md.
 ---
 
-Dalibre serves the open library to AI agents on your computer over the
+Calibreno serves the open library to AI agents on your computer over the
 [Model Context Protocol](https://modelcontextprotocol.io). Your agent can
-search your books, read their details and files, edit metadata, add
-books and formats, and import from OPDS catalogs you configure, while
-the app is open.
-
-MCP is in Dalibre 0.2.0 and later.
+search the library, retrieve catalog metadata and local file paths,
+edit metadata, add books and formats, import from configured OPDS
+catalogs, and convert supported formats while the app is open.
 
 | What agents can do | Tools |
 |---|---|
-| Search and read the library | `search_books`, `get_book`, `list_facets` |
+| Inspect, search and read the library | `get_library_context`, `search_books`, `get_book`, `list_facets`, `list_book_types` |
 | Change the library | `update_books`, `set_cover`, `add_books`, `remove_books`, `add_format`, `remove_format` |
+| Convert formats | `convert_book`, `get_conversion_job`, `cancel_conversion_job` |
 | Search and import from configured OPDS catalogs, or look up metadata | `find_books`, `download_book`, `find_metadata` |
 | Write plugins and try them | `list_plugins`, `create_plugin`, `add_plugin`, `reload_plugins`, `test_plugin`, `enable_plugin`, `remove_plugin` |
 | Run plugins’ actions | `list_actions`, `run_action` |
@@ -44,15 +43,16 @@ claude mcp add --transport http dalibre http://127.0.0.1:8765/mcp --header "Auth
 
 ### Claude Desktop
 
-Claude Desktop only starts servers that talk over stdin and stdout, so
-it runs Dalibre's own bridge, `Dalibre mcp`, which needs no token. Add
-it to `claude_desktop_config.json`, then restart Claude Desktop:
+For a local Claude Desktop connection, run the `Calibreno mcp`
+bridge over stdio. The bridge reads the HTTP token from Calibreno's
+settings. Copy the configuration into `claude_desktop_config.json`,
+then restart Claude Desktop.
 
 ```json
 {
   "mcpServers": {
     "dalibre": {
-      "command": "/Applications/Dalibre.app/Contents/MacOS/Dalibre",
+      "command": "/Applications/Calibreno.app/Contents/MacOS/Calibreno",
       "args": ["mcp"]
     }
   }
@@ -60,8 +60,8 @@ it to `claude_desktop_config.json`, then restart Claude Desktop:
 ```
 
 That is the path on macOS; the snippet in Settings › MCP has the path on
-your computer. When Dalibre isn't running, the bridge still answers the
-search and read tools from your last library.
+your computer. When Calibreno is closed, the bridge opens the last
+library in read-only mode.
 
 ### Cursor
 
@@ -83,7 +83,7 @@ Add it to `~/.cursor/mcp.json`:
 Any MCP client that speaks Streamable HTTP can connect to
 `http://127.0.0.1:8765/mcp` with the header
 `Authorization: Bearer <token>`. One that only starts stdio servers can
-run `Dalibre mcp`, as Claude Desktop does.
+run `Calibreno mcp`, as Claude Desktop does for a local connection.
 
 ## Examples
 
@@ -91,6 +91,11 @@ Ask in your own words; the agent picks the tools. Under each request is
 what it calls.
 
 ### Find and read
+
+Call `get_library_context {}` to check the Calibreno version, current
+library name and ID, write permission, and the conversion routes available
+on this computer. Book IDs refer to the current library. Check
+`library_open` before using a book ID, and `allows_changes` before writing.
 
 > What do I have by Ursula K. Le Guin that I haven't rated?
 
@@ -106,16 +111,19 @@ what it calls.
 > Summarize the description of The Left Hand of Darkness.
 
 `search_books {"query": "left hand darkness"}`, then `get_book {"id": 12}`,
-whose `comments` is the description as plain text.
+whose `comments` is the catalog description as plain text. Use the
+paths in `files` to open the actual ebook in a reader.
 
 ### Tidy up metadata
 
 > Tag every Liu Cixin book "Chinese SF" and "Hard SF".
 
-`search_books {"author": "Liu Cixin"}`, then one call for all of them:
+`search_books {"author": "Liu Cixin"}`, then one call for all of them.
+Use the `library_id` from `get_library_context` to bind the update to
+the intended library:
 
 ```json
-update_books {"ids": [3, 4, 9], "patch": {"add_tags": ["Chinese SF", "Hard SF"]}}
+update_books {"library_id": "<library_id>", "ids": [3, 4, 9], "patch": {"add_tags": ["Chinese SF", "Hard SF"]}}
 ```
 
 > The tags "sci-fi", "SciFi" and "Science Fiction" are the same; keep
@@ -138,24 +146,40 @@ then `update_books` with the values it trusts:
 
 ### Convert formats
 
-Dalibre doesn't convert yet; your agent can, with the tools it has, and
-add the result to the book.
+Calibreno can convert books through MCP, in the desktop app and with the
+`convert` command. MCP conversion requires the running desktop app and
+permission to change the library. Check `get_library_context` for
+`conversion.available` and supported inputs and outputs in
+`conversion.routes`. The first EPUB to AZW3 conversion can download
+its converter.
 
-> Make an AZW3 of Dune for my Kindle with ebook-convert.
+> Make an EPUB copy of book 42's MOBI file.
 
-1. `get_book {"id": 5}` gives the EPUB's path in `files`.
-2. The agent runs `ebook-convert "<the EPUB's path>" /tmp/Dune.azw3`.
-3. `add_format {"id": 5, "path": "/tmp/Dune.azw3"}`
+1. Call `get_book {"id": 42}` to check the source and target formats.
+2. Call `convert_book {"library_id": "<library_id>", "book_id": 42, "from": "MOBI", "to": "EPUB"}`.
+3. Poll `get_conversion_job {"job_id": "<job_id>"}` for progress and
+   the result. Use `cancel_conversion_job` with that ID to request cancellation.
 
-Dalibre copies the file into the book's folder, names it as calibre
-does, and the book shows AZW3 at once. The converted file has to be
-outside the library folder.
+For PDF → EPUB, add `"pages": [1, 4]` to preview those physical pages.
+Supply up to 20 distinct page numbers in ascending order, starting at 1.
+Optional PDF settings include `source_layout` (`horizontal` or
+`vertical-rtl`), `pdf_language` (`auto`, `zh-Hant` or `ja`), and
+`ocr: true` to force recognition. The result lists saved page numbers
+in `saved` and pages to check in `reviewPages`. You can read the
+recognized text in the book's desktop conversion preview. Close that
+dialog after review, then omit `pages` and keep the same recognition
+settings to request the full book. Calibreno reuses usable saved pages
+for the same source. If you change the recognition settings, rerun the
+affected pages first so their saved text reflects the new settings.
 
-> Replace the PDF of Thinking, Fast and Slow with an EPUB made by
-> pandoc, and remove the PDF.
+A full job adds a new format to the same book and preserves the source.
+If the target format exists, the desktop conversion dialog can export a
+separate file. The current server runs one conversion at a time and
+remembers up to 64 jobs.
 
-`get_book`, the conversion, `add_format` with the `.epub`, then
-`remove_format {"id": 14, "format": "PDF"}`.
+An agent using an external converter can save its output outside the
+library and attach it with `add_format`. Check the target format first
+because `add_format` replaces any existing file of that format.
 
 ### Add books
 
@@ -168,17 +192,20 @@ the library are reported, not added again.
 
 First add a searchable catalog in **Settings › OPDS** and make it
 available in **Get books**. Call `find_books {"query": "Pride and Prejudice"}`,
-then pass the result's `source` and `id` to `download_book` with
-`"format": "EPUB"` if the result offers that format. MCP must be allowed
-to change the library for these tools to be available.
+which retrieves the first page per configured, searchable catalog.
+Pass a result's `source` and `id` to `download_book`, with
+`"format": "EPUB"` if offered. The catalog must still be available in
+**Get books**. Run the search again if the result has left the server's
+cache, such as after a restart. Enable library changes to use these tools.
 
 ### Remove
 
 > Remove the duplicates of Dune, keeping the one with the most formats.
 
 `search_books {"query": "dune"}`, `get_book` for each, then
-`remove_books {"ids": [31]}`. Removed books go to the Trash (the Recycle
-Bin on Windows), so you can get them back.
+`remove_books {"ids": [31]}` after verifying which book to keep.
+`remove_books` moves the book folders to the Trash or Recycle Bin.
+`remove_format` permanently deletes an individual format file.
 
 ### Write a plugin
 
@@ -196,43 +223,51 @@ loaded plugin appears in **Edit metadata › Fetch metadata**.
 
 ## Tools
 
-| Tool | What it does | Read only |
+| Tool | What it does | Available in read-only mode |
 |---|---|---|
-| `search_books` | Searches and filters the books by words, author, series, tag, publisher, language, format or recently added; sorted; 50 at a time. | ✓ |
-| `get_book` | A book's metadata, description, identifiers, and the paths of its files and cover. | ✓ |
+| `get_library_context` | Calibreno version, current library and its ID, write permission, and conversion capabilities for this computer. | ✓ |
+| `search_books` | Searches and filters by words, bibliographic fields, recently added status, type ID or unclassified status. Returns sorted pages of 50 by default. | ✓ |
+| `get_book` | Catalog metadata, including the description and type IDs, plus local file and cover paths. | ✓ |
 | `list_facets` | Authors, series, tags, publishers, languages or formats, with how many books have each. | ✓ |
-| `update_books` | Changes the fields given of one or more books; `add_tags` and `remove_tags` tag many at once. | |
+| `list_book_types` | Lists current built-in and custom types, with their IDs. | ✓ |
+| `update_books` | Patches book metadata, adds book type IDs, or adds and removes tags. Optionally supply the expected `library_id`. | |
 | `set_cover` | Replaces a book's cover with an image file or URL. | |
-| `add_books` | Adds e-book files, or every e-book in folders. | |
+| `add_books` | Adds e-book files or scans folders for e-books. Reports detected duplicates separately. | |
 | `remove_books` | Moves books to the Trash. | |
-| `add_format` | Adds a file to a book as a format, or replaces the one it has. | |
-| `remove_format` | Deletes one format of a book. | |
-| `find_books` | Searches the OPDS catalogs you configured and made available in Get books. | |
-| `download_book` | Adds a result from one of those catalogs to the library. | |
+| `add_format` | Copies a local file from outside the library. Replaces any existing file of that format. | |
+| `remove_format` | Permanently deletes the selected format file and its record. | |
+| `find_books` | Searches the first page of each configured, searchable OPDS catalog available in Get books. | |
+| `download_book` | Imports a cached `find_books` result from a currently available catalog. | |
 | `find_metadata` | Looks a book up with the metadata plugins. | |
 | `list_plugins` | The plugins: loaded, off, waiting for you to allow them, or failed and why. | |
 | `create_plugin` | Starts a plugin in an empty folder from the template. | |
 | `add_plugin` | Adds a plugin from its folder; you are asked to allow what it reaches. | |
 | `reload_plugins` | Loads the plugins again after an edit. | |
-| `test_plugin` | Calls a plugin's `identify` or `process` and returns the result, logs and error. | |
+| `test_plugin` | Calls a supported function of a loaded plugin and returns the result, logs and errors. | |
 | `enable_plugin` | Turns a plugin on or off. | |
 | `remove_plugin` | Removes a plugin added from a folder; the folder stays. | |
 | `list_actions` | Lists what the plugins can do with books and the library: their actions. | |
-| `run_action` | Runs an action and returns what it found and wants changed. Forms are answered with `answers`; nothing is written without `apply`. | |
+| `run_action` | Previews an action by default. With `apply: true`, it can modify the library or write to a device the plugin is allowed to use. Supply form values in `answers`. | |
+| `convert_book` | Starts a native conversion or PDF page preview for a book in the current library. | |
+| `get_conversion_job` | Returns the conversion job's state, progress, result or error. | |
+| `cancel_conversion_job` | Requests cancellation of a conversion job. | |
 
 Settings › MCP lists them too.
 
 ## Read only
 
-Agents get every tool by default. Turn off **Let agents edit, add and
-remove books** in Settings › MCP and they get only the search and read
-tools; the MCP popover then says "Running · read only".
+The desktop build documented here offers 26 tools with changes allowed.
+Older builds may expose fewer tools. Turn off **Let agents edit, add and
+remove books** in Settings › MCP to leave the five tools marked in the
+last column and request cancellation of any active MCP conversion.
+The MCP popover then says "Running · read only". The offline stdio
+bridge also offers the five read-only tools.
 
 ## See what agents did
 
 While an agent works, the MCP button shows it, with its icon or initials
 and its name. Its popover lists the agents and their latest calls in
 words, such as "Searched “Dune” · 1 book"; click a call to see its
-arguments. Dalibre keeps the last 500 calls while it runs.
+arguments. Calibreno keeps the last 500 calls while it runs.
 
 Edits an agent makes show in the window at once, as your own do.

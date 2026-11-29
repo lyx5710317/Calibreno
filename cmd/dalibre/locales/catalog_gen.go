@@ -7991,6 +7991,56 @@ func (msgs Messages) McpGroupPlugins() string {
 	return Catalog.Format(msgs.locale, "mcpGroupPlugins", nil)
 }
 
+// McpGroupConversion says "Conversion"
+// in the language the app shows.
+func McpGroupConversion() string { return In(i18n.Locale()).McpGroupConversion() }
+
+// McpGroupConversion says "Conversion"
+// in the language of msgs.
+func (msgs Messages) McpGroupConversion() string {
+	return Catalog.Format(msgs.locale, "mcpGroupConversion", nil)
+}
+
+// McpToolLibraryContext says "Show the current library, MCP write permission, and available conversion routes."
+// in the language the app shows.
+func McpToolLibraryContext() string { return In(i18n.Locale()).McpToolLibraryContext() }
+
+// McpToolLibraryContext says "Show the current library, MCP write permission, and available conversion routes."
+// in the language of msgs.
+func (msgs Messages) McpToolLibraryContext() string {
+	return Catalog.Format(msgs.locale, "mcpToolLibraryContext", nil)
+}
+
+// McpToolConvertBook says "Start a native conversion or preview selected PDF pages."
+// in the language the app shows.
+func McpToolConvertBook() string { return In(i18n.Locale()).McpToolConvertBook() }
+
+// McpToolConvertBook says "Start a native conversion or preview selected PDF pages."
+// in the language of msgs.
+func (msgs Messages) McpToolConvertBook() string {
+	return Catalog.Format(msgs.locale, "mcpToolConvertBook", nil)
+}
+
+// McpToolGetConversionJob says "Check a conversion job’s progress and result."
+// in the language the app shows.
+func McpToolGetConversionJob() string { return In(i18n.Locale()).McpToolGetConversionJob() }
+
+// McpToolGetConversionJob says "Check a conversion job’s progress and result."
+// in the language of msgs.
+func (msgs Messages) McpToolGetConversionJob() string {
+	return Catalog.Format(msgs.locale, "mcpToolGetConversionJob", nil)
+}
+
+// McpToolCancelConversionJob says "Cancel a running conversion job."
+// in the language the app shows.
+func McpToolCancelConversionJob() string { return In(i18n.Locale()).McpToolCancelConversionJob() }
+
+// McpToolCancelConversionJob says "Cancel a running conversion job."
+// in the language of msgs.
+func (msgs Messages) McpToolCancelConversionJob() string {
+	return Catalog.Format(msgs.locale, "mcpToolCancelConversionJob", nil)
+}
+
 // McpGroupSources says "Get books"
 // in the language the app shows.
 func McpGroupSources() string { return In(i18n.Locale()).McpGroupSources() }

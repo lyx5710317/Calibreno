@@ -331,9 +331,10 @@ UI: Figma, Screens › **17 · Plugin actions**.
 
 ## Capability: Convert (proposal)
 
-calibre's input and output format plugins: KFX Input, KePub Output.
-Dalibre has no conversion of its own; this capability is all of it, and
-Dalibre's own converters ship as built-in plugins.
+calibre's input and output format plugins include KFX Input and KePub
+Output. This section proposes an API for plugin converters. For the
+current built-in desktop and command-line converter, see
+[Conversion](../conversion.md).
 
 ```json
 "convert": [
@@ -373,7 +374,6 @@ dialog and returns the user's last answers to it, or the fields' own
 - **File type plugins** run on converted files with `"onConvert": true`
   (`reason: "convert"`), as calibre's `on_postprocess`.
   `on_preprocess` has no counterpart yet.
-- Over MCP: `convert_book`.
 
 A converter is the heaviest thing a plugin does. One needing native code
 (KFX Output needs Kindle Previewer) declares it as a tool; see

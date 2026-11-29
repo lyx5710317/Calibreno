@@ -151,7 +151,7 @@ func TestAgentsPopoverAndMCPSettings(t *testing.T) {
 	if a.agentsOpen || !a.settingsOpen || a.section != sectionMCP {
 		t.Fatalf("open %v, settings %v %v", a.agentsOpen, a.settingsOpen, a.section)
 	}
-	for _, s := range []string{"Let agents edit, add and remove books", "Connect an agent", "Run it in a terminal.", "Tools", "Agents can use 22 of 22", "search_books", "list_book_types", locales.McpToolListBookTypes(), "find_metadata", "Move books to the Trash."} {
+	for _, s := range []string{"Let agents edit, add and remove books", "Connect an agent", "Run it in a terminal.", "Tools", "Agents can use 26 of 26", "get_library_context", "search_books", "list_book_types", locales.McpToolListBookTypes(), "find_metadata", "Move books to the Trash.", "convert_book", "get_conversion_job", "cancel_conversion_job"} {
 		if !tt.HasText(s) {
 			t.Fatalf("Settings › MCP misses %q: %q", s, tt.Texts())
 		}

@@ -43,3 +43,26 @@ func TestActionTools(t *testing.T) {
 		t.Errorf("read-only tools %v", names)
 	}
 }
+
+func TestToolSideEffectHints(t *testing.T) {
+	s := New(&testHost{lib: testLibrary(t)}, "test", true)
+	cs := connect(t, s)
+	want := map[string]bool{"run_action": true, "set_cover": true}
+	for tool, err := range cs.Tools(t.Context(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !want[tool.Name] {
+			continue
+		}
+		delete(want, tool.Name)
+		a := tool.Annotations
+		if a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || !*a.DestructiveHint ||
+			a.OpenWorldHint == nil || !*a.OpenWorldHint {
+			t.Errorf("%s annotations = %+v, want destructive and open-world", tool.Name, a)
+		}
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing tools: %v", want)
+	}
+}

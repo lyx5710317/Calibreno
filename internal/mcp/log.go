@@ -143,14 +143,26 @@ func decodeIcon(ic sdk.Icon) ([]byte, string, bool) {
 }
 
 // isWrite reports whether tool changes the library.
-func isWrite(tool string) bool {
+func isWrite(tool string, args json.RawMessage) bool {
+	switch tool {
+	case "run_action":
+		var in struct {
+			Apply bool `json:"apply"`
+		}
+		return json.Unmarshal(args, &in) == nil && in.Apply
+	case "convert_book":
+		var in struct {
+			Pages []int `json:"pages"`
+		}
+		return json.Unmarshal(args, &in) == nil && len(in.Pages) == 0
+	}
 	return slices.Contains(writeTools, tool) || tool == "download_book"
 }
 
 // begin logs the start of a call by ci and returns its record.
 func (s *Server) begin(ci clientInfo, tool string, args json.RawMessage) *Call {
 	now := time.Now()
-	c := &Call{Agent: ci.Name, Tool: tool, Start: now, Write: isWrite(tool), Count: -1}
+	c := &Call{Agent: ci.Name, Tool: tool, Start: now, Write: isWrite(tool, args), Count: -1}
 	if len(args) > maxArgs {
 		c.Args, c.ArgsTruncated = slices.Clone(args[:maxArgs]), true
 	} else {

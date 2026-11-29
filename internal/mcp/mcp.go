@@ -89,8 +89,9 @@ func (s *Server) added(ctx context.Context, id int64, format string, newBook boo
 
 // Server is the MCP server of a Host.
 type Server struct {
-	host Host
-	srv  *sdk.Server
+	host    Host
+	srv     *sdk.Server
+	version string
 
 	token atomic.Pointer[string]
 	// OnUse, when set, is told when a tool call starts and when it
@@ -109,6 +110,9 @@ type Server struct {
 	agents    map[string]*Agent // by name
 	calls     []*Call           // oldest first
 	nextCall  int64
+
+	conversions []*conversionJob // oldest first
+	converting  *conversionJob
 }
 
 // clientMeta is the key in a call's _meta under which the stdio bridge
@@ -117,11 +121,11 @@ const clientMeta = "dalibre/client"
 
 // New makes the server. With allowChanges it has the write tools too.
 func New(h Host, version string, allowChanges bool) *Server {
-	s := &Server{host: h, found: map[string]plugin.Result{}, agents: map[string]*Agent{}}
+	s := &Server{host: h, version: version, found: map[string]plugin.Result{}, agents: map[string]*Agent{}}
 	s.srv = sdk.NewServer(&sdk.Implementation{Name: implementationName, Title: "Calibreno", Version: version}, &sdk.ServerOptions{
-		Instructions: "Calibreno is the user's e-book library, a calibre library. Book ids come from search_books. " +
+		Instructions: "Calibreno is the user's e-book library, a calibre library. Before acting on book IDs from search_books, use get_library_context to identify the open library and its capabilities. " +
 			"For book classification, use list_book_types for IDs, search_books with uncategorized to find unclassified books, and update_books with add_book_type_ids to assign types. " +
-			"To convert a book, convert the file get_book gives to a file outside the library, then add it with add_format. " +
+			"For native conversion, check conversion in get_library_context, then use convert_book and get_conversion_job when available. The native tool keeps the source and adds a new format. " +
 			"To write a plugin for Calibreno (metadata, file processing, or actions), read " + PluginDocs +
 			" first, then use create_plugin, add_plugin and test_plugin; reload_plugins after an edit. " +
 			"What the user's plugins can do with books and the library (find duplicates and the like) is in list_actions; run_action runs one.",
@@ -129,6 +133,7 @@ func New(h Host, version string, allowChanges bool) *Server {
 	})
 	s.srv.AddReceivingMiddleware(s.noteUse)
 	s.addReadTools()
+	sdk.AddTool(s.srv, readTool("get_library_context", "Reports the open library's name and ID, Calibreno's version, permission to make changes, and native conversion support."), s.getLibraryContext)
 	s.SetAllowChanges(allowChanges)
 	return s
 }
@@ -187,11 +192,18 @@ func (s *Server) SetAllowChanges(on bool) {
 		if _, ok := s.host.(Actions); ok {
 			s.addActionTools()
 		}
+		if _, ok := s.host.(Converter); ok {
+			s.addConversionTools()
+		}
 		return
 	}
 	s.srv.RemoveTools(writeTools...)
 	s.srv.RemoveTools(sourceTools...)
 	s.srv.RemoveTools(pluginTools...)
+	s.srv.RemoveTools(conversionTools...)
+	if s.converting != nil {
+		s.converting.stop()
+	}
 }
 
 func (s *Server) allowsChanges() bool {

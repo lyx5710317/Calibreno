@@ -236,7 +236,7 @@ type bookTypesOut struct {
 
 func (s *Server) addReadTools() {
 	sdk.AddTool(s.srv, readTool("search_books", "Searches and filters the library's books. Each book comes with its id, for get_book and the other tools."), s.searchBooks)
-	sdk.AddTool(s.srv, readTool("get_book", "All of a book's metadata, and the path and size of each of its files and of its cover."), s.getBook)
+	sdk.AddTool(s.srv, readTool("get_book", "A book's catalog metadata, including its description, plus the local paths and sizes of its files and the path to its cover."), s.getBook)
 	sdk.AddTool(s.srv, readTool("list_facets", "The library's authors, series, tags, publishers, languages or formats, with how many books have each."), s.listFacets)
 	sdk.AddTool(s.srv, readTool("list_book_types", "Lists the library's built-in and custom book types, including types that are not assigned to any books. Use their IDs with search_books and update_books."), s.listBookTypes)
 }
@@ -454,8 +454,9 @@ func (p *Patch) apply(m *calibre.Metadata) {
 }
 
 type updateIn struct {
-	IDs   []int64 `json:"ids" jsonschema:"the books to change"`
-	Patch Patch   `json:"patch"`
+	IDs       []int64 `json:"ids" jsonschema:"the books to change"`
+	Patch     Patch   `json:"patch"`
+	LibraryID string  `json:"library_id,omitempty" jsonschema:"the expected ID from get_library_context; rejects a different open library"`
 }
 
 // Failure is a book or file a tool couldn't do, and why.
@@ -536,16 +537,21 @@ type removeFormatIn struct {
 
 func (s *Server) addWriteTools() {
 	sdk.AddTool(s.srv, writeTool("update_books", "Changes books' metadata: only the fields in patch change, on every book in ids. add_book_type_ids adds book types from list_book_types; add_tags and remove_tags update regular tags.", true, true), s.updateBooks)
-	sdk.AddTool(s.srv, writeTool("set_cover", "Replaces a book's cover with an image file or the image at a URL.", true, true), s.setCover)
+	cover := writeTool("set_cover", "Replaces a book's cover with an image from a local file or an HTTP(S) URL.", true, false)
+	cover.Annotations.OpenWorldHint = boolp(true)
+	sdk.AddTool(s.srv, cover, s.setCover)
 	sdk.AddTool(s.srv, writeTool("add_books", "Adds e-book files to the library as new books, reading their metadata from the files. Files of books the library has are reported, not added.", false, false), s.addBooks)
 	sdk.AddTool(s.srv, writeTool("remove_books", "Removes books from the library; their folders go to the Recycle Bin.", true, false), s.removeBooks)
-	sdk.AddTool(s.srv, writeTool("add_format", "Adds a file to a book as a format, or replaces the file of that format the book has. The file is copied, so it must be outside the library folder.", true, true), s.addFormat)
-	sdk.AddTool(s.srv, writeTool("remove_format", "Deletes one format of a book: its file and its record.", true, false), s.removeFormat)
+	sdk.AddTool(s.srv, writeTool("add_format", "Copies a file from outside the library folder into a book. If the book already has that format, this replaces its file.", true, true), s.addFormat)
+	sdk.AddTool(s.srv, writeTool("remove_format", "Permanently deletes one format's file and its record from the book.", true, false), s.removeFormat)
 }
 
 func (s *Server) updateBooks(ctx context.Context, _ *sdk.CallToolRequest, in updateIn) (*sdk.CallToolResult, updateOut, error) {
 	lib, err := s.changeable()
 	if err != nil {
+		return nil, updateOut{}, err
+	}
+	if err := checkLibraryID(lib, in.LibraryID); err != nil {
 		return nil, updateOut{}, err
 	}
 	if len(in.IDs) == 0 {
