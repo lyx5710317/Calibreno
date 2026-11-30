@@ -2,12 +2,19 @@
 
 Calibreno 是面向个人书库的开源电子书管理桌面应用。它基于 [Dalibre](https://github.com/djyde/dalibre)，使用 Go 和 [MyGo](https://github.com/egoist/mygo) 开发，可以直接打开已有的 Calibre 书库。首版在 Windows x64 上验收。
 
+## 下载与使用
+
+打开 [Windows 发布页](https://github.com/lyx5710317/Calibreno/releases/latest)，按设备架构选择安装包。
+
+- **Windows x64（Intel 或 AMD）**。选择文件名以 `amd64.exe` 结尾的安装包。
+- **Windows ARM64**。选择文件名以 `arm64.exe` 结尾的安装包。
+
 ![Calibreno 待整理页面，显示导入批次、待查重与待补资料的书籍](docs/images/calibreno-inbox.png)
 
 ## 功能
 
 - **待整理**。导入文件或文件夹后按批次查看进度，复核未决项，中途退出后也能继续。
-- **ZlibraryNo 交接**。在 ZlibraryNo 点「送到 CalibreNo」，首次需选择待整理文件夹，交接文件保留原名。在 CalibreNo 打开目标书库，从「待整理 → 添加文件夹」选择同一目录。单份交接由首次收取的书库负责，导入结果可在 ZlibraryNo 的「发送记录」查看。
+- **ZlibraryNo 交接**。在 [ZlibraryNo](https://github.com/lyx5710317/zlibrary-no-public) 点「送到 CalibreNo」，首次需选择待整理文件夹，交接文件保留原名。在 CalibreNo 打开目标书库，从「待整理 → 添加文件夹」选择同一目录。单份交接由首次收取的书库负责，导入结果可在 ZlibraryNo 的「发送记录」查看。
 - **导入查重**。对照新文件和库内书目，可为已有书目补充格式、保留为单独书目、替换已有格式或跳过。内容完全相同的导入副本会记录在批次结果中。
 - **批量补元数据**。可使用内置 NeoDB 查询书目信息，也可统一补充作者、出版社、语言等资料。应用前逐本预览，默认只补空白字段，查询失败的书可以单独重试。
 - **全库查重**。按格式和文件内容分组，找出书名或作者不同的相同文件。桌面程序当前提供只读扫描与结果查看，按组确认移除的流程处于原型阶段。
