@@ -156,6 +156,14 @@ jobs:
       - name: Build the application packages
         shell: pwsh
         run: go tool mygo build -platform "${{ matrix.platform }}" -o "$env:RUNNER_TEMP/calibreno-release" ./cmd/dalibre
+      - name: Verify the packaged Windows x64 PDF runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # MyGo excludes the OCR worker's optional video and AVIF codecs.
+          # Check the exact runtime shipped alongside the Windows executable.
+          & "$env:RUNNER_TEMP/calibreno-release/windows-amd64/book-conversion/pdf-ocr/pdf-ocr.exe" --check-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Attach packages to the draft release
         shell: pwsh
         env:
