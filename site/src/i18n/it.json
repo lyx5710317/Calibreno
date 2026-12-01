@@ -1,8 +1,8 @@
 {
   "meta": {
-    "title": "Dalibre — l'alternativa a calibre per te e il tuo agente AI",
-    "description": "Dalibre è un'alternativa a calibre leggera, pensata per te e per il tuo agente AI: un gestore di e-book veloce e nativo che apre la tua libreria calibre e lascia al tuo agente gestirla e scrivere plugin.",
-    "ogAlt": "Dalibre: una biblioteca per te, e per il tuo agente AI.",
+    "title": "Calibreno — l'alternativa a calibre per te e il tuo agente AI",
+    "description": "Calibreno è un'alternativa a calibre leggera, pensata per te e per il tuo agente AI: un gestore di e-book veloce e nativo che apre la tua libreria calibre e lascia al tuo agente gestirla e scrivere plugin.",
+    "ogAlt": "L’app Calibreno per desktop nella schermata di importazione e revisione dei libri.",
     "features": [
       "Apre le librerie calibre esistenti",
       "Modifica i metadati e recuperali da fonti online",
@@ -25,12 +25,10 @@
     "eyebrow": "L'alternativa a calibre per te e il tuo agente AI",
     "title1": "Una biblioteca per te,",
     "title2": "e per il tuo agente AI.",
-    "lead": "Dalibre è un gestore di e-book essenziale e veloce che apre la biblioteca calibre che hai già. Gestiscila tu, oppure chiedilo alla tua AI: riordina gli scaffali e costruisce le funzioni che ti mancano.",
+    "lead": "Calibreno è un gestore di e-book essenziale e veloce che apre la biblioteca calibre che hai già. Gestiscila tu, oppure chiedilo alla tua AI: riordina gli scaffali e costruisce le funzioni che ti mancano.",
     "downloadFor": "Scarica per {os}",
     "otherPlatforms": "Altre piattaforme",
     "allDownloads": "Tutti i download →",
-    "sponsoredBy": "Sponsorizzato da",
-    "sponsorTagline": "Mostra la quota dei tuoi agenti AI sul telefono",
     "windowTheme": "Tema della finestra",
     "light": "Chiaro",
     "dark": "Scuro"
@@ -70,7 +68,7 @@
     "extend": {
       "ask": "Voglio completare i dati dei libri con Open Library.",
       "steps": [
-        "Ho letto la guida ai plugin di Dalibre",
+        "Ho letto la guida ai plugin di Calibreno",
         "Ho scritto un plugin di metadati per Open Library",
         "Ti ho chiesto di consentire openlibrary.org",
         "Ho provato una ricerca per ISBN",
@@ -80,26 +78,22 @@
     }
   },
   "light": {
-    "eyebrow": "Leggera",
-    "title1": "{ratio}× più piccola",
-    "title2": "di calibre.",
-    "lead": "calibre è una cassetta degli attrezzi per tutto ciò che puoi fare a un e-book. Dalibre fa la parte di tutti i giorni: gestire la tua biblioteca.",
-    "wholeApp": "← è tutta l'app",
-    "note": "Dimensione su disco su macOS: calibre.app 9.18 come installato, e il binario di rilascio di Dalibre.",
+    "eyebrow": "Strumenti per la libreria",
+    "title1": "Gestisci i tuoi libri",
+    "title2": "in un unico posto.",
+    "lead": "Apri la libreria calibre che hai già per organizzare i libri, modificare i metadati, convertire i formati e inviare libri al tuo e-reader.",
     "rows": [
       "Apre la tua libreria calibre, senza importazione",
       "Le modifiche compaiono nell'altra app",
       "Invia libri a KOReader tramite Wi-Fi",
       "Converte i formati"
-    ],
-    "notYet": "Non ancora",
-    "size": "Dimensione su disco"
+    ]
   },
   "both": {
     "eyebrow": "Per entrambi",
     "title1": "Una biblioteca.",
     "title2": "Due modi per entrare.",
-    "lead": "Dalibre è pensata fin dall'inizio per le persone e per l'AI. Fai le cose da solo in una finestra essenziale, oppure dì cosa vuoi e lascia fare alla tua AI. Entrambe lavorano sugli stessi libri.",
+    "lead": "Calibreno è pensata fin dall'inizio per le persone e per l'AI. Fai le cose da solo in una finestra essenziale, oppure dì cosa vuoi e lascia fare alla tua AI. Entrambe lavorano sugli stessi libri.",
     "hand": {
       "label": "A mano",
       "title": "Fallo tu.",
@@ -128,7 +122,7 @@
     "eyebrow": "Gestisci",
     "title1": "Il tuo agente AI",
     "title2": "conosce i tuoi scaffali.",
-    "lead": "Chiedi a Claude, Cursor o a qualsiasi app AI che parla MCP di cercare nella biblioteca, correggere i dettagli, aggiungere libri o convertire formati. Resta sul tuo computer, e Dalibre ti mostra tutto ciò che fa.",
+    "lead": "Chiedi a Claude, Cursor o a qualsiasi app AI che parla MCP di cercare nella biblioteca, correggere i dettagli, aggiungere libri o convertire formati. Resta sul tuo computer, e Calibreno ti mostra tutto ciò che fa.",
     "popover": {
       "status": "In esecuzione · può modificare i libri",
       "agents": "Agenti",
@@ -162,9 +156,9 @@
     "eyebrow": "Estendi",
     "title1": "Ti manca una funzione?",
     "title2": "Chiedila.",
-    "lead": "Dalibre cresce con i plugin. Installa i più usati di calibre, portati, dal Marketplace, oppure chiedi alla tua AI quello che ti serve: costruisce il plugin, lo prova e corregge ciò che non funziona. Decidi solo cosa può raggiungere.",
+    "lead": "Calibreno cresce con i plugin. Installa i più usati di calibre, portati, dal Marketplace, oppure chiedi alla tua AI quello che ti serve: costruisce il plugin, lo prova e corregge ciò che non funziona. Decidi solo cosa può raggiungere.",
     "dialog": {
-      "label": "Dalibre ti chiede",
+      "label": "Calibreno ti chiede",
       "title": "Aggiungere «Open Library Metadata»?",
       "lead": "Questo plugin chiede di raggiungere un solo sito:",
       "note": "Il plugin chiede anche di leggere i metadati della tua biblioteca.",
@@ -185,7 +179,7 @@
     "eyebrow": "Invia al dispositivo",
     "title1": "Dalla tua biblioteca",
     "title2": "al tuo e-reader.",
-    "lead": "Attiva la condivisione e Dalibre serve la tua biblioteca tramite OPDS sul tuo Wi-Fi. KOReader, Moon+ Reader, Thorium e KyBook la sfogliano come una libreria e scaricano ciò che scegli. Niente cavi, niente cloud, niente account.",
+    "lead": "Attiva la condivisione e Calibreno serve la tua biblioteca tramite OPDS sul tuo Wi-Fi. KOReader, Moon+ Reader, Thorium e KyBook la sfogliano come una libreria e scaricano ciò che scegli. Niente cavi, niente cloud, niente account.",
     "steps": [
       "Attiva la condivisione in Settings › OPDS.",
       "Aggiungi l'indirizzo alla tua app di lettura.",
@@ -198,7 +192,7 @@
     "eyebrow": "Nessuna migrazione",
     "title1": "Tieni la tua biblioteca.",
     "title2": "Tieni anche calibre.",
-    "lead": "Dalibre legge e scrive il formato proprio di calibre. Apri la tua biblioteca in una delle due app, quando vuoi; niente da importare, niente da esportare.",
+    "lead": "Calibreno legge e scrive il formato proprio di calibre. Apri la tua biblioteca in una delle due app, quando vuoi; niente da importare, niente da esportare.",
     "items": [
       "Usa lo schema di <code>metadata.db</code> di calibre, trigger compresi",
       "Cartelle e file con i nomi che usa calibre",
@@ -210,64 +204,62 @@
     "eyebrow": "Domande",
     "title1": "Un'alternativa a calibre,",
     "title2": "con risposte.",
-    "lead": "Cosa fa Dalibre, cosa lascia a calibre, e come le due condividono una biblioteca.",
+    "lead": "Cosa fa Calibreno, cosa lascia a calibre, e come le due condividono una biblioteca.",
     "items": [
       {
-        "q": "Dalibre è un'alternativa a calibre?",
-        "a": "Sì, per gestire la tua biblioteca di e-book. Dalibre fa la parte quotidiana di calibre (sfogliare, cercare, modificare i metadati, aggiungere libri locali e inviarli al tuo e-reader) in un'app nativa {ratio}× più piccola. La conversione dei formati è in lavorazione; l'editor di e-book di calibre non rientra nel progetto."
+        "q": "Calibreno è un'alternativa a calibre?",
+        "a": "Sì. Calibreno apre la tua libreria calibre per sfogliare, cercare, modificare i metadati, aggiungere libri e inviarli al tuo e-reader."
       },
       {
         "q": "Devo migrare la mia biblioteca calibre?",
-        "a": "No. Dalibre legge e scrive il formato di biblioteca proprio di calibre (metadata.db, la sua struttura di cartelle e metadata.opf), quindi apre la biblioteca che hai già. Niente da importare, niente da esportare."
+        "a": "No. Calibreno legge e scrive il formato di biblioteca proprio di calibre (metadata.db, la sua struttura di cartelle e metadata.opf), quindi apre la biblioteca che hai già. Niente da importare, niente da esportare."
       },
       {
-        "q": "Posso usare Dalibre e calibre sulla stessa biblioteca?",
-        "a": "Sì. Entrambe le app lavorano sugli stessi file, quindi puoi aprire la biblioteca con l'una o l'altra, quando vuoi, e tenere calibre per i compiti che Dalibre non svolge."
+        "q": "Posso usare Calibreno e calibre sulla stessa biblioteca?",
+        "a": "Sì. Entrambe le app lavorano sugli stessi file, quindi puoi aprire la biblioteca con l'una o l'altra, quando vuoi, e tenere calibre per i compiti che Calibreno non svolge."
       },
       {
-        "q": "Dalibre converte i formati degli e-book?",
-        "a": "Non ancora. Ci stiamo lavorando. Nel frattempo, usa calibre sulla stessa biblioteca per convertire tra EPUB, MOBI, AZW3 o PDF, oppure chiedi a un agente AI collegato tramite MCP: può convertire un libro con ebook-convert di calibre e aggiungere il risultato alla biblioteca."
+        "q": "Calibreno converte i formati degli e-book?",
+        "a": "Sì. Su Windows x64, Calibreno converte i formati EPUB, Kindle e PDF supportati. Per vedere le opzioni disponibili, apri il menu di conversione del libro."
       },
       {
         "q": "Come porto i libri sul mio e-reader?",
-        "a": "Attiva la condivisione e Dalibre serve la tua biblioteca tramite OPDS sul tuo Wi-Fi. App di lettura come KOReader, Moon+ Reader, Thorium e KyBook la sfogliano e scaricano i libri che scegli. Niente cavi, niente cloud, niente account."
+        "a": "Attiva la condivisione e Calibreno serve la tua biblioteca tramite OPDS sul tuo Wi-Fi. App di lettura come KOReader, Moon+ Reader, Thorium e KyBook la sfogliano e scaricano i libri che scegli. Niente cavi, niente cloud, niente account."
       },
       {
         "q": "Gli agenti AI possono usare la mia biblioteca?",
-        "a": "Sì. Attiva MCP e agenti come Claude Code, Claude Desktop e Cursor possono cercare nella tua biblioteca, modificare i metadati, aggiungere libri e convertire formati con gli strumenti che già hanno. Solo i programmi sul tuo computer possono collegarsi, con un token, e Dalibre mostra ogni chiamata che fanno."
+        "a": "Sì. Attiva MCP e agenti come Claude Code, Claude Desktop e Cursor possono cercare nella tua biblioteca, modificare i metadati, aggiungere libri e convertire formati con gli strumenti che già hanno. Solo i programmi sul tuo computer possono collegarsi, con un token, e Calibreno mostra ogni chiamata che fanno."
       },
       {
-        "q": "Un agente AI può scrivere per me un plugin di Dalibre?",
-        "a": "Sì. Tramite MCP un agente può avviare un plugin dal modello, aggiungerlo a Dalibre, richiamarlo, leggerne risultati, log ed errori, e correggerlo finché funziona. Dalibre ti chiede comunque di consentire gli host che il plugin raggiunge: l'agente non può consentirli al posto tuo."
+        "q": "Un agente AI può scrivere per me un plugin di Calibreno?",
+        "a": "Sì. Tramite MCP un agente può avviare un plugin dal modello, aggiungerlo a Calibreno, richiamarlo, leggerne risultati, log ed errori, e correggerlo finché funziona. Calibreno ti chiede comunque di consentire gli host che il plugin raggiunge: l'agente non può consentirli al posto tuo."
       },
       {
-        "q": "Su quali piattaforme gira Dalibre?",
-        "a": "macOS, Windows e Linux. Dalibre è un unico binario nativo scritto in Go: niente webview, niente Python incluso, niente runtime da installare."
+        "q": "Su quali piattaforme gira Calibreno?",
+        "a": "La sezione Download elenca i programmi di installazione della versione attuale."
       },
       {
-        "q": "Dalibre esegue i plugin di calibre?",
-        "a": "Non quelli di calibre così come sono. Dalibre ha i suoi plugin: piccoli moduli JavaScript in sandbox che chiunque può scrivere. Il suo Marketplace, dal pulsante Plugin nella barra degli strumenti, offre i plugin di calibre più usati portati per Dalibre, come Find Duplicates, Quality Check, EpubMerge e KePub."
+        "q": "Calibreno esegue i plugin di calibre?",
+        "a": "Non quelli di calibre così come sono. Calibreno ha i suoi plugin: piccoli moduli JavaScript in sandbox che chiunque può scrivere. Il suo Marketplace, dal pulsante Plugin nella barra degli strumenti, offre i plugin di calibre più usati portati per Calibreno, come Find Duplicates, Quality Check, EpubMerge e KePub."
       }
     ]
   },
   "cta": {
     "title1": "Meno app.",
     "title2": "Più lettura.",
-    "lead": "Un unico piccolo download per macOS, Windows e Linux."
+    "lead": "Scarica Calibreno dall’ultima versione pubblicata su GitHub."
   },
   "footer": {
     "tagline": "Una casa più leggera per la tua biblioteca calibre.",
     "product": "Prodotto",
     "contact": "Contatti",
-    "moreApps": "Altre app",
     "devices": "Invia al dispositivo",
     "calibre": "Compatibilità con calibre",
-    "nowdex": "Le tue quote AI su ogni schermo",
-    "disclaimer": "calibre è un progetto separato di Kovid Goyal. Dalibre non è affiliato con esso.",
+    "disclaimer": "calibre è un progetto separato di Kovid Goyal. Calibreno non è affiliato con esso.",
     "language": "Lingua"
   },
   "banner": {
-    "text": "Dalibre è disponibile anche in italiano.",
+    "text": "Calibreno è disponibile anche in italiano.",
     "action": "Vedi in italiano",
     "dismiss": "Chiudi"
   }

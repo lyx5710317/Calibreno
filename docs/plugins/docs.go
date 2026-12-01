@@ -4,7 +4,7 @@ package plugindocs
 
 import _ "embed"
 
-// Guide is README.md, Writing Dalibre plugins.
+// Guide is README.md, Writing plugins for Calibreno.
 //
 //go:embed README.md
 var Guide string

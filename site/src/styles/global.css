@@ -33,12 +33,8 @@ body { -webkit-font-smoothing: antialiased; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise .8s cubic-bezier(.2,.7,.2,1) both; }
 
-@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.bar { transform-origin: left; animation: grow 1.4s cubic-bezier(.2,.7,.2,1) both; animation-play-state: paused; }
-.in-view .bar { animation-play-state: running; }
-
 @media (prefers-reduced-motion: reduce) {
-  .rise, .bar { animation: none; }
+  .rise { animation: none; }
 }
 
 .theme-btn[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }

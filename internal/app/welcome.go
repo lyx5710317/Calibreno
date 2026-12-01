@@ -160,7 +160,7 @@ func welcomeCover(client *http.Client, dir, url string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Dalibre")
+	req.Header.Set("User-Agent", Name)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

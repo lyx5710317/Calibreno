@@ -26,6 +26,7 @@ import (
 // Path is where the server answers on its port.
 const Path = "/mcp"
 
+// Older bridges and the plugin CLI check this name when connecting.
 const implementationName = "dalibre"
 
 // Host is what the app gives the server. Its methods may be called on
@@ -130,7 +131,7 @@ func New(h Host, version string, allowChanges bool) *Server {
 			"For book classification, use list_book_types for IDs and preview_book_updates to review changes before calling update_books. " +
 			"For native conversion, check conversion in get_library_context, then use convert_book and get_conversion_job when available. The native tool keeps the source and adds a new format. " +
 			"For a requested transfer, check list_transfer_targets and select the exact destination before starting send_books. Read get_transfer_status for each book's outcome. " +
-			"To write a plugin for Calibreno (metadata, file processing, or actions), read " + PluginDocs +
+			"To write a plugin for Calibreno (metadata, file processing, or actions), read " + pluginGuideURL +
 			" first, then use create_plugin, add_plugin and test_plugin; reload_plugins after an edit. " +
 			"What the user's plugins can do with books and the library (find duplicates and the like) is in list_actions; run_action runs one.",
 		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{ListChanged: true}},

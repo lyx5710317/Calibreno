@@ -111,7 +111,7 @@ func (s *Server) sources() (Sources, error) {
 	}
 	src, ok := s.host.(Sources)
 	if !ok {
-		return nil, errors.New("sources need Dalibre running")
+		return nil, errors.New("sources need Calibreno running")
 	}
 	return src, nil
 }

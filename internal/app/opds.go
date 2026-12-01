@@ -22,7 +22,7 @@ import (
 	"dalibre/internal/settings"
 )
 
-// OPDS in Dalibre (Figma "08 · OPDS & Settings"): catalogs the user adds
+// OPDS (Figma "08 · OPDS & Settings"): catalogs the user adds
 // show in the sidebar, where each opens a page browsing its feeds; ones
 // that can search are Get books sources too. They are book sources written
 // in Go (plugin.NewNative), so they reach the network through the same

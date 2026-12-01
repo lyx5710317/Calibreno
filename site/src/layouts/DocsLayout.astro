@@ -1,5 +1,6 @@
 ---
 import Footer from "../components/Footer.astro";
+import BrandMark from "../components/BrandMark.astro";
 import "../styles/global.css";
 import type { MarkdownHeading } from "astro";
 import { nav, flat, href } from "../lib/docs-nav";
@@ -25,7 +26,7 @@ const group = nav.find((g) => g.items.some((p) => p.slug === slug));
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <Seo title={slug ? `${title} · Dalibre Docs` : "Dalibre Docs"} description={description} />
+    <Seo title={slug ? `${title} · Calibreno Docs` : "Calibreno Docs"} description={description} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -39,8 +40,8 @@ const group = nav.find((g) => g.items.some((p) => p.slug === slug));
       <nav class="mx-auto flex h-14 max-w-[88rem] items-center justify-between px-5">
         <div class="flex items-center gap-3">
           <a href="/" class="flex items-center gap-2.5 font-medium tracking-tight">
-            <img src="/icon.png" alt="" class="size-7 rounded-md" />
-            Dalibre
+            <BrandMark class="size-7" />
+            Calibreno
           </a>
           <span class="text-sand-7">/</span>
           <a href="/docs/" class="text-sm font-medium text-sand-11 hover:text-ink">Docs</a>

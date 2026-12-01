@@ -24,14 +24,14 @@ func TestPluginTools(t *testing.T) {
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("a bad id left a folder")
 	}
-	if msg := call(t, cs, "create_plugin", map[string]any{"path": dir, "id": "dalibre.mine"}, nil); !strings.Contains(msg, "kept for plugins") {
+	if msg := call(t, cs, "create_plugin", map[string]any{"path": dir, "id": "dalibre.mine"}, nil); !strings.Contains(msg, "kept for plugins that ship with Calibreno") {
 		t.Errorf("reserved id: %q", msg)
 	}
 	var co createOut
 	if msg := call(t, cs, "create_plugin", map[string]any{"path": dir, "id": "com.example.mine", "name": "Mine"}, &co); msg != "" {
 		t.Fatal(msg)
 	}
-	if co.Folder != dir || co.Docs != PluginDocs || !slices.Contains(co.Files, "plugin.json") || !slices.Contains(co.Files, "dalibre.d.ts") {
+	if co.Folder != dir || co.Docs != pluginGuideURL || !slices.Contains(co.Files, "plugin.json") || !slices.Contains(co.Files, "dalibre.d.ts") {
 		t.Fatalf("created %+v", co)
 	}
 	if msg := call(t, cs, "create_plugin", map[string]any{"path": dir, "id": "com.example.mine"}, nil); !strings.Contains(msg, "isn’t empty") {

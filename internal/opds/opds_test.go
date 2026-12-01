@@ -52,8 +52,23 @@ func TestServerRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	get := plainGet("randy", "pw")
 
-	if resp, _ := plainGet("", "")(ctx, srv.URL+"/opds"); resp.StatusCode != 401 {
-		t.Fatalf("without a password: %d", resp.StatusCode)
+	unauthorized, err := plainGet("", "")(ctx, srv.URL+"/opds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unauthorized.Body.Close()
+	if unauthorized.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("without a password: %d", unauthorized.StatusCode)
+	}
+	if got := unauthorized.Header.Get("WWW-Authenticate"); got != `Basic realm="Calibreno", charset="UTF-8"` {
+		t.Errorf("OPDS sign-in challenge %q", got)
+	}
+	root, err := Fetch(ctx, get, srv.URL+"/opds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root.ID != "urn:dalibre:root" {
+		t.Errorf("catalog ID changed: %q", root.ID)
 	}
 
 	src := &Source{Root: srv.URL + "/opds"}

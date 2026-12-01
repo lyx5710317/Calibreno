@@ -40,7 +40,7 @@ token in it. **Copy** copies it.
 Run it in a terminal:
 
 ```sh
-claude mcp add --transport http dalibre http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http calibreno http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
 ```
 
 ### Claude Desktop
@@ -53,7 +53,7 @@ then restart Claude Desktop.
 ```json
 {
   "mcpServers": {
-    "dalibre": {
+    "calibreno": {
       "command": "/Applications/Calibreno.app/Contents/MacOS/Calibreno",
       "args": ["mcp"]
     }
@@ -72,7 +72,7 @@ Add it to `~/.cursor/mcp.json`:
 ```json
 {
   "mcpServers": {
-    "dalibre": {
+    "calibreno": {
       "url": "http://127.0.0.1:8765/mcp",
       "headers": { "Authorization": "Bearer <token>" }
     }

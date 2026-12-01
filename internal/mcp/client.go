@@ -13,7 +13,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// ErrNotRunning is Dial's error when nothing serves the endpoint: Dalibre
+// ErrNotRunning is Dial's error when nothing serves the endpoint: Calibreno
 // isn't running, or its MCP server is off.
 var ErrNotRunning = errors.New("Calibreno’s MCP server isn’t running")
 

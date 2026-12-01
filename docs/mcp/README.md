@@ -34,7 +34,7 @@ the current port and token.
 **Claude Code**: run it in a terminal.
 
 ```sh
-claude mcp add --transport http dalibre http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http calibreno http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
 ```
 
 For a local **Claude Desktop** connection, run the `Calibreno mcp`
@@ -45,7 +45,7 @@ settings. Copy the configuration from Settings › MCP into
 ```json
 {
   "mcpServers": {
-    "dalibre": {
+    "calibreno": {
       "command": "/Applications/Calibreno.app/Contents/MacOS/Calibreno",
       "args": ["mcp"]
     }
@@ -63,13 +63,16 @@ reports the error to the client.
 ```json
 {
   "mcpServers": {
-    "dalibre": {
+    "calibreno": {
       "url": "http://127.0.0.1:8765/mcp",
       "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
 ```
+
+Existing configurations named `dalibre` still connect. To switch the name
+your client shows, replace that entry with the new `calibreno` setup.
 
 **New token** in Settings › MCP makes a new token at once; agents set up
 with the old one need the new setup.

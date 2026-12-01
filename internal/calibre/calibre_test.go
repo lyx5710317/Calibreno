@@ -212,8 +212,12 @@ func TestBookLifecycle(t *testing.T) {
 	if _, err := os.Stat(d.Files[0].Path); err != nil {
 		t.Errorf("format file missing: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(lib.Dir(b), "metadata.opf")); err != nil {
-		t.Errorf("metadata.opf missing: %v", err)
+	opf, err := os.ReadFile(filepath.Join(lib.Dir(b), "metadata.opf"))
+	if err != nil {
+		t.Fatalf("read metadata.opf: %v", err)
+	}
+	if !strings.Contains(string(opf), `<dc:contributor opf:file-as="calibre" opf:role="bkp">Calibreno</dc:contributor>`) {
+		t.Error("metadata.opf is missing the Calibreno backup contributor")
 	}
 
 	// Renaming moves the folder and the files.

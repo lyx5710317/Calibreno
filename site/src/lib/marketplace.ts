@@ -1,5 +1,5 @@
 // The Marketplace's plugins, read in the browser from the same
-// marketplace.json Dalibre reads, so the plugins page lists what the app
+// marketplace.json Calibreno reads, so the plugins page lists what the app
 // offers as soon as it changes.
 
 export const url = "https://raw.githubusercontent.com/lyx5710317/Calibreno/refs/heads/marketplace/marketplace.json";

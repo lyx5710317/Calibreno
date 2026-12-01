@@ -240,7 +240,7 @@ var formatTypes = map[string]string{
 }
 
 // formatOf is a link's format, by its media type or else its file's
-// extension; "" for a file Dalibre doesn't keep.
+// extension; "" for a file Calibreno doesn't keep.
 func formatOf(l Link) string {
 	if f := formatTypes[mediaType(l.Type)]; f != "" {
 		return f
@@ -258,7 +258,7 @@ func formatOf(l Link) string {
 var order = []string{"EPUB", "KEPUB", "AZW3", "MOBI", "PDF", "FB2", "CBZ", "CBR", "DJVU", "TXT", "RTF", "LIT"}
 
 // EntryResult is a book entry as a book source's result; false for an
-// entry with no file Dalibre keeps.
+// entry with no file Calibreno keeps.
 func EntryResult(e Entry) (plugin.Result, bool) {
 	r := plugin.Result{
 		ID: e.ID, Title: e.Title, Authors: e.Authors, Publisher: e.Publisher, Language: e.Language,

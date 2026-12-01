@@ -1,6 +1,6 @@
 # Changelog
 
-Each version's section is the release notes that Dalibre's update window
+Each version's section is the release notes that Calibreno's update window
 shows, so write them for readers of the app. `mygo build` needs a
 `## <version>` section for the version in `cmd/dalibre/mygo.json`.
 
@@ -8,6 +8,7 @@ shows, so write them for readers of the app. `mygo build` needs a
 
 - 修复 macOS 内置阅读器打开 EPUB、AZW3 等书籍时可能一直停留在加载状态的问题。
 - 微信读书支持官网扫码登录后直接发送 EPUB，记录导入结果，并在结果待核对时提示检查书架。
+- 复制书籍链接时使用 `calibreno://`，已有的 `dalibre://` 链接仍可打开。
 
 ## 0.8.3
 

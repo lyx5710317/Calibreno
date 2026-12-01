@@ -1,28 +1,28 @@
-# Writing Dalibre plugins
+# Writing Calibreno plugins
 
-Calibreno uses the Dalibre plugin SDK for metadata, file types and actions.
+Calibreno supports metadata, file type and action plugins through the Dalibre plugin SDK.
 The SDK can still read legacy book source manifests for compatibility.
 Calibreno's desktop app and Marketplace exclude plugins that declare
 `bookSource`, including the legacy `"source"` array entry. To browse or
 import books from your OPDS catalog, add it in Settings › OPDS.
 
-A Dalibre plugin is a folder with a `plugin.json` and a JavaScript (or
+A Calibreno plugin is a folder with a `plugin.json` and a JavaScript (or
 TypeScript) module.
 Calibreno supports these Plugin API 1 capabilities:
 
 - A **metadata source** looks books up: given a book's title, authors
-  and identifiers, it returns candidates with their details. Dalibre
+  and identifiers, it returns candidates with their details. Calibreno
   shows them in Edit metadata › **Fetch metadata**, next to the book's
   own values, and fills in the fields the user picks.
 - A **file type** plugin works on books' files, as calibre's file type
-  plugins do: each file Dalibre adds, and the books the user runs it on
+  plugins do: each file Calibreno adds, and the books the user runs it on
   from the book menu. It cleans them up, converts them, or unlocks them
   with the user's own key.
 
 - **Actions** are what the user runs on the books they chose, from the
   book menu, or on the whole library, from the sidebar's **Tools**: find
   duplicates, check the library, merge books. An action returns what it
-  found and what it wants changed; Dalibre shows the books as a list and
+  found and what it wants changed; Calibreno shows the books as a list and
   applies the changes.
 
 Your plugin gives data and never draws UI.
@@ -32,7 +32,7 @@ plugin](../../plugins/googlebooks) ship with Calibreno as metadata sources.
 
 No build step and nothing to install besides the `dalibre-plugin` tool:
 plugins are JavaScript or TypeScript modules (ES2023), run sandboxed by
-the JavaScript engine built into Dalibre
+the JavaScript engine built into Calibreno
 ([moejs](https://github.com/MoeForge/moejs)). They use the standard APIs
 (`fetch`, `URL`, `setTimeout`, `TextEncoder`, `node:fs`…), within the
 limits of what the user granted.
@@ -57,7 +57,7 @@ The metadata manifest requires a host entry. This example declares
 `example.invalid` and makes no network requests.
 
 ```sh
-npm i -g dalibre-plugin                          # or npx dalibre-plugin …; or download it from a Dalibre release
+npm i -g dalibre-plugin                          # or run it with npx dalibre-plugin
 
 dalibre-plugin init example-metadata --id com.example.metadata --name "Example Metadata"
 cd example-metadata
@@ -78,7 +78,7 @@ a tag (see [Publishing](#publishing)). It also writes `dalibre.d.ts`,
 `jsconfig.json` and `plugin.schema.json` next to your code: with `// @ts-check` at the top of `main.js`, VS Code
 and other editors check your code and complete the API as you type.
 
-Prefer TypeScript? Write `main.ts` and set `"main": "main.ts"`: Dalibre
+Prefer TypeScript? Write `main.ts` and set `"main": "main.ts"`: Calibreno
 runs it as it is. See [TypeScript and npm packages](#typescript-and-npm-packages).
 
 ## plugin.json
@@ -104,24 +104,24 @@ runs it as it is. See [TypeScript and npm packages](#typescript-and-npm-packages
 
 | Field | |
 |---|---|
-| `id` | **Required.** Permanent and unique: lowercase letters, digits and `-`, in dot-separated parts. Use a domain you control, reversed (`com.example.books`), or your GitHub name (`io.github.ann.books`). Ids starting with `dalibre` are kept for plugins that ship inside Dalibre; a package using one isn't installed. Changing it makes a different plugin. |
+| `id` | **Required.** Permanent and unique: lowercase letters, digits and `-`, in dot-separated parts. Use a domain you control, reversed (`com.example.books`), or your GitHub name (`io.github.ann.books`). Ids starting with `dalibre` are kept for plugins that ship inside Calibreno; a package using one isn't installed. Changing it makes a different plugin. |
 | `name` | **Required.** Shown to users; up to 64 characters. |
 | `version` | **Required.** [Semantic version](https://semver.org) of your plugin. |
 | `api` | **Required.** The plugin API you wrote for: `1`. |
-| `dalibre` | The oldest Dalibre your plugin works in, as `">=0.4.0"`, when it uses what plugin API 1 gained since it began (actions, `covers`, `remember`, toggle, select and number settings): an older Dalibre refuses it, and its Marketplace shows it as needing an update. `dalibre-plugin check` warns when you need it. |
+| `dalibre` | The minimum host version your plugin needs, as `">=0.4.0"`, when it uses what plugin API 1 gained since it began (actions, `covers`, `remember`, toggle, select and number settings): the Marketplace shows the plugin as needing an update when Calibreno is older. `dalibre-plugin check` warns when you need it. |
 | `description` | One line that describes the tool when the user installs it. |
 | `author`, `homepage`, `license` | Shown when the user installs. `license` is an SPDX id. |
-| `icon` | One of Dalibre's icons: `globe` (default), `library`, `book-open`, `database`, `network`, `building`, `bookmark`, `layers`. Never an image, so a plugin can't dress up as another app. |
+| `icon` | One of Calibreno's icons: `globe` (default), `library`, `book-open`, `database`, `network`, `building`, `bookmark`, `layers`. Never an image, so a plugin can't dress up as another app. |
 | `main` | The main module, relative to `plugin.json`: a `.js`, `.mjs`, `.ts` or `.mts` file. Default `main.js`. |
 | `capabilities` | **Required.** `{"metadata": {…}}` declares a metadata source ([`identify`](#identify)). `{"fileType": {…}}` declares a file type plugin ([`process`](#process)). `{"actions": […]}` declares [actions](#run) for the book menu or Tools. |
 | `permissions.hosts` | Every host your plugin reaches through `fetch`, including covers and redirects. `*.example.com` matches only subdomains. |
 | `permissions.library` | `"read"`: your plugin sees the details of the books it is asked about. **Required for a metadata source** and for [hooks](#hooks). `"write"`: your hooks may also change those details; the install dialog warns about it. |
-| `permissions.covers` | `"any"`: the `cover` URLs you return may be on any https host, not only your `hosts`, for covers on mirrors and CDNs you can't list. Dalibre fetches them itself, without your headers or cookies, and takes only images. Users see it when they install. Dalibre 0.6.4 added it: say `"dalibre": ">=0.6.4"`. |
+| `permissions.covers` | `"any"`: the `cover` URLs you return may be on any https host, not only your `hosts`, for covers on mirrors and CDNs you can't list. Calibreno fetches them itself, without your headers or cookies, and takes only images. Users see it when they install. Dalibre 0.6.4 added it: say `"dalibre": ">=0.6.4"`. |
 | `permissions.open` | `"any"`: the pages your action returns with `open` may be on any http or https host, not only your `hosts` — for a plugin that opens searches on sites the user names. Only the browser opens them: the plugin itself reaches nothing new. Users see it when they install. |
 | `permissions.localNetwork` | Reach this computer and the local network: a home OPDS or Calibre server. Users are warned. Default `false`. |
-| `permissions.device` | In an action, read and write any file in the `.sdr` folder beside a book on a Kindle, the reader's highlights, notes and reading position among them, or a `.klld` Word Wise dictionary in `system/kll`. The plugin names the kind, book and file; Dalibre builds and checks the path, so it reaches no other file. Users are warned. |
+| `permissions.device` | In an action, read and write any file in the `.sdr` folder beside a book on a Kindle, the reader's highlights, notes and reading position among them, or a `.klld` Word Wise dictionary in `system/kll`. The plugin names the kind, book and file; Calibreno builds and checks the path, so it reaches no other file. Users are warned. |
 | `tools` | Programs your plugin runs outside its sandbox, such as pandoc or a site's CLI: see [Tools](#tools). |
-| `settings` | Values the user enters: up to 32. `type` is `text` (default), `secret` (masked, hidden in logs, and kept in the system's keychain rather than Dalibre's settings file), `file` (a file the user chooses, such as a key, copied into `/data`; its value is the path you read it at: `await readFile(dalibre.settings.keyFile)`), `toggle` (a switch: `"true"` or `"false"`), `select` (one of its `options`, `[{ value, title? }]`, 1 to 64) or `number`. Values are strings, the `default` where unset. `required` settings must be filled before your plugin is called. |
+| `settings` | Values the user enters: up to 32. `type` is `text` (default), `secret` (masked, hidden in logs, and kept in the system's keychain rather than Calibreno's settings file), `file` (a file the user chooses, such as a key, copied into `/data`; its value is the path you read it at: `await readFile(dalibre.settings.keyFile)`), `toggle` (a switch: `"true"` or `"false"`), `select` (one of its `options`, `[{ value, title? }]`, 1 to 64) or `number`. Values are strings, the `default` where unset. `required` settings must be filled before your plugin is called. |
 
 Unknown fields are errors, so a misspelt one is caught by `check`, not
 silently ignored.
@@ -129,8 +129,8 @@ silently ignored.
 ## main.js
 
 `main.js` (or the module `main` names, such as `main.ts`) is an ES
-module, run once when Dalibre loads the plugin. It exports the functions
-Dalibre calls:
+module, run once when Calibreno loads the plugin. It exports the functions
+Calibreno calls:
 
 ```js
 // @ts-check
@@ -149,7 +149,7 @@ export function identify(book) { … }
 - Modules are **strict mode**: writing to a read-only property (anything
   in `dalibre`) throws, as in browsers.
 - Your functions may be `async`. Keep state across calls in module
-  variables (a token, a cache). It lasts until Dalibre quits or reloads
+  variables (a token, a cache). It lasts until Calibreno quits or reloads
   plugins, **or until a call runs out of time**, after which your module
   is loaded afresh. What must survive goes in [`/data`](#your-folders).
 
@@ -157,7 +157,7 @@ export function identify(book) { … }
 
 The `search`, filters, `collections`, `list`, `get` and `resolve` sections
 describe the legacy book source protocol. Calibreno does not load these
-plugins in the desktop app. The SDK retains the protocol for compatibility.
+plugins in the desktop app. The SDK retains the protocol for compatibility with Dalibre.
 
 `search(query) → Page` is called when the user searches with your
 source, and again with `page + 1` when they ask for more. With **All
@@ -325,7 +325,7 @@ Return candidates best first, at most 20, `[]` when nothing matches. A
 candidate is a [result](#search) without `formats`: `id` and `title` are
 required, everything else is optional and shown next to the book's
 value. Give everything you know in `identify`: there is no second call
-for details. Dalibre fetches `cover` when the candidate is shown;
+for details. Calibreno fetches `cover` when the candidate is shown;
 `identifiers` are added to the book's (keys are lower-cased), so add
 your own id under your plugin's name. Rank with what you are given: an
 ISBN match first, then the title, then the authors.
@@ -348,7 +348,7 @@ export async function process(file) {
 ```
 
 - `file` is `{ path, name, format, reason, book? }`: `path` is the copy in
-  `/work`, `reason` is `"import"` as Dalibre adds the file or `"manual"`
+  `/work`, `reason` is `"import"` as Calibreno adds the file or `"manual"`
   from the book menu, which also gives `book` (`{ title, authors,
   identifiers }`).
 - Return `null` to leave the file, or the new file's path (in `/work` or
@@ -360,7 +360,7 @@ export async function process(file) {
   added as it was, and the user is told.
 - **From the book menu**, your `title` runs at once on the book or the
   selection, in the background, on each book's first format among EPUB,
-  AZW3, MOBI, PDF…. Dalibre keeps the old file as `ORIGINAL_EPUB`, and a
+  AZW3, MOBI, PDF…. Calibreno keeps the old file as `ORIGINAL_EPUB`, and a
   toast offers Undo. Throw `dalibre.error("auth", …)` when you need
   something from the user, such as a key: the run stops and the user is
   offered your settings.
@@ -384,10 +384,10 @@ details (`id`, `title`, `authors`, `tags`, `identifiers`, `formats`…),
 `postadd` the new book's `files`, `postdelete` the `format` removed.
 Return `null`, or `{ metadata: { tags: [...book.tags, "Unlocked"] } }`:
 where calibre's hooks write the database, yours say what to change and
-Dalibre writes it, with `"library": "write"`. Hooks run in the
+Calibreno writes it, with `"library": "write"`. Hooks run in the
 background after the change; one that fails is logged. A plugin with only
 hooks (`"onImport": false`, no `process`) isn't in the book menu.
-calibre's conversion hooks have no counterpart: Dalibre doesn't convert
+calibre's conversion hooks have no counterpart: Calibreno doesn't convert
 through plugins.
 
 ### run
@@ -411,10 +411,10 @@ input)`, called with the id of the action the user chose:
   selection's **Plugins** button; `"library"` runs on every book, from
   the sidebar's **Tools**.
 - `title` is what the menu says; end it in `…` when the action asks
-  something first. `icon` is one of Dalibre's own (the schema lists
+  something first. `icon` is one of Calibreno's own (the schema lists
   them).
 - `books` is how many books it takes (`min`, `max`), `formats` the
-  formats it works on (every book must have one): Dalibre greys the item
+  formats it works on (every book must have one): Calibreno greys the item
   out otherwise, without running your code.
 - `files: true` gives you a copy of each book's file in `/work`;
   `covers: true` a copy of each one's cover, for the books that have
@@ -452,17 +452,17 @@ action; `files` has each book's file by book id (`{ path, name, format
 }`), and `covers` each one's cover's path. Authors are as calibre shows them: "Herbert, Frank", not
 calibre's stored "Herbert| Frank".
 
-While it runs, an action has three things only Dalibre can give:
+While it runs, an action has three things only Calibreno can give:
 
 | | |
 |---|---|
-| `await dalibre.form({ submit?, fields, note?, remember? })` | Asks the user, in a dialog Dalibre draws under your action's title, and resolves to the answers by `key`. A field is `{ key, title, type, value?, options? }` with `type` `"text"`, `"toggle"`, `"select"`, `"multiselect"` or `"list"`; `value` is what it starts with. A `list` field draws its options as a searchable list the user filters with the field's `title` as the placeholder: an option may add `group` (a heading it sorts under), `badge` (a short label at its end, as a search's "ISBN") and `starred` (a favorite's star), and choosing a row answers the form at once, as a menu item does. `note` is a line under the fields, of what answering does. With `remember: true` the form starts with the user's last answers to it instead, as calibre plugins keep their options. Cancel rejects with kind `"cancelled"`: leave it uncaught and the run ends quietly. Call it when you know what to ask (after reading the book, say), as often as you need. The run's time doesn't count while it is open. |
+| `await dalibre.form({ submit?, fields, note?, remember? })` | Asks the user, in a dialog Calibreno draws under your action's title, and resolves to the answers by `key`. A field is `{ key, title, type, value?, options? }` with `type` `"text"`, `"toggle"`, `"select"`, `"multiselect"` or `"list"`; `value` is what it starts with. A `list` field draws its options as a searchable list the user filters with the field's `title` as the placeholder: an option may add `group` (a heading it sorts under), `badge` (a short label at its end, as a search's "ISBN") and `starred` (a favorite's star), and choosing a row answers the form at once, as a menu item does. `note` is a line under the fields, of what answering does. With `remember: true` the form starts with the user's last answers to it instead, as calibre plugins keep their options. Cancel rejects with kind `"cancelled"`: leave it uncaught and the run ends quietly. Call it when you know what to ask (after reading the book, say), as often as you need. The run's time doesn't count while it is open. |
 | `dalibre.library.books(options?)` | An async iterator over every book in the library; `comments` only with `{ comments: true }`, which reads more. |
 | `dalibre.progress(done, total)` | The job's bar; `total` 0 when you don't know. |
 
 Return `null`, or what you found and want changed:
 
-| | Dalibre |
+| | Calibreno |
 |---|---|
 | `message` | says it in a toast: "No duplicates" |
 | `groups: [{ title, books: [{ id, note? }] }]` | opens the books as a list under each group's title, with `note` under a book's title. It is a book list like any other: the book menu and the detail panel work in it. A book shows once, under the first group that has it |
@@ -490,7 +490,7 @@ dictionaries in `system/kll`. The permission's warning says so. It never
 gives a device path: `list()` names each reader and the books on it, and
 `read` and `write` say the kind of
 file, the book it belongs to and the file's name.
-This is available in Dalibre's window and over MCP; `dalibre-plugin run`
+This is available in Calibreno's window and over MCP; `dalibre-plugin run`
 has no reader plugged into it, so its device list is empty.
 Over MCP, `run_action` must have `apply: true` to write device files;
 otherwise `write` returns a permission error and the device is unchanged.
@@ -531,7 +531,7 @@ replacement leaves the previous file intact. Without a connected reader,
 | Time | `setTimeout`, `setInterval`, `setImmediate` and their `clear…`, `queueMicrotask`, `performance.now()` |
 | Files | `node:fs`, `node:fs/promises` over [your folders](#your-folders) |
 | Formatting | `Intl`, with the data of ten languages (en, zh, ja, ko, de, fr, es, pt, ru, it) |
-| Logging | `console.log/info/warn/error/debug`: to Dalibre's log and the CLI's stderr, with secret settings masked |
+| Logging | `console.log/info/warn/error/debug`: to Calibreno's log and the CLI's stderr, with secret settings masked |
 
 Not there: `process`, `require` and Node's other modules, the DOM
 (`document`, `DOMParser`), `crypto`, `Blob`, `FormData`,
@@ -549,12 +549,12 @@ const data = await res.json();
 - Only hosts in `permissions.hosts`, redirects included, and not the
   [local network](#permissions-and-limits) unless you ask for it.
 - At most 50 requests per call, 10 redirects per request, 16 MB per
-  response. Books are downloaded by Dalibre: return their URL.
+  response. Books are downloaded by Calibreno: return their URL.
 - Cookies are kept as a browser keeps them, for your plugin alone and in
-  memory, and sent with later requests and Dalibre's downloads: sign in
+  memory, and sent with later requests and Calibreno's downloads: sign in
   by posting a form once, and stay signed in until the plugin is loaded
   again.
-- Dalibre sets the `User-Agent`. Requests run in parallel.
+- Calibreno sets the `User-Agent`. Requests run in parallel.
 - A refused request, a network failure or a response over the limit
   rejects with a `TypeError` (`"fetch failed"`) whose `cause` says why.
   Uncaught, it counts as `permission` (a host you didn't declare) or
@@ -563,7 +563,7 @@ const data = await res.json();
 ### Timers
 
 A call ends when the promise your export returns settles; until then
-Dalibre runs your timers, fetches and file operations, so
+Calibreno runs your timers, fetches and file operations, so
 `await new Promise((r) => setTimeout(r, 1000))` waits a second. The call's
 60 seconds include the waiting. A timer still set when the call settles
 fires during your next call; an exception in a timer's callback fails
@@ -592,14 +592,14 @@ sees the folders, and uninstalling the plugin deletes them. With
 
 ### The dalibre object
 
-What only Dalibre can give you:
+What only Calibreno can give you:
 
 | | |
 |---|---|
 | `dalibre.settings` | The user's values for your settings, by key (defaults where unset). Read-only. |
-| `dalibre.error(kind, message?)` | An `Error` Dalibre understands; see below. |
+| `dalibre.error(kind, message?)` | An `Error` Calibreno understands; see below. |
 | `dalibre.plugin` | `{ id, version }` from your manifest. |
-| `dalibre.api` | The plugin API version of the running Dalibre. |
+| `dalibre.api` | The plugin API version Calibreno implements. |
 | `dalibre.assets.read(name, compression?)` | Reads an asset from the plugin package's `assets/` folder as an ArrayBuffer. Specify `"gzip"` to decompress it. Available in Calibreno 0.8.2 and later. |
 | `dalibre.form`, `dalibre.library`, `dalibre.progress`, `dalibre.interactive` | For an action while it runs; see [`run`](#run). |
 | `dalibre.exec(id, args, options?)` | Runs one of your [tools](#tools). |
@@ -631,10 +631,10 @@ style, title and textarea hold text. `dalibre.html.escape` escapes
 
 ### Errors
 
-Throw `dalibre.error(kind, message)` so Dalibre can tell the user what to
+Throw `dalibre.error(kind, message)` so Calibreno can tell the user what to
 do:
 
-| kind | When | Dalibre |
+| kind | When | Calibreno |
 |---|---|---|
 | `auth` | Credentials missing, expired or refused | Offers your plugin's settings |
 | `rateLimited` | The service asks you to slow down (429) | "Try again in a while" |
@@ -650,7 +650,7 @@ write them for readers, in a sentence.
 
 ### TypeScript and npm packages
 
-Set `"main": "main.ts"`: Dalibre runs TypeScript as it is, dropping the
+Set `"main": "main.ts"`: Calibreno runs TypeScript as it is, dropping the
 types, and stack traces point into your `.ts` files. TypeScript that
 changes what the code does at run time can't be used (`enum`, namespaces
 with values, constructor parameter properties, decorators). Check types
@@ -660,14 +660,14 @@ with the same options) give `Dalibre.*` and the standard globals; add
 
 npm packages are bundled in, as long as they need nothing from the list
 of what's not there; pure-JavaScript ones such as `fflate` (zip) and
-`@noble/ciphers` do. Leave Node's modules to Dalibre:
+`@noble/ciphers` do. Leave Node's modules to Calibreno:
 `esbuild main.ts --bundle --format=esm --target=es2023 --external:'node:*' --outfile=main.js`,
 then ship `main.js`. `self` is the global object, as in a Web Worker,
 for libraries that look for it.
 
 ## Permissions and limits
 
-Plugins are code from strangers, so Dalibre holds them to what they
+Plugins are code from strangers, so Calibreno holds them to what they
 declare:
 
 - **Hosts.** Every request, redirect, download and cover must be to a
@@ -709,7 +709,7 @@ next one runs normally (after a timeout, with the module loaded afresh).
 
 Some plugins are best written around a program that already does the
 work: pandoc to convert, a site's own CLI that knows its sign-in and
-mirrors. Declare it in `tools`, and Dalibre gets it and runs it for you.
+mirrors. Declare it in `tools`, and Calibreno gets it and runs it for you.
 Users don't install anything by hand.
 
 ```json
@@ -742,16 +742,16 @@ dalibre-plugin tool add . brew:heartleo/tap/zlib
 | Field | |
 |---|---|
 | key | The tool's id, for `dalibre.exec`. Lowercase, up to 4 tools. |
-| `version` | **Required.** The exact version Dalibre downloads. |
+| `version` | **Required.** The exact version Calibreno downloads. |
 | `min` | The oldest version you take from a package manager or a file the user chose. Default `version`. |
-| `packages` | Its names in Homebrew (`pandoc`, or a tap's `owner/tap/name`), winget (the id) and Scoop (`bucket/name`). Dalibre uses an install of exactly that package, never another program of the same name on `PATH`. |
+| `packages` | Its names in Homebrew (`pandoc`, or a tap's `owner/tap/name`), winget (the id) and Scoop (`bucket/name`). Calibreno uses an install of exactly that package, never another program of the same name on `PATH`. |
 | `platforms` | **Required.** One build per platform: `darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`, `windows-amd64`, `windows-arm64`. `url` is an https `.zip`, `.tar.gz` or the program itself; `sha256` its hash, which the download must match; `bin` the program's path in an archive. |
 
 When the user installs your plugin, each tool is the first thing it asks
 to do: "Run pandoc 3.6.4 on this computer", in the warning tone, since
 the program isn't sandboxed. Its menu says where the program comes from:
 the package manager's install when it already has an accepted version,
-else Dalibre's download, Homebrew / winget / Scoop when installed, or a
+else Calibreno's download, Homebrew / winget / Scoop when installed, or a
 file the user picks. Your plugin stays off until its tools are there.
 Only one program file is supported: no Node, Python or Java runtime. Bundle
 one into a single file (`bun build --compile`, `deno compile`,
@@ -788,7 +788,7 @@ const { code, stdout, stderr } = await dalibre.exec("pandoc", ["/work/book.epub"
 ### check
 
 A tool may be there and still not ready: signed out, missing a part.
-Export `check()` and Dalibre calls it when your plugin loads; what it
+Export `check()` and Calibreno calls it when your plugin loads; what it
 throws shows on your plugin's row and page.
 
 ```js
@@ -805,8 +805,8 @@ and checks it against `plugin.json`.
 
 ## Testing
 
-`dalibre-plugin` runs your plugin exactly as Dalibre does: the same
-interpreter, checks, permissions and limits.
+`dalibre-plugin` runs the plugin with the same interpreter, checks,
+permissions and limits as Calibreno.
 
 ```sh
 dalibre-plugin check .                        # manifest, script loads, exports, what it asks for
@@ -815,18 +815,18 @@ dalibre-plugin identify . --isbn 9780441172719 --json
 dalibre-plugin process . "My Book.epub" -o out  # what a file type plugin makes of a file
 ```
 
-`--set key=value` gives a setting; otherwise the values saved in Dalibre
+`--set key=value` gives a setting; otherwise the values saved in Calibreno
 for your plugin's id are used. Logs and warnings go to stderr.
 
-To try it in the app, run `dalibre-plugin dev .` with Dalibre open and
-its MCP server on (Settings › MCP): it adds the folder to Dalibre and
+To try it in the app, run `dalibre-plugin dev .` with Calibreno open and
+its MCP server on (Settings › MCP): it adds the folder to Calibreno and
 prints each reload, with its errors and what you must allow or fill in.
 Or use Plugins › Add plugin › From a folder… and pick your plugin's
-folder. Either way Dalibre loads the plugin from
+folder. Either way Calibreno loads the plugin from
 that folder, not a copy, and reloads it a moment after you save a change
-(hidden files and `node_modules` aside). Remove takes it out of Dalibre
+(hidden files and `node_modules` aside). Remove takes it out of Calibreno
 and leaves the folder alone. `dalibre-plugin install` takes a folder or
-a package and installs a copy; restart Dalibre after it.
+a package and installs a copy; restart Calibreno after it.
 
 Your own AI agent can do this loop for you over [MCP](../mcp/README.md#write-a-plugin): it starts
 the plugin, adds its folder, calls its functions and reads their
@@ -854,7 +854,7 @@ one of your releases (the latest by default) or a branch:
   keep `plugin.json` at the repository's root, or in a `plugin` folder.
   There is no build step: commit what `main.js` imports.
 
-Dalibre checks for updates at launch and once a day: a newer release
+Calibreno checks for updates at launch and once a day: a newer release
 that isn't a pre-release, or a new commit on the branch followed. An
 update that asks for no new permissions can install by itself; one that
 asks for more waits for the user. Bump `version` in each release.
@@ -877,19 +877,17 @@ its source gets installed.
 
 ## Compatibility
 
-- Within plugin API 1, Dalibre only adds: new optional fields in what you
-  receive, new optional fields you may return, new functions on
+- Within the capabilities Calibreno supports, plugin API 1 may add optional
+  fields you receive or return, and new functions on
   `dalibre`. Nothing you rely on changes or goes away. Check for a new
   feature before using it (`if (dalibre.somethingNew)`).
-- Fields you return that Dalibre doesn't know yet are ignored with a
+- Fields you return that Calibreno doesn't know yet are ignored with a
   warning, never an error, so returning extra data is safe.
-- A breaking change will be API 2, announced in Dalibre's release notes,
+- A breaking change will be API 2, announced in Calibreno's release notes,
   with API 1 plugins kept running alongside it for a transition period.
-- A plugin declaring a newer `api` than the user's Dalibre isn't loaded,
-  and the user is told to update Dalibre; so is one whose `dalibre` asks
-  for a newer Dalibre. Each `dalibre-plugin` comes with a Dalibre
-  release of the same version (`dalibre-plugin version`) and holds your
-  plugin to what that release runs.
+- Calibreno tells the user to update when a plugin requires a newer
+  `api` or a newer host version through the `dalibre` field. The
+  `dalibre-plugin version` command reports the version of the SDK tool.
 
 **Moving from `dalibre.fetch`.** Earlier versions of API 1 had
 `dalibre.fetch` and `dalibre.log`; they are gone, for the standard

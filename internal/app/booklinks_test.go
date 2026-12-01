@@ -14,7 +14,15 @@ import (
 
 func TestParseBookLink(t *testing.T) {
 	ref := bookRef{library: "9f3c-uuid", book: 42}
-	for _, raw := range []string{ref.String(), "DALIBRE://Book/9f3c-uuid/42/"} {
+	if got := ref.String(); got != "calibreno://book/9f3c-uuid/42" {
+		t.Fatalf("new book link = %q", got)
+	}
+	for _, raw := range []string{
+		ref.String(),
+		"CALIBRENO://Book/9f3c-uuid/42/",
+		"dalibre://book/9f3c-uuid/42",
+		"DALIBRE://Book/9f3c-uuid/42/",
+	} {
 		if got, ok := parseBookLink(raw); !ok || got != ref {
 			t.Errorf("parseBookLink(%q) = %+v, %v", raw, got, ok)
 		}
@@ -62,8 +70,9 @@ func TestOpenBookLink(t *testing.T) {
 		t.Fatalf("same library: cur %d, search %q, toasts %v", a.curID, a.query.Search, a.toasts)
 	}
 
-	// Another library Dalibre has opened: it opens, then the book is chosen.
-	a.openLink(bookRef{library: otherID, book: picnic.ID}.String())
+	// A legacy link opens another known library and chooses its book.
+	link := bookRef{library: otherID, book: picnic.ID}.String()
+	a.openLink(strings.Replace(link, LinkScheme, LegacyLinkScheme, 1))
 	if a.lib == nil || a.lib.Root != other || a.byID[a.curID] == nil || a.byID[a.curID].Title != "Roadside Picnic" {
 		t.Fatalf("other library: open %v, cur %d", a.lib, a.curID)
 	}
@@ -91,6 +100,16 @@ func TestOpenBookLink(t *testing.T) {
 	a.openLink(bookRef{library: "unknown", book: 1}.String())
 	if a.toasts[0].onAction == nil {
 		t.Error("no Open library… action")
+	}
+}
+
+func TestOpenInboxLink(t *testing.T) {
+	for _, link := range []string{"calibreno://inbox", "dalibre://inbox/"} {
+		a := &App{loading: true}
+		a.openLink(link)
+		if !a.inboxLinkWait || len(a.toasts) != 0 {
+			t.Errorf("opening %q while loading: pending = %v, toasts = %v", link, a.inboxLinkWait, a.toasts)
+		}
 	}
 }
 

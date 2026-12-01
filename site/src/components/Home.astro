@@ -10,10 +10,10 @@ import Pencil from "@lucide/astro/icons/pencil";
 import Search from "@lucide/astro/icons/search";
 import Send from "@lucide/astro/icons/send";
 import Tags from "@lucide/astro/icons/tags";
-import { fmt, locale as findLocale, strings } from "../i18n";
-import { dalibreMB } from "../lib/app-size";
+import { locale as findLocale, strings } from "../i18n";
 import { release } from "../lib/release";
 import AppWindow from "./AppWindow.astro";
+import BrandMark from "./BrandMark.astro";
 import ChatCard from "./ChatCard.astro";
 import Footer from "./Footer.astro";
 import LanguageBanner from "./LanguageBanner.astro";
@@ -27,12 +27,6 @@ interface Props {
 const locale = findLocale(Astro.props.locale);
 const t = strings(locale.code);
 
-// calibre 9.18 as installed on macOS (du -sm calibre.app).
-const calibreMB = 1397;
-const ratio = Math.round(calibreMB / dalibreMB);
-const dalibrePct = ((dalibreMB / calibreMB) * 100).toFixed(2);
-const calibreGB = `${(calibreMB / 1024).toFixed(2)} GB`;
-
 const handIcons = [LayoutGrid, Search, Pencil, Send];
 const featureIcons = [Laptop, Eye, BookLock];
 const builtins = ["NeoDB", "Google Books"];
@@ -44,21 +38,20 @@ const activity = [
   ["m21 21-4.34-4.34M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0", "10:40"],
 ];
 
-const faq = t.faq.items.map(({ q, a }) => ({ q, a: fmt(a, { ratio }) }));
+const faq = t.faq.items;
 const [downloadBefore, downloadAfter = ""] = t.hero.downloadFor.split("{os}");
 
 const schema = [
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    name: "Dalibre",
-    url: new URL(locale.path, Astro.site).href,
-    image: "https://dalibre.randynamic.org/icon.png",
+    name: "Calibreno",
+    url: Astro.site ? new URL(locale.path, Astro.site).href : undefined,
+    image: Astro.site ? new URL("/icon.png", Astro.site).href : undefined,
     description: t.meta.description,
     inLanguage: locale.lang,
     applicationCategory: "UtilitiesApplication",
-    operatingSystem: "macOS, Windows, Linux",
-    fileSize: `${dalibreMB}MB`,
+    operatingSystem: [...new Set(release.downloads.map((download) => download.os))].join(", "),
     featureList: t.meta.features,
   },
   {
@@ -157,21 +150,6 @@ const eyebrow = (n: number, text: string) => `${String(n).padStart(2, "0")} · $
                   <span data-download-size>{release.downloads[0].size}</span> · v{release.version}
                 </span>
               </div>
-              <div class="rise mt-8" style="animation-delay:.28s">
-                <p class="font-mono text-[10px] tracking-widest text-sand-9 uppercase">{t.hero.sponsoredBy}</p>
-                <a
-                  href="https://nowdex.app/?utm_source=dalibre&utm_medium=referral&utm_campaign=sponsor"
-                  target="_blank"
-                  rel="noopener"
-                  class="group mt-2.5 inline-flex items-center gap-3 grayscale transition hover:grayscale-0"
-                >
-                  <img src="/sponsors/nowdex.png" alt="" width="32" height="32" class="size-8 rounded-[8px] opacity-70 transition group-hover:opacity-100" />
-                  <span class="text-sm leading-tight">
-                    <span class="block font-medium text-sand-11 transition group-hover:text-ink">nowdex.app</span>
-                    <span class="block text-sand-9">{t.hero.sponsorTagline}</span>
-                  </span>
-                </a>
-              </div>
             </div>
           </div>
 
@@ -188,76 +166,26 @@ const eyebrow = (n: number, text: string) => `${String(n).padStart(2, "0")} · $
         </div>
       </section>
 
-      <!-- Lightweight -->
+      <!-- Library features -->
       <section id="light" class="scroll-mt-14 border-t border-sand-4 bg-paper-2">
         <div class="mx-auto max-w-6xl px-5 py-24 sm:py-32">
           <div class="grid gap-14 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
             <div>
               <p class="font-mono text-xs tracking-widest text-accent uppercase">{eyebrow(1, t.light.eyebrow)}</p>
               <h2 class="mt-4 font-serif text-5xl leading-[1.02] tracking-tight sm:text-6xl">
-                {fmt(t.light.title1, { ratio })}<br />{fmt(t.light.title2, { ratio })}
+                {t.light.title1}<br />{t.light.title2}
               </h2>
               <p class="mt-6 max-w-md leading-relaxed text-sand-11">{t.light.lead}</p>
             </div>
 
-            <div class="size-chart self-center">
-              <div class="space-y-9">
-                <div>
-                  <div class="mb-2.5 flex items-baseline justify-between text-sm">
-                    <span class="font-medium">calibre <span class="text-sand-9">9.18</span></span>
-                    <span class="font-mono text-sand-11">{calibreGB}</span>
-                  </div>
-                  <div class="h-12 overflow-hidden rounded-lg bg-sand-3">
-                    <div
-                      class="bar h-full rounded-lg"
-                      style="background: repeating-linear-gradient(-45deg, #bcbbb5 0 6px, #cfceca 6px 12px);"
-                    ></div>
-                  </div>
-                </div>
-                <div>
-                  <div class="mb-2.5 flex items-baseline justify-between text-sm">
-                    <span class="font-medium">Dalibre <span class="text-sand-9">{release.version}</span></span>
-                    <span class="font-mono text-accent">{dalibreMB} MB</span>
-                  </div>
-                  <div class="relative h-12 rounded-lg bg-sand-3">
-                    <div
-                      class="bar h-full rounded-lg bg-accent"
-                      style={`width:max(${dalibrePct}%, 10px); animation-delay:.3s`}
-                    ></div>
-                    <span class="absolute top-1/2 left-6 -translate-y-1/2 text-sm text-sand-11">{t.light.wholeApp}</span>
-                  </div>
-                </div>
-              </div>
-              <p class="mt-6 text-xs text-sand-9">{t.light.note}</p>
-
-              <table class="mt-12 w-full text-left text-[15px]">
-                <thead>
-                  <tr class="border-b border-sand-6 text-xs text-sand-11">
-                    <th class="py-3 pr-4 font-normal"></th>
-                    <th class="w-20 py-3 text-center font-medium sm:w-24">calibre</th>
-                    <th class="w-20 py-3 text-center font-medium text-accent sm:w-24">Dalibre</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-sand-6">
-                  {t.light.rows.map((row, i) => (
-                    <tr>
-                      <td class="py-3.5 pr-4">{row}</td>
-                      <td class="text-center text-sand-11">✓</td>
-                      {i === t.light.rows.length - 1 ? (
-                        <td class="text-center text-xs text-sand-9">{t.light.notYet}</td>
-                      ) : (
-                        <td class="text-center font-medium text-accent">✓</td>
-                      )}
-                    </tr>
-                  ))}
-                  <tr class="border-b border-sand-6">
-                    <td class="py-3.5 pr-4">{t.light.size}</td>
-                    <td class="text-center font-mono text-xs text-sand-11">{calibreGB}</td>
-                    <td class="text-center font-mono text-xs text-accent">{dalibreMB} MB</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <ul class="self-center divide-y divide-sand-6 border-y border-sand-6 text-[15px]">
+              {t.light.rows.map((row) => (
+                <li class="flex items-center gap-3 py-3.5">
+                  <span class="text-accent" aria-hidden="true">✓</span>
+                  {row}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>
@@ -325,7 +253,7 @@ const eyebrow = (n: number, text: string) => `${String(n).padStart(2, "0")} · $
           <div class="mt-14 grid gap-5 lg:grid-cols-2">
             <ChatCard class="self-start shadow-xl shadow-ink/5" {...t.chat.manage} />
 
-            <!-- Dalibre's side: the MCP popover -->
+            <!-- Calibreno's side: the MCP popover -->
             <div class="rounded-2xl border border-sand-6 bg-paper p-2 text-sm shadow-xl shadow-ink/5">
               <div class="flex items-center gap-3 px-3 pt-2 pb-3">
                 <div class="min-w-0 flex-1">
@@ -525,7 +453,7 @@ const eyebrow = (n: number, text: string) => `${String(n).padStart(2, "0")} · $
       <!-- CTA -->
       <section class="border-t border-sand-4">
         <div class="mx-auto max-w-6xl px-5 py-28 text-center sm:py-36">
-          <img src="/icon.png" alt="" class="mx-auto size-20" />
+          <BrandMark class="size-20" />
           <h2 class="mx-auto mt-8 max-w-2xl font-serif text-5xl leading-[1.02] tracking-tight sm:text-7xl">
             {t.cta.title1} <em class="text-accent">{t.cta.title2}</em>
           </h2>
@@ -538,10 +466,11 @@ const eyebrow = (n: number, text: string) => `${String(n).padStart(2, "0")} · $
     <LanguageBanner locale={locale.code} />
 
     <script>
-      // Point the download button at the installer for the visitor's OS.
+      // Match the visitor's OS when that platform has a published installer.
       {
         const ua = navigator.userAgent;
-        const id = /Windows/.test(ua) ? "win-amd64" : /Linux|X11/.test(ua) && !/Android/.test(ua) ? "linux-amd64" : null;
+        const arch = /ARM|AArch64/i.test(ua) ? "arm64" : "amd64";
+        const id = /Windows/.test(ua) ? `win-${arch}` : /Linux|X11/.test(ua) && !/Android/.test(ua) ? `linux-${arch}` : null;
         const link = id && document.querySelector<HTMLAnchorElement>(`[data-download="${id}"]`);
         const button = document.querySelector<HTMLAnchorElement>("#download");
         if (link && button) {
@@ -556,19 +485,6 @@ const eyebrow = (n: number, text: string) => `${String(n).padStart(2, "0")} · $
         document.addEventListener("keydown", (e) => {
           if (e.key === "Escape" && menu) menu.open = false;
         });
-      }
-
-      const chart = document.querySelector(".size-chart");
-      if (chart) {
-        new IntersectionObserver(
-          ([e], o) => {
-            if (e.isIntersecting) {
-              chart.classList.add("in-view");
-              o.disconnect();
-            }
-          },
-          { threshold: 0.4 },
-        ).observe(chart);
       }
 
       const frame = document.querySelector(".dw-frame");

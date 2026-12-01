@@ -31,7 +31,7 @@ func (l *Library) OPF(b *Book, d *Details) []byte {
 	for _, a := range b.Authors {
 		line(`<dc:creator opf:file-as="%s" opf:role="aut">%s</dc:creator>`, esc(AuthorSort(a)), esc(a))
 	}
-	line(`<dc:contributor opf:file-as="calibre" opf:role="bkp">Dalibre</dc:contributor>`)
+	line(`<dc:contributor opf:file-as="calibre" opf:role="bkp">Calibreno</dc:contributor>`)
 	if !b.Pubdate.IsZero() {
 		line(`<dc:date>%s</dc:date>`, b.Pubdate.UTC().Format("2006-01-02T15:04:05-07:00"))
 	}

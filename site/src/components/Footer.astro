@@ -1,5 +1,6 @@
 ---
 import { locale as findLocale, locales, strings } from "../i18n";
+import BrandMark from "./BrandMark.astro";
 
 interface Props {
   /** The page's content width, so the footer lines up with it. */
@@ -27,10 +28,7 @@ const columns: { title: string; links: Link[] }[] = [
   {
     title: t.contact,
     links: [
-      { label: "X", href: "https://x.com/randyloop" },
-      { label: "Telegram", href: "https://t.me/djyde" },
-      { label: "GitHub", href: "https://github.com/djyde/dalibre" },
-      { label: "hi@taonan.lu", href: "mailto:hi@taonan.lu" },
+      { label: "GitHub", href: "https://github.com/lyx5710317/Calibreno" },
     ],
   },
 ];
@@ -39,11 +37,11 @@ const external = (href: string) => (href.startsWith("http") ? { target: "_blank"
 
 <footer class="border-t border-sand-4 text-sm">
   <div class:list={["mx-auto px-5", width]}>
-    <div class="grid gap-12 py-14 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+    <div class="grid gap-12 py-14 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
       <div>
         <a href={home} class="inline-flex items-center gap-2 font-medium tracking-tight">
-          <img src="/icon.png" alt="" class="size-7" />
-          Dalibre
+          <BrandMark class="size-7" />
+          Calibreno
         </a>
         <p class="mt-3 max-w-[16rem] leading-relaxed text-sand-11">
           {t.tagline}
@@ -67,17 +65,6 @@ const external = (href: string) => (href.startsWith("http") ? { target: "_blank"
         ))
       }
 
-      <div>
-        <p class="text-xs font-medium text-ink">{t.moreApps}</p>
-        <ul class="mt-4">
-          <li>
-            <a href="https://nowdex.app" target="_blank" rel="noopener" class="text-sand-11 transition-colors hover:text-ink">
-              Nowdex
-            </a>
-            <p class="mt-0.5 text-xs leading-relaxed text-sand-9">{t.nowdex}</p>
-          </li>
-        </ul>
-      </div>
     </div>
 
     <nav aria-label={t.language} class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-sand-4 py-5 text-xs">
@@ -101,7 +88,7 @@ const external = (href: string) => (href.startsWith("http") ? { target: "_blank"
     </nav>
 
     <div class="flex flex-col gap-2 border-t border-sand-4 py-6 text-xs text-sand-9 sm:flex-row sm:justify-between">
-      <span>© {new Date().getFullYear()} Dalibre</span>
+      <span>© {new Date().getFullYear()} Calibreno</span>
       <span>{t.disclaimer}</span>
     </div>
   </div>

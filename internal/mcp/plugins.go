@@ -17,14 +17,16 @@ import (
 )
 
 // The plugin tools let the user's agent write a plugin and try it in
-// Dalibre: start one from the template, add its folder, call its
+// Calibreno: start one from the template, add its folder, call its
 // functions, and reload it after an edit. What a plugin may reach is
-// still the user's to grant, in Dalibre's own dialog.
+// still the user's to grant in Calibreno's dialog.
 
 var pluginTools = []string{"list_plugins", "create_plugin", "add_plugin", "reload_plugins", "test_plugin", "enable_plugin", "remove_plugin", "list_actions", "run_action"}
 
-// PluginDocs is where writing plugins is explained.
+// PluginDocs links the desktop plugin settings to the upstream SDK guide.
 const PluginDocs = "https://dalibre.randynamic.org/docs/plugins/"
+
+const pluginGuideURL = "https://github.com/lyx5710317/Calibreno/blob/main/docs/plugins/README.md"
 
 // How a plugin is, as PluginInfo.State says.
 const (
@@ -35,24 +37,24 @@ const (
 	PluginFailed        = "failed"         // it didn't load; the list's errors say why
 )
 
-// PluginInfo is a plugin Dalibre knows.
+// PluginInfo describes a plugin known to Calibreno.
 type PluginInfo struct {
 	ID           string   `json:"id"`
 	Name         string   `json:"name"`
 	Version      string   `json:"version"`
 	Description  string   `json:"description,omitempty"`
 	Capabilities []string `json:"capabilities" jsonschema:"bookSource, metadata, fileType, actions"`
-	State        string   `json:"state" jsonschema:"loaded, disabled, unsupported, needs_approval (the user must allow it in Dalibre) or failed (see errors)"`
-	Builtin      bool     `json:"builtin,omitempty" jsonschema:"ships inside Dalibre"`
+	State        string   `json:"state" jsonschema:"loaded, disabled, unsupported, needs_approval (the user must allow it in Calibreno) or failed (see errors)"`
+	Builtin      bool     `json:"builtin,omitempty" jsonschema:"ships with Calibreno"`
 	Folder       string   `json:"folder,omitempty" jsonschema:"the folder it loads from, when added from one"`
 	Exports      []string `json:"exports,omitempty" jsonschema:"the functions its script exports, when loaded"`
 	// MissingSettings are the required settings the user hasn't filled
 	// in, by title; the plugin's calls fail until they are.
-	MissingSettings []string `json:"missing_settings,omitempty" jsonschema:"required settings the user must fill in, in Dalibre's Plugins"`
+	MissingSettings []string `json:"missing_settings,omitempty" jsonschema:"required settings the user must fill in under Plugins in Calibreno"`
 	Asks            []string `json:"asks,omitempty" jsonschema:"what it asks the user to allow"`
 }
 
-// PluginList is the plugins Dalibre knows and why some didn't load.
+// PluginList lists the plugins Calibreno knows and why some didn't load.
 type PluginList struct {
 	Plugins []PluginInfo `json:"plugins"`
 	Errors  []string     `json:"errors,omitempty" jsonschema:"why plugins didn't load"`
@@ -61,7 +63,7 @@ type PluginList struct {
 // Plugins is what a Host that loads plugins gives too. Its methods wait
 // for the plugins to be loaded again before they return.
 type Plugins interface {
-	// Plugins are the plugins Dalibre knows.
+	// Plugins are the plugins Calibreno knows.
 	Plugins(ctx context.Context) PluginList
 	// AddPlugin adds the plugin in folder, to load from there as it is.
 	// The user is asked first when it asks for more than they granted;
@@ -82,19 +84,19 @@ func (s *Server) plugins() (Plugins, error) {
 	}
 	pl, ok := s.host.(Plugins)
 	if !ok {
-		return nil, errors.New("plugins need Dalibre running")
+		return nil, errors.New("plugins need Calibreno running")
 	}
 	return pl, nil
 }
 
 func (s *Server) addPluginTools() {
-	sdk.AddTool(s.srv, readTool("list_plugins", "Lists Dalibre's plugins: which are loaded, which wait for the user, and why any failed to load."), s.listPlugins)
-	sdk.AddTool(s.srv, writeTool("create_plugin", "Starts a new plugin in an empty folder from Dalibre's template: plugin.json, main.js, and dalibre.d.ts, which describes the API. "+
-		"Read "+PluginDocs+" before writing one. Then edit the files, add the folder with add_plugin and try it with test_plugin.", false, false), s.createPlugin)
-	sdk.AddTool(s.srv, writeTool("add_plugin", "Adds the plugin in a folder to Dalibre, which loads it from there and reloads it when its files change. "+
+	sdk.AddTool(s.srv, readTool("list_plugins", "Lists which Calibreno plugins are loaded, which need approval, and why any failed to load."), s.listPlugins)
+	sdk.AddTool(s.srv, writeTool("create_plugin", "Starts a new Calibreno plugin in an empty folder with plugin.json, main.js and the API declaration file dalibre.d.ts. "+
+		"Read "+pluginGuideURL+" before writing one. Then edit the files, add the folder with add_plugin and try it with test_plugin.", false, false), s.createPlugin)
+	sdk.AddTool(s.srv, writeTool("add_plugin", "Adds the plugin in a folder to Calibreno, which loads it from there and reloads it when its files change. "+
 		"Calibreno supports metadata, book file processing and actions. It asks the user to allow what plugin.json's permissions ask for; this waits for their answer.", false, true), s.addPlugin)
 	sdk.AddTool(s.srv, writeTool("reload_plugins", "Loads the plugins again, as after editing one, and lists them. An edit that asks for new permissions waits for the user.", false, true), s.reloadPlugins)
-	sdk.AddTool(s.srv, &sdk.Tool{Name: "test_plugin", Description: "Calls a function of a loaded plugin as Dalibre does, with the user's settings, and returns what it returned, what it logged, and its error with the script's stack. " +
+	sdk.AddTool(s.srv, &sdk.Tool{Name: "test_plugin", Description: "Uses the settings in Calibreno to call a function of a loaded plugin. Returns its result, logs and any error with the script's stack. " +
 		"Nothing is added to the library.", Annotations: &sdk.ToolAnnotations{DestructiveHint: boolp(false), OpenWorldHint: boolp(true)}}, s.testPlugin)
 	sdk.AddTool(s.srv, writeTool("enable_plugin", "Turns a plugin on or off.", false, true), s.setPluginEnabled)
 	sdk.AddTool(s.srv, writeTool("remove_plugin", "Removes a plugin that was added from a folder; the folder stays as it is.", true, true), s.removePlugin)
@@ -143,7 +145,7 @@ func (s *Server) createPlugin(_ context.Context, _ *sdk.CallToolRequest, in crea
 		return nil, createOut{}, errors.New("no id")
 	}
 	if plugin.Reserved(id) {
-		return nil, createOut{}, fmt.Errorf("id %q is kept for plugins that ship with Dalibre", id)
+		return nil, createOut{}, fmt.Errorf("id %q is kept for plugins that ship with Calibreno", id)
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
@@ -169,7 +171,7 @@ func (s *Server) createPlugin(_ context.Context, _ *sdk.CallToolRequest, in crea
 	if err != nil {
 		return nil, createOut{}, err
 	}
-	return nil, createOut{Folder: dir, Files: files, Docs: PluginDocs,
+	return nil, createOut{Folder: dir, Files: files, Docs: pluginGuideURL,
 		Next: "The template looks up book metadata. Edit main.js and plugin.json (capabilities, permissions.hosts, settings) for what the plugin is to do, " +
 			"then add_plugin this folder and try it with test_plugin."}, nil
 }
@@ -218,7 +220,7 @@ func (s *Server) addPlugin(ctx context.Context, _ *sdk.CallToolRequest, in addPl
 		out.Note = "Fix it and call reload_plugins."
 	case PluginLoaded:
 		if len(info.MissingSettings) > 0 {
-			out.Note = "The user must fill in its settings in Dalibre’s Plugins before it can be called."
+			out.Note = "The user must fill in its settings under Plugins in Calibreno before it can be called."
 		}
 	}
 	return nil, out, nil
@@ -302,9 +304,9 @@ type TestError struct {
 
 type testOut struct {
 	OK     bool       `json:"ok"`
-	Result any        `json:"result,omitempty" jsonschema:"what the call returned, as Dalibre read it"`
+	Result any        `json:"result,omitempty" jsonschema:"the result Calibreno read from the call"`
 	Error  *TestError `json:"error,omitempty"`
-	Logs   []string   `json:"logs,omitempty" jsonschema:"what the script logged, and Dalibre's warnings about what it returned"`
+	Logs   []string   `json:"logs,omitempty" jsonschema:"the script's logs and Calibreno's warnings about its result"`
 }
 
 // processedFile is what process made of a file.

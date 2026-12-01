@@ -99,7 +99,7 @@ func (s *Server) actions() (Actions, error) {
 	}
 	a, ok := s.host.(Actions)
 	if !ok {
-		return nil, errors.New("actions need Dalibre running")
+		return nil, errors.New("actions need Calibreno running")
 	}
 	return a, nil
 }

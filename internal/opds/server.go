@@ -65,7 +65,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.Username != "" {
 		u, p, ok := r.BasicAuth()
 		if !ok || subtle.ConstantTimeCompare([]byte(u), []byte(s.Username)) != 1 || subtle.ConstantTimeCompare([]byte(p), []byte(s.Password)) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="Dalibre", charset="UTF-8"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="Calibreno", charset="UTF-8"`)
 			http.Error(w, "Sign in to this library", http.StatusUnauthorized)
 			return
 		}
@@ -140,7 +140,7 @@ func (s *Server) load() (*calibre.Library, []*calibre.Book, error) {
 		lib = s.Library()
 	}
 	if lib == nil {
-		return nil, nil, fmt.Errorf("no library is open in Dalibre")
+		return nil, nil, fmt.Errorf("no library is open in Calibreno")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

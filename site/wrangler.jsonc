@@ -1,16 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "dalibre-site",
+  "name": "calibreno-site",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist"
   },
-  "routes": [
-    { "pattern": "dalibre.randynamic.org", "custom_domain": true }
-  ],
   "workers_dev": false,
   // Gives each branch's Preview a workers.dev URL, linked on its pull
-  // request; production stays on the custom domain only.
+  // request. Configure the production route in the destination account.
   "preview_urls": true,
   // Branch builds run `wrangler preview`, which needs this block; the
   // site has no bindings for Previews to override.

@@ -1,0 +1,30 @@
+---
+interface Props {
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+---
+
+<span class:list={["brand-mark", className]} aria-hidden="true">
+  <img src="/brand-mark.png" width="1024" height="1024" alt="" />
+</span>
+
+<style>
+  .brand-mark {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .brand-mark img {
+    position: absolute;
+    /* Center the visible C within the supplied PNG's transparent margins. */
+    left: 46%;
+    top: 52%;
+    width: 176%;
+    height: auto;
+    max-width: none;
+    transform: translate(-50%, -50%);
+  }
+</style>

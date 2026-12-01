@@ -14,8 +14,8 @@ const versions = changelog
 
 const day = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 
-const title = "Changelog · Dalibre";
-const description = "What's new in every Dalibre release, newest first.";
+const title = "Changelog · Calibreno";
+const description = "What's new in every Calibreno release, newest first.";
 ---
 
 <!doctype html>
@@ -24,7 +24,7 @@ const description = "What's new in every Dalibre release, newest first.";
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <Seo title={title} description={description} />
-    <link rel="alternate" type="application/rss+xml" title="Dalibre releases" href="https://github.com/djyde/dalibre/releases.atom" />
+    <link rel="alternate" type="application/rss+xml" title="Calibreno releases" href="https://github.com/lyx5710317/Calibreno/releases.atom" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -45,7 +45,7 @@ const description = "What's new in every Dalibre release, newest first.";
         ></div>
         <p class="rise font-mono text-xs tracking-widest text-violet uppercase">Changelog</p>
         <h1 class="rise mt-4 max-w-2xl font-serif text-5xl leading-[1.05] tracking-tight sm:text-7xl">
-          What's new in <em class="text-accent">Dalibre</em>
+          What's new in <em class="text-accent">Calibreno</em>
         </h1>
       </section>
 
@@ -84,8 +84,8 @@ const description = "What's new in every Dalibre release, newest first.";
 
       <section class="mb-24 flex flex-col items-start justify-between gap-5 rounded-2xl border border-sand-6 bg-paper-2 px-7 py-8 sm:flex-row sm:items-center">
         <div>
-          <p class="font-serif text-3xl leading-tight tracking-tight">Get Dalibre {release.version}</p>
-          <p class="mt-1 text-sm text-sand-11">For macOS, Windows and Linux.</p>
+          <p class="font-serif text-3xl leading-tight tracking-tight">Get Calibreno {release.version}</p>
+          <p class="mt-1 text-sm text-sand-11">{release.downloads.map((download) => download.label).join(" · ")}</p>
         </div>
         <a href="/#download" class="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper transition hover:bg-black">Download</a>
       </section>

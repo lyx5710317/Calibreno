@@ -100,7 +100,7 @@ Tools that overwrite or delete, including `run_action` with
 permissions separately from these client hints.
 
 `add_format` checks the file before copying it: it exists and is a
-regular file, its extension is an e-book format Dalibre knows, it is
+regular file, its extension is an e-book format Calibreno knows, it is
 under a size limit, and it is not inside the library folder (so one
 book's file can't be moved onto another).
 

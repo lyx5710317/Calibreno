@@ -25,7 +25,7 @@ import (
 )
 
 var (
-	errNoLibrary = errors.New("no library is open in Dalibre")
+	errNoLibrary = errors.New("no library is open in Calibreno")
 	errReadOnly  = errors.New("Calibreno allows reading only; the user can allow changes in Settings")
 )
 
@@ -831,7 +831,7 @@ func fetchCover(ctx context.Context, u string) ([]byte, error) {
 	return img, err
 }
 
-// ebookExts are the formats Dalibre adds, as the window's import does.
+// ebookExts are the formats Calibreno adds, as the window's import does.
 var ebookExts = []string{".epub", ".pdf", ".mobi", ".azw3", ".azw", ".fb2", ".txt", ".cbz", ".djvu", ".docx", ".rtf", ".prc"}
 
 func isEbook(path string) bool {
@@ -856,7 +856,7 @@ func checkFile(lib *calibre.Library, path string) error {
 		return fmt.Errorf("%s isn't a file", path)
 	}
 	if !isEbook(real) {
-		return fmt.Errorf("%s isn't an e-book Dalibre knows (%s)", filepath.Base(path), strings.ToUpper(strings.Join(ebookExts, " ")))
+		return fmt.Errorf("%s isn't an e-book Calibreno knows (%s)", filepath.Base(path), strings.ToUpper(strings.Join(ebookExts, " ")))
 	}
 	if fi.Size() > MaxFileSize {
 		return fmt.Errorf("%s is over %d GB", filepath.Base(path), MaxFileSize>>30)

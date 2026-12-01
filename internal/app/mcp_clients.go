@@ -21,25 +21,25 @@ func (a *App) mcpSnippets() []mcpSnippet {
 		exe = Name
 	}
 	type object = map[string]any
-	config := func(name string, server object) string {
-		data, _ := json.MarshalIndent(object{"mcpServers": object{name: server}}, "", "  ")
+	config := func(server object) string {
+		data, _ := json.MarshalIndent(object{"mcpServers": object{"calibreno": server}}, "", "  ")
 		return string(data)
 	}
 	headers := map[string]string{"Authorization": bearer}
-	httpConfig := config("calibreno", object{"url": endpoint, "headers": headers})
-	qoderConfig := config("calibreno", object{"type": "streamable-http", "url": endpoint, "headers": headers})
+	httpConfig := config(object{"url": endpoint, "headers": headers})
+	qoderConfig := config(object{"type": "streamable-http", "url": endpoint, "headers": headers})
 	return []mcpSnippet{
-		{"Claude Code", `claude mcp add --transport http dalibre ` + endpoint + ` --header "Authorization: ` + bearer + `"`, locales.McpHintClaudeCode},
-		{"Claude Desktop", config("dalibre", object{"command": exe, "args": []string{"mcp"}}), locales.McpHintClaudeDesktop},
-		{"Cursor", config("dalibre", object{"url": endpoint, "headers": headers}), locales.McpHintCursor},
+		{"Claude Code", `claude mcp add --transport http calibreno ` + endpoint + ` --header "Authorization: ` + bearer + `"`, locales.McpHintClaudeCode},
+		{"Claude Desktop", config(object{"command": exe, "args": []string{"mcp"}}), locales.McpHintClaudeDesktop},
+		{"Cursor", httpConfig, locales.McpHintCursor},
 		{"TRAE", httpConfig, locales.McpHintTrae},
 		{"TraeWork", httpConfig, locales.McpHintTraeWork},
 		{"Qoder", qoderConfig, locales.McpHintQoder},
 		{"QoderWork", qoderConfig, locales.McpHintQoderWork},
 		{"Kimi Code CLI", httpConfig, locales.McpHintKimiCode},
-		{"Qwen Code", config("calibreno", object{"httpUrl": endpoint, "headers": headers}), locales.McpHintQwenCode},
-		{"CodeBuddy IDE", config("calibreno", object{"transportType": "streamable-http", "url": endpoint, "headers": headers, "disabled": false}), locales.McpHintCodeBuddyIDE},
+		{"Qwen Code", config(object{"httpUrl": endpoint, "headers": headers}), locales.McpHintQwenCode},
+		{"CodeBuddy IDE", config(object{"transportType": "streamable-http", "url": endpoint, "headers": headers, "disabled": false}), locales.McpHintCodeBuddyIDE},
 		{"CodeBuddy CLI", `codebuddy mcp add --scope user --transport http --header "Authorization: ` + bearer + `" -- calibreno ` + endpoint, locales.McpHintCodeBuddy},
-		{"Cherry Studio", config("calibreno", object{"type": "streamableHttp", "url": endpoint, "headers": headers}), locales.McpHintCherryStudio},
+		{"Cherry Studio", config(object{"type": "streamableHttp", "url": endpoint, "headers": headers}), locales.McpHintCherryStudio},
 	}
 }

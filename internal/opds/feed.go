@@ -4,7 +4,7 @@
 //
 // A catalog is a tree of feeds. A navigation feed lists other feeds ("By
 // author", "New books"); an acquisition feed lists books with links to
-// their files. Dalibre reads both as Feed, and tells a book entry from a
+// their files. Calibreno reads both as Feed, and tells a book entry from a
 // navigation entry by its links.
 package opds
 
@@ -179,7 +179,7 @@ func Parse(r io.Reader, base string) (*Feed, error) {
 	}
 	trimmed := bytes.TrimSpace(data)
 	if bytes.HasPrefix(trimmed, []byte("{")) {
-		return nil, fmt.Errorf("%w: it is an OPDS 2 catalog, which Dalibre can’t read yet", ErrNotOPDS)
+		return nil, fmt.Errorf("%w: it is an OPDS 2 catalog, which Calibreno can’t read yet", ErrNotOPDS)
 	}
 	b, err := url.Parse(base)
 	if err != nil {
@@ -374,5 +374,5 @@ func charsetReader(charset string, input io.Reader) (io.Reader, error) {
 		}
 		return strings.NewReader(string(runes)), nil
 	}
-	return nil, fmt.Errorf("the feed is in %s, which Dalibre can’t read", charset)
+	return nil, fmt.Errorf("the feed is in %s, which Calibreno can’t read", charset)
 }

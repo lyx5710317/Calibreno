@@ -21,7 +21,7 @@ import { strings } from "../i18n";
 import "../styles/global.css";
 
 // The Marketplace's plugins are read in the browser from marketplace.json
-// (see the script below), so the page lists what Dalibre offers now, not
+// (see the script below), so the page lists what Calibreno offers now, not
 // what it offered when the site was built. The icons plugins may use are
 // drawn here, for the script to copy.
 const icons = { globe: Globe, library: Library, "book-open": BookOpen, database: Database, network: Network, building: Building, bookmark: Bookmark, layers: Layers };
@@ -37,7 +37,7 @@ const safety = [
   {
     icon: Box,
     title: "Sandboxed",
-    text: "Plugins run in a JavaScript engine inside Dalibre, not as programs on your computer: no shell, no other apps, and no files but two folders of their own, which uninstalling deletes.",
+    text: "Plugins run in a JavaScript engine inside Calibreno, not as programs on your computer: no shell, no other apps, and no files but two folders of their own, which uninstalling deletes.",
   },
   {
     icon: GlobeLock,
@@ -52,7 +52,7 @@ const safety = [
   {
     icon: BookLock,
     title: "Your library, on your terms",
-    text: "A plugin sees your books only if it asks to read your library. It never writes the library itself: it says what to change, and Dalibre shows you first unless you allowed it to change books. Actions never delete books.",
+    text: "A plugin sees your books only if it asks to read your library. It never writes the library itself: it says what to change, and Calibreno shows you first unless you allowed it to change books. Actions never delete books.",
   },
   {
     icon: KeyRound,
@@ -62,12 +62,12 @@ const safety = [
   {
     icon: AppWindow,
     title: "No screens of its own",
-    text: "Plugins return data and Dalibre draws every screen, so a plugin can't fake a sign-in page or a system dialog. Calls have time limits: one that hangs is stopped, and Dalibre carries on.",
+    text: "Plugins return data and Calibreno draws every screen, so a plugin can't fake a sign-in page or a system dialog. Calls have time limits: one that hangs is stopped, and Calibreno carries on.",
   },
 ];
 
 const chip = "rounded-full border border-sand-6 px-3.5 py-1.5 text-sm text-sand-11 transition hover:border-sand-9 hover:text-ink";
-const title = "Plugins · Dalibre";
+const title = "Plugins · Calibreno";
 const description = "Find plugins for metadata, EPUB editing and library management in the Calibreno Marketplace.";
 ---
 
@@ -103,11 +103,11 @@ const description = "Find plugins for metadata, EPUB editing and library managem
         ></div>
         <p class="rise font-mono text-xs tracking-widest text-violet uppercase">Plugins</p>
         <h1 class="rise mt-4 max-w-3xl font-serif text-5xl leading-[1.05] tracking-tight sm:text-7xl">
-          Make Dalibre <em class="text-violet">yours.</em>
+          Make Calibreno <em class="text-violet">yours.</em>
         </h1>
         <p class="rise mt-6 max-w-2xl leading-relaxed text-sand-11">
           Use plugins to look up metadata, edit EPUBs and organize your library.
-          Install them from <strong class="font-medium text-ink">Plugins › Marketplace</strong> in Dalibre's toolbar. Each one shows what it may reach before you allow it.
+          Install them from <strong class="font-medium text-ink">Plugins › Marketplace</strong> in Calibreno's toolbar. Each one shows what it may reach before you allow it.
         </p>
         <nav id="categories" class="rise mt-8 flex flex-wrap gap-2" aria-label="Categories">
           <a href="#safety" class={chip}>Safety</a>
@@ -126,7 +126,7 @@ const description = "Find plugins for metadata, EPUB editing and library managem
 
       <section id="safety" class="scroll-mt-20 border-t border-sand-4 py-12">
         <p class="font-mono text-xs tracking-widest text-green uppercase">Safety</p>
-        <h2 class="mt-3 font-serif text-4xl tracking-tight">Plugins are code from strangers.<br /><em class="text-green">Dalibre treats them that way.</em></h2>
+        <h2 class="mt-3 font-serif text-4xl tracking-tight">Plugins are code from strangers.<br /><em class="text-green">Calibreno treats them that way.</em></h2>
         <ul class="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
           {
             safety.map((f) => (
@@ -141,13 +141,13 @@ const description = "Find plugins for metadata, EPUB editing and library managem
           }
         </ul>
         <p class="mt-10 max-w-3xl text-sm leading-relaxed text-sand-11">
-          The Marketplace's own plugins are written in Dalibre's repository. Community plugins are checked automatically when they are listed, not reviewed by hand: the sandbox and your consent protect you either way. <a href="/docs/plugins/#permissions-and-limits" class="text-violet hover:underline">The details →</a>
+          The Marketplace's own plugins are written in Calibreno's repository. Community plugins are checked automatically when they are listed, not reviewed by hand: the sandbox and your consent protect you either way. <a href="/docs/plugins/#permissions-and-limits" class="text-violet hover:underline">The details →</a>
         </p>
       </section>
 
       <section id="built-in" class="scroll-mt-20 border-t border-sand-4 py-10">
         <h2 class="font-serif text-3xl tracking-tight">Built in</h2>
-        <p class="mt-2 max-w-2xl text-sm leading-relaxed text-sand-11">Ship inside Dalibre, with nothing to install.</p>
+        <p class="mt-2 max-w-2xl text-sm leading-relaxed text-sand-11">Ship inside Calibreno, with nothing to install.</p>
         <ul class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {
             builtins.map((b) => (
