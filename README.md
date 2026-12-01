@@ -1,28 +1,60 @@
 # Calibreno
 
-Calibreno 是面向个人书库的开源电子书管理桌面应用。它基于 [Dalibre](https://github.com/djyde/dalibre)，使用 Go 和 [MyGo](https://github.com/egoist/mygo) 开发，可以直接打开已有的 Calibre 书库。首版在 Windows x64 上验收。
+Calibreno 是面向个人书库的开源桌面应用。你可以直接打开已有的 Calibre 书库，也可以新建书库，在同一个应用里浏览、阅读、整理、转换和传送电子书。
 
-## 下载与使用
+## 下载
 
-打开 [Windows 发布页](https://github.com/lyx5710317/Calibreno/releases/latest)，按设备架构选择安装包。
+从 [GitHub Releases](https://github.com/lyx5710317/Calibreno/releases/latest) 下载 Windows 安装包。
 
 - **Windows x64（Intel 或 AMD）**。选择文件名以 `amd64.exe` 结尾的安装包。
 - **Windows ARM64**。选择文件名以 `arm64.exe` 结尾的安装包。
 
-![Calibreno 待整理页面，显示导入批次、待查重与待补资料的书籍](docs/images/calibreno-inbox.png)
+下方截图使用当前开发版和示例书库。已发布版本的变更见 [发布说明](https://github.com/lyx5710317/Calibreno/releases)。
 
-## 功能
+![Calibreno 简体中文书库，使用网格模式显示封面、书名和作者](docs/images/calibreno-library.png)
 
-- **待整理**。导入文件或文件夹后按批次查看进度，复核未决项，中途退出后也能继续。
-- **ZlibraryNo 交接**。在 [ZlibraryNo](https://github.com/lyx5710317/zlibrary-no-public) 点「送到 CalibreNo」，首次需选择待整理文件夹，交接文件保留原名。在 CalibreNo 打开目标书库，从「待整理 → 添加文件夹」选择同一目录。单份交接由首次收取的书库负责，导入结果可在 ZlibraryNo 的「发送记录」查看。
-- **导入查重**。对照新文件和库内书目，可为已有书目补充格式、保留为单独书目、替换已有格式或跳过。内容完全相同的导入副本会记录在批次结果中。
-- **批量补元数据**。可使用内置 NeoDB 查询书目信息，也可统一补充作者、出版社、语言等资料。应用前逐本预览，默认只补空白字段，查询失败的书可以单独重试。
-- **全库查重**。按格式和文件内容分组，找出书名或作者不同的相同文件。桌面程序当前提供只读扫描与结果查看，按组确认移除的流程处于原型阶段。
-- **格式转换**。Windows x64 支持 EPUB、Kindle 格式、TXT、FB2 和 PDF 转换。PDF 可以选页试转、对照原页、重跑识别和恢复进度。 [格式与使用说明](docs/conversion.md)
-- **传书**。在「设置 → 传送设置」配置设备，从书籍菜单的「传输」发送到 Kindle、微信读书、BOOX 或 KOReader。 [阅读设备说明](docs/devices.md)
-- **OPDS 书目**。在「设置 → OPDS」添加自己的目录，在书库侧栏浏览并导入选中的书。添加可搜索的目录后，侧栏会显示「获取书籍」。
-- **插件市场**。首推「在网上搜书」，从书籍菜单打开浏览器搜索。自研「中文书目校对」可离线检查所选书籍，并预览建议修改。市场还提供中文简繁转换、ISBN 提取与 EPUB 工具。 [市场说明](marketplace/README.md)
-- **简体中文**。支持简体中文桌面界面，覆盖批次整理流程和常用内置插件交互。
+## 浏览和阅读
+
+- **三种书库视图**。网格显示书名、作者和封面，紧凑的封面模式只显示封面，列表适合按列浏览和排序。可按作者、格式或书籍类型筛选，也可以搜索书名、作者和标签。
+- **内置阅读器**。直接打开 EPUB、MOBI 和 AZW3，支持目录导航、记住阅读进度和鼠标滚轮翻页。可重排书籍可通过「Aa」调整字号、单栏、双栏或滚动模式，支持时也可切换横排、竖排或原书排版。
+- **书目详情**。编辑书名、作者、系列等资料并管理多个格式。已绑定豆瓣书页的书籍可以从详情跳转到对应页面。
+
+<details>
+<summary>查看只显示封面的书库</summary>
+
+![Calibreno 封面模式，使用更小的封面在同一个窗口显示更多图书](docs/images/calibreno-cover.png)
+
+</details>
+
+## 导入和批量整理
+
+- 从文件、文件夹或 [ZlibraryNo](https://github.com/lyx5710317/zlibrary-no-public) 交接导入书籍，在「待整理」查看批次进度和待复核项。关闭应用后可以继续处理已有批次。
+- 将新文件与库内书目对照，可补充格式、保留为新书、替换现有格式或跳过。全库查重可按格式和内容找出同一文件的重复副本。
+- 使用内置 NeoDB 查询元数据，或批量补充作者、出版社、语言等字段。应用前逐本预览，默认只补空白字段，查询失败的书可以单独重试。
+
+![Calibreno 待整理页面，显示导入批次、待查重和待补资料的书目](docs/images/calibreno-inbox.png)
+
+## 转换和传书
+
+- **格式转换**。Windows x64 支持 EPUB、Kindle 格式、TXT、FB2 和 PDF 转换，以及可重排 EPUB 的横竖排转换。扫描 PDF 可离线 OCR，支持选页试转、原页与识别文字对照、重跑和续转。[转换说明](docs/conversion.md)
+- **设备和微信读书**。在「设置 → 传送设置」配置 Kindle、微信读书、BOOXDrop 或 KOReader，然后从书籍菜单的「传输」发送。KOReader 直传显示进度和结果，微信读书可扫码登录并查看最近的导入结果。[传书说明](docs/devices.md)
+
+## OPDS、插件和 MCP
+
+- **OPDS**。在侧栏浏览已添加的书目并导入书籍，也可以在局域网共享自己的书库。[设备与 OPDS 说明](docs/devices.md)
+- **插件市场**。按需安装书目校对、中文简繁转换、ISBN 提取、EPUB 处理等工具。[插件市场](marketplace/README.md)
+- **MCP 和 Agent Skills**。从「设置 → MCP」复制客户端配置，让本机的 AI 助手搜索书库、复核导入或重复项。授权后也可补资料、转换格式或向已配置的目标传书。[MCP 接入](docs/mcp/README.md)
+
+## 第一次启动
+
+选择「打开书库」并指定含有 `metadata.db` 的 Calibre 书库文件夹，也可以选择「新建书库」，随后从「添加书籍」导入文件。
+
+<details>
+<summary>查看首次选择书库的界面</summary>
+
+![Calibreno 首次启动页，提供打开书库和新建书库两个入口](docs/images/calibreno-welcome.png)
+
+</details>
 
 ## 开发与运行
 
