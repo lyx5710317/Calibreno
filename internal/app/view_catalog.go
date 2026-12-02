@@ -108,8 +108,7 @@ func (a *App) catalogToolbar(c *ui.Context) {
 			a.openSettings(sectionOPDS)
 		}
 		if widgets.IconButton(c, icons.PanelRight, locales.GetBooksDetailsTooltip(), !a.settings.HideDetail).Clicked() {
-			a.settings.HideDetail = !a.settings.HideDetail
-			a.saveSettings()
+			a.setDetailPanelHidden(!a.settings.HideDetail)
 		}
 		a.sharingButton(c)
 		a.agentsButton(c)

@@ -44,7 +44,7 @@ type Palette struct {
 	Text, TextSecondary, TextTertiary, TextDisabled, TextAccent, TextOnAccent, TextOnInverse   ui.Color
 	Icon, IconMuted                                                                            ui.Color
 	Accent, AccentHover, AccentSubtle                                                          ui.Color
-	Success, Warning, Danger                                                                   Pair
+	Success, Warning, Danger, Archive                                                          Pair
 	DangerSolid, WarningSolid                                                                  ui.Color
 	// Chrome (bg/chrome) is a dialog's frame around its content: its
 	// footer and section sidebar, one step below SurfaceRaised in both
@@ -72,6 +72,7 @@ func NewPalette(dark bool) *Palette {
 		Icon: s[11], IconMuted: s[9],
 		Accent: in[9], AccentHover: in[10], AccentSubtle: in[4],
 		Success: Pair{g[11], g[3]}, Warning: Pair{a[11], a[3]}, Danger: Pair{r[11], r[3]},
+		Archive:     Pair{ui.Hex("#a44702"), ui.Hex("#ffeddd")},
 		DangerSolid: r[9], WarningSolid: a[9],
 		PlankTop: white, PlankFace: s[5], PlankEdge: s[7],
 		Formats: map[string]Pair{
@@ -80,6 +81,7 @@ func NewPalette(dark bool) *Palette {
 	}
 	if dark {
 		p.BgApp, p.BgSidebar, p.Surface, p.SurfaceRaised = s[1], s[2], s[2], s[3]
+		p.Archive = Pair{ui.Hex("#ffac6d"), ui.Hex("#341c12")}
 		p.Scrim = ui.RGBA(0, 0, 0, 0.6)
 		p.PlankTop, p.PlankFace, p.PlankEdge = s[7], s[4], s[2]
 	}

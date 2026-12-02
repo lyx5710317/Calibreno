@@ -60,3 +60,24 @@ func TestBookViewRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestHideGridBookStatusRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"bookView":"cover"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Load(path)
+	if s.HideGridBookStatus {
+		t.Fatal("grid book status is hidden by default")
+	}
+	for _, hidden := range []bool{true, false} {
+		s.HideGridBookStatus = hidden
+		if err := s.Save(); err != nil {
+			t.Fatal(err)
+		}
+		s = Load(path)
+		if s.HideGridBookStatus != hidden || s.BookView() != BookViewCover {
+			t.Fatalf("saved grid status hidden = %t, layout = %q, want hidden = %t in cover layout", s.HideGridBookStatus, s.BookView(), hidden)
+		}
+	}
+}

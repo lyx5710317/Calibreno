@@ -38,6 +38,14 @@ func (a *App) detailPanel(c *ui.Context) {
 	a.detailPanelOf(c, a.page, a.current(), a.selectedIDs())
 }
 
+func (a *App) setDetailPanelHidden(hidden bool) {
+	if hidden == a.settings.HideDetail {
+		return
+	}
+	a.settings.HideDetail = hidden
+	a.saveSettings()
+}
+
 func (a *App) detailPanelOf(c *ui.Context, pg page, b *calibre.Book, ids []int64) {
 	bar := c.TitleBar()
 	ui.Column(c).Width(theme.DetailWidth).Shrink(0).Background(pal().Surface).BorderWidth(0, 0, 0, 1).BorderColor(pal().BorderSubtle).
@@ -58,6 +66,11 @@ func (a *App) detailPanelOf(c *ui.Context, pg page, b *calibre.Book, ids []int64
 		case len(ids) > 1:
 			a.multiDetail(c, ids)
 		case b != nil:
+			ui.Row(c).Height(theme.ControlS).Padding(0, theme.Space24).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				if widgets.IconButton(c, icons.ChevronRight, locales.DetailCollapse(), false).Size(theme.ControlS, theme.ControlS).Clicked() {
+					a.setDetailPanelHidden(true)
+				}
+			})
 			ui.Scroll(c).Grow(1).Padding(theme.Space24).Gap(theme.Space24).AlignItems(ui.Stretch).Children(func() { a.bookDetail(c, b) })
 		default:
 			ui.Column(c).Grow(1).Center().Gap(theme.Space8).Padding(theme.Space32).Children(func() {
@@ -187,12 +200,19 @@ func (a *App) bookDetail(c *ui.Context, b *calibre.Book) {
 			}
 			link("Edit metadata", locales.DetailEditMetadataLabel(), locales.DetailEdit(), func() { a.openEditor(b) })
 		})
+		const labelWidth = 84
+		ui.Row(c.Key("Book status")).Gap(theme.Space12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.CommonBookStatus()).FontSize(13).TextColor(pal().TextTertiary).Width(labelWidth)
+			bookStatusPicker(c.Key(b.UUID), a.bookStatus(b), locales.BookStatusChoose(), func(status calibre.BookStatus) {
+				a.setBookStatus(b, status)
+			}).Disabled(a.loading)
+		})
 		row := func(k, label, v string, mono bool, onClick func()) {
 			if v == "" {
 				return
 			}
 			ui.Row(c.Key(k)).Gap(theme.Space12).AlignItems(ui.Start).Children(func() {
-				ui.Text(c, label).FontSize(13).TextColor(pal().TextTertiary).Width(84)
+				ui.Text(c, label).FontSize(13).TextColor(pal().TextTertiary).Width(labelWidth)
 				t := ui.Text(c, v).FontSize(13).Grow(1).Selectable()
 				if mono {
 					t.Font(theme.FontMono).FontSize(12)

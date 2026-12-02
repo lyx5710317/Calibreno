@@ -139,8 +139,7 @@ func (a *App) deviceToolbar(c *ui.Context, v *deviceView) {
 		})
 		a.queryControls(c, &v.query, func() {}, func() { v.curID = 0 })
 		if widgets.IconButton(c, icons.PanelRight, locales.MainDetailsTooltip(), !a.settings.HideDetail).Clicked() {
-			a.settings.HideDetail = !a.settings.HideDetail
-			a.saveSettings()
+			a.setDetailPanelHidden(!a.settings.HideDetail)
 		}
 		ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
 		busy := a.dev.busy != "" || a.busy != ""

@@ -133,8 +133,7 @@ func (a *App) shortcuts(c *ui.Context) {
 	c.OnWindowShortcut(ui.Cmd, ui.KeyI, func() { a.openEditor(a.current()) })
 	c.OnWindowShortcut(ui.Cmd, ui.KeyE, func() { a.editBook(a.current(), "") })
 	c.OnWindowShortcut(ui.Cmd|ui.Alt, ui.KeyI, func() {
-		a.settings.HideDetail = !a.settings.HideDetail
-		a.saveSettings()
+		a.setDetailPanelHidden(!a.settings.HideDetail)
 	})
 	if !c.FocusTakesText() && (a.page == pageLibrary || a.page == pageDevice) {
 		if c.Shortcut(0, ui.KeyDelete) || c.Shortcut(0, ui.KeyBackspace) {
@@ -528,8 +527,7 @@ func (a *App) toolbar(c *ui.Context) {
 			a.listControls(c)
 		}
 		if widgets.IconButton(c, icons.PanelRight, locales.MainDetailsTooltip(), !a.settings.HideDetail).Clicked() {
-			a.settings.HideDetail = !a.settings.HideDetail
-			a.saveSettings()
+			a.setDetailPanelHidden(!a.settings.HideDetail)
 		}
 		a.sharingButton(c)
 		a.agentsButton(c)

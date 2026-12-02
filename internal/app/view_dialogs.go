@@ -53,6 +53,7 @@ type editState struct {
 	series, seriesIndex string
 	rating              int // 0–5
 	ratingChanged       bool
+	status              calibre.BookStatus
 	tags                []string
 	types               bookTypeDraft
 	publisher           string
@@ -76,12 +77,18 @@ func (a *App) openEditor(b *calibre.Book) {
 		return
 	}
 	b = current
-	if change := a.ratingChanges[b.ID]; change != nil && change.book.UUID == b.UUID {
-		if change.writing {
-			change.openEditor = true
-			return
-		}
-		// The rating is saved, but the library view may still be on an earlier snapshot.
+	ratingChange := a.ratingChanges.forBook(b)
+	if ratingChange != nil && ratingChange.writing {
+		ratingChange.openEditor = true
+		return
+	}
+	statusChange := a.statusChanges.forBook(b)
+	if statusChange != nil && statusChange.writing {
+		statusChange.openEditor = true
+		return
+	}
+	if ratingChange != nil || statusChange != nil {
+		// The list may still be on a snapshot from before these writes.
 		latest, err := a.lib.Book(b.ID)
 		if err != nil {
 			a.toastError(err)
@@ -115,7 +122,7 @@ func (a *App) openEditor(b *calibre.Book) {
 	text := htmlToText(d.Comments)
 	a.edit = editState{
 		id: b.ID, lib: a.lib, original: b, order: ids, title: m.Title, titleSort: b.Sort, authors: m.Authors, authorSort: m.AuthorSort,
-		series: m.Series, seriesIndex: seriesIndex(m.SeriesIndex), rating: (m.Rating + 1) / 2, tags: m.Tags,
+		series: m.Series, seriesIndex: seriesIndex(m.SeriesIndex), rating: (m.Rating + 1) / 2, status: b.Status, tags: m.Tags,
 		types:     bookTypeDraft{definitions: slices.Clone(a.bookTypes), selected: slices.Clone(b.BookTypeIDs)},
 		publisher: m.Publisher, pubdate: m.Pubdate, languages: m.Languages, identifiers: strings.Join(idents, ", "),
 		comments: text, commentsText: text, origComments: d.Comments,
@@ -169,7 +176,7 @@ func (a *App) saveEditor(nextID int64) {
 	if e.types.addOpen && strings.TrimSpace(e.types.name) != "" && !e.types.add() {
 		return
 	}
-	m, cover, order := e.metadata(), e.cover, e.order
+	m, cover, order, status := e.metadata(), e.cover, e.order, e.status
 	edit := calibre.BookTypeEdit{
 		Before: old.BookTypeIDs,
 		IDs:    slices.Clone(e.types.selected),
@@ -180,9 +187,16 @@ func (a *App) saveEditor(nextID int64) {
 	e.saving, e.err = true, ""
 	a.run(func() {
 		var err, coverErr error
-		if typesChanged {
+		switch {
+		case status != old.Status:
+			var types *calibre.BookTypeEdit
+			if typesChanged {
+				types = &edit
+			}
+			err = lib.UpdateMetadataWithBookStatus(old, m, status, types)
+		case typesChanged:
 			err = lib.UpdateMetadataAndBookTypes(old, m, edit)
-		} else {
+		default:
 			err = lib.UpdateMetadata(old.ID, m)
 		}
 		if err == nil && len(cover) > 0 {
@@ -325,6 +339,9 @@ func (a *App) editDialog(c *ui.Context) {
 							ui.Rating(c, &e.rating, 5).Label(locales.CommonRating()).TextColor(pal().WarningSolid).
 								OnChange(func() { e.ratingChanged = true })
 						})
+					})
+					widgets.Field(c, locales.CommonBookStatus(), "", func() {
+						bookStatusPicker(c, e.status, "—", func(status calibre.BookStatus) { e.status = status }).FillWidth().Height(theme.ControlM)
 					})
 				})
 				row(func() {

@@ -25,6 +25,8 @@ type Settings struct {
 	HideDetail   bool     `json:"hideDetail"`
 	Sort         int      `json:"sort"`
 	Descending   bool     `json:"descending"`
+	// HideGridBookStatus disables status labels in the grid layout.
+	HideGridBookStatus bool `json:"hideGridBookStatus,omitempty"`
 	// KeepNames names books' folders and files in the script of their
 	// titles and authors, not calibre's ASCII transliteration.
 	KeepNames bool `json:"keepNames,omitempty"`

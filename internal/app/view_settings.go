@@ -147,13 +147,21 @@ func (a *App) generalPane(c *ui.Context) {
 		})
 		widgets.Hairline(c)
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
+			label := locales.SettingsShowGridBookStatus()
+			heading(c, label, "")
+			on := !a.settings.HideGridBookStatus
+			ui.Switch(c, &on).Label(label)
+			if on == a.settings.HideGridBookStatus {
+				a.settings.HideGridBookStatus = !on
+				a.saveSettings()
+			}
+		})
+		widgets.Hairline(c)
+		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
 			heading(c, locales.SettingsShowDetailsTitle(), locales.SettingsShowDetailsBody())
 			on := !a.settings.HideDetail
 			ui.Switch(c, &on).Label(locales.SettingsShowDetailsTitle())
-			if on == a.settings.HideDetail {
-				a.settings.HideDetail = !on
-				a.saveSettings()
-			}
+			a.setDetailPanelHidden(!on)
 		})
 		a.updatesGroup(c)
 	})

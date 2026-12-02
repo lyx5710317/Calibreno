@@ -53,6 +53,7 @@ type shelf struct {
 	cover  func(b *calibre.Book, height int) *ui.Bitmap
 	open   func(b *calibre.Book)
 	rating func(c *ui.Context, b *calibre.Book)
+	status func(c *ui.Context, b *calibre.Book)
 	// reader is the reader the book is on, for its obi; nil on a reader's own
 	// page.
 	reader func(b *calibre.Book) string
@@ -68,6 +69,7 @@ func (a *App) libraryShelf() shelf {
 		reader: func(b *calibre.Book) string { return a.readerName(b.ID) },
 		open:   func(b *calibre.Book) { a.openBook(b, "") },
 		rating: a.ratingCell,
+		status: a.bookStatusCell,
 	}
 }
 
@@ -242,10 +244,18 @@ func (a *App) shelfSlotBody(c *ui.Context, s shelf, b *calibre.Book, chosen bool
 			}
 			// As wide as the cover, under it.
 			ui.Column(c).Width(theme.CoverW).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
-				title := ui.Text(c, b.Title).FontWeight(500).FontSize(13).FixedLineHeight(18).SingleLine()
-				if chosen {
-					title.TextColor(p.TextAccent)
-				}
+				ui.Row(c).Height(18).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
+					title := ui.Text(c, b.Title).FontWeight(500).FontSize(13).FixedLineHeight(18).
+						MinWidth(0).Shrink(1).SingleLine().Tooltip(b.Title)
+					if chosen {
+						title.TextColor(p.TextAccent)
+					}
+					if s.status != nil && !a.settings.HideGridBookStatus {
+						if status := a.bookStatus(b); status != "" {
+							bookStatusBadge(c, status)
+						}
+					}
+				})
 				ui.Text(c, strings.Join(b.Authors, ", ")).FontSize(12).TextColor(p.TextTertiary).SingleLine()
 			})
 		})
@@ -299,21 +309,22 @@ var columnSort = map[string]catalog.SortKey{
 
 // columnShown reports whether the list shows the column: as the user
 // chose, else as it does by default. Title always shows.
-func (a *App) columnShown(col ui.TableColumn) bool {
+func (a *App) columnShown(col ui.TableColumn, byDefault bool) bool {
 	if col.Fixed || col.RowHeader {
 		return true
 	}
 	if on, ok := a.settings.ListColumns.Show[col.ID]; ok {
 		return on
 	}
-	return slices.ContainsFunc(tableColumns(), func(d ui.TableColumn) bool { return d.ID == col.ID })
+	return byDefault
 }
 
 // listColumns are the columns the list shows.
-func (a *App) listColumns() []ui.TableColumn {
+func (a *App) listColumns(defaults []ui.TableColumn) []ui.TableColumn {
+	count := len(defaults)
 	var cols []ui.TableColumn
-	for _, col := range append(tableColumns(), moreColumns()...) {
-		if a.columnShown(col) {
+	for i, col := range append(defaults, moreColumns()...) {
+		if a.columnShown(col, i < count) {
 			cols = append(cols, col)
 		}
 	}
@@ -322,16 +333,16 @@ func (a *App) listColumns() []ui.TableColumn {
 
 // columnsMenu is the list header's menu: a column to show or hide each,
 // and Reset columns.
-func (a *App) columnsMenu(m *ui.Menu, _ int) {
-	defaults := len(tableColumns())
-	for i, col := range append(tableColumns(), moreColumns()...) {
+func (a *App) columnsMenu(m *ui.Menu, defaults []ui.TableColumn) {
+	count := len(defaults)
+	for i, col := range append(defaults, moreColumns()...) {
 		if col.Fixed {
 			continue
 		}
-		if i == defaults {
+		if i == count {
 			m.Separator()
 		}
-		on := a.columnShown(col)
+		on := a.columnShown(col, i < count)
 		it := m.Item(col.Title).Checked(on)
 		if col.RowHeader {
 			it.Disabled(true)
@@ -381,7 +392,14 @@ func (a *App) listView(c *ui.Context, s shelf, shown []*calibre.Book) {
 	}
 	before := *s.tableSort
 	a.columnsLayout(s)
-	cols := a.listColumns()
+	defaults := tableColumns()
+	if s.status != nil {
+		afterRating := slices.IndexFunc(defaults, func(col ui.TableColumn) bool { return col.ID == "rating" }) + 1
+		defaults = slices.Insert(defaults, afterRating, ui.TableColumn{
+			ID: bookStatusColumn, Title: locales.CommonBookStatus(), Width: 136, MinWidth: 128,
+		})
+	}
+	cols := a.listColumns(defaults)
 	s.table.Key = func(i int) any { return shown[i].ID }
 	s.table.Selection = s.chosen
 	s.table.Selected = s.cur
@@ -389,7 +407,7 @@ func (a *App) listView(c *ui.Context, s shelf, shown []*calibre.Book) {
 	s.table.RoundRows = true
 	s.table.Label = func(i int) string { return shown[i].Title }
 	s.table.CellMenu = func(m *ui.Menu, row, col int) { s.menu(shown[row])(m) }
-	s.table.HeaderMenu = a.columnsMenu
+	s.table.HeaderMenu = func(m *ui.Menu, _ int) { a.columnsMenu(m, defaults) }
 	// Chosen rows in the design's tint (bg/selected) with the usual text,
 	// rather than the accent with white text, so every column stays legible.
 	tt := *c.Theme()
@@ -430,6 +448,12 @@ func (a *App) columnsLayout(s shelf) {
 		}
 		a.saveSettingsSoon()
 	}
+	if s.status != nil && !slices.Contains(lc.Order, bookStatusColumn) {
+		if rating := slices.Index(lc.Order, "rating"); rating >= 0 {
+			lc.Order = slices.Insert(slices.Clone(lc.Order), rating+1, bookStatusColumn)
+			a.saveSettingsSoon()
+		}
+	}
 	s.table.Columns = ui.TableLayout{Order: lc.Order, Widths: lc.Widths}
 	*s.layout = s.table.Columns
 }
@@ -467,6 +491,8 @@ func (s shelf) bookCell(c *ui.Context, b *calibre.Book, id string) {
 		} else {
 			widgets.Stars(c, b.Rating, 12)
 		}
+	case bookStatusColumn:
+		s.status(c, b)
 	case "formats":
 		ui.Row(c).Gap(theme.Space4).Children(func() {
 			for _, f := range b.Formats {

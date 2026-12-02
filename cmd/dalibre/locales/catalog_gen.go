@@ -1873,6 +1873,16 @@ func (msgs Messages) BookStatusArchived() string {
 	return Catalog.Format(msgs.locale, "bookStatusArchived", nil)
 }
 
+// BookStatusChoose says "Choose status"
+// in the language the app shows.
+func BookStatusChoose() string { return In(i18n.Locale()).BookStatusChoose() }
+
+// BookStatusChoose says "Choose status"
+// in the language of msgs.
+func (msgs Messages) BookStatusChoose() string {
+	return Catalog.Format(msgs.locale, "bookStatusChoose", nil)
+}
+
 // CommonIdentifiers says "Identifiers"
 // in the language the app shows.
 func CommonIdentifiers() string { return In(i18n.Locale()).CommonIdentifiers() }
@@ -2279,6 +2289,16 @@ func DetailEdit() string { return In(i18n.Locale()).DetailEdit() }
 // in the language of msgs.
 func (msgs Messages) DetailEdit() string {
 	return Catalog.Format(msgs.locale, "detailEdit", nil)
+}
+
+// DetailCollapse says "Collapse details panel"
+// in the language the app shows.
+func DetailCollapse() string { return In(i18n.Locale()).DetailCollapse() }
+
+// DetailCollapse says "Collapse details panel"
+// in the language of msgs.
+func (msgs Messages) DetailCollapse() string {
+	return Catalog.Format(msgs.locale, "detailCollapse", nil)
 }
 
 // DetailAdded says "Added"
@@ -5657,6 +5677,16 @@ func SettingsShowListBody() string { return In(i18n.Locale()).SettingsShowListBo
 // in the language of msgs.
 func (msgs Messages) SettingsShowListBody() string {
 	return Catalog.Format(msgs.locale, "settingsShowListBody", nil)
+}
+
+// SettingsShowGridBookStatus says "Show book status in Grid view"
+// in the language the app shows.
+func SettingsShowGridBookStatus() string { return In(i18n.Locale()).SettingsShowGridBookStatus() }
+
+// SettingsShowGridBookStatus says "Show book status in Grid view"
+// in the language of msgs.
+func (msgs Messages) SettingsShowGridBookStatus() string {
+	return Catalog.Format(msgs.locale, "settingsShowGridBookStatus", nil)
 }
 
 // SettingsShowDetailsTitle says "Show the details panel"
