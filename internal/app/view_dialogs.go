@@ -51,7 +51,8 @@ type editState struct {
 	authors             []string
 	authorSort          string
 	series, seriesIndex string
-	rating              int // widgets.Stars, 0–5
+	rating              int // 0–5
+	ratingChanged       bool
 	tags                []string
 	types               bookTypeDraft
 	publisher           string
@@ -69,6 +70,28 @@ type editState struct {
 func (a *App) openEditor(b *calibre.Book) {
 	if b == nil || a.lib == nil || a.edit.saving {
 		return
+	}
+	current := a.byID[b.ID]
+	if current == nil || current.UUID != b.UUID {
+		return
+	}
+	b = current
+	if change := a.ratingChanges[b.ID]; change != nil && change.book.UUID == b.UUID {
+		if change.writing {
+			change.openEditor = true
+			return
+		}
+		// The rating is saved, but the library view may still be on an earlier snapshot.
+		latest, err := a.lib.Book(b.ID)
+		if err != nil {
+			a.toastError(err)
+			return
+		}
+		if latest.UUID != b.UUID {
+			a.toastError(calibre.ErrBookChanged)
+			return
+		}
+		b = latest
 	}
 	d, err := a.lib.Details(b)
 	if err != nil {
@@ -106,8 +129,11 @@ func (e *editState) metadata() calibre.Metadata {
 	idx, _ := strconv.ParseFloat(strings.TrimSpace(e.seriesIndex), 64)
 	m := calibre.Metadata{
 		Title: e.title, Authors: slices.Clone(e.authors), AuthorSort: e.authorSort, Series: e.series, SeriesIndex: idx,
-		Tags: slices.Clone(e.tags), Publisher: e.publisher, Rating: e.rating * 2, Pubdate: e.pubdate,
+		Tags: slices.Clone(e.tags), Publisher: e.publisher, Rating: e.original.Rating, Pubdate: e.pubdate,
 		Identifiers: map[string]string{}, Comments: e.origComments,
+	}
+	if e.ratingChanged {
+		m.Rating = e.rating * 2
 	}
 	for _, l := range e.languages {
 		if code := calibre.LanguageCode(l); code != "" {
@@ -296,7 +322,8 @@ func (a *App) editDialog(c *ui.Context) {
 					ui.Column(c).Width(132).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
 						ui.Text(c, locales.CommonRating()).FontSize(12).FontWeight(500).TextColor(pal().TextSecondary)
 						ui.Row(c).Height(theme.ControlM).AlignItems(ui.Center).Children(func() {
-							ui.Rating(c, &e.rating, 5).Label(locales.CommonRating()).TextColor(pal().WarningSolid)
+							ui.Rating(c, &e.rating, 5).Label(locales.CommonRating()).TextColor(pal().WarningSolid).
+								OnChange(func() { e.ratingChanged = true })
 						})
 					})
 				})

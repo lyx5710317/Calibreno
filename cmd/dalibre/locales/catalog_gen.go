@@ -1823,6 +1823,56 @@ func (msgs Messages) CommonRating() string {
 	return Catalog.Format(msgs.locale, "commonRating", nil)
 }
 
+// CommonBookStatus says "Book status"
+// in the language the app shows.
+func CommonBookStatus() string { return In(i18n.Locale()).CommonBookStatus() }
+
+// CommonBookStatus says "Book status"
+// in the language of msgs.
+func (msgs Messages) CommonBookStatus() string {
+	return Catalog.Format(msgs.locale, "commonBookStatus", nil)
+}
+
+// BookStatusWantToRead says "Want to read"
+// in the language the app shows.
+func BookStatusWantToRead() string { return In(i18n.Locale()).BookStatusWantToRead() }
+
+// BookStatusWantToRead says "Want to read"
+// in the language of msgs.
+func (msgs Messages) BookStatusWantToRead() string {
+	return Catalog.Format(msgs.locale, "bookStatusWantToRead", nil)
+}
+
+// BookStatusReading says "Reading"
+// in the language the app shows.
+func BookStatusReading() string { return In(i18n.Locale()).BookStatusReading() }
+
+// BookStatusReading says "Reading"
+// in the language of msgs.
+func (msgs Messages) BookStatusReading() string {
+	return Catalog.Format(msgs.locale, "bookStatusReading", nil)
+}
+
+// BookStatusRead says "Read"
+// in the language the app shows.
+func BookStatusRead() string { return In(i18n.Locale()).BookStatusRead() }
+
+// BookStatusRead says "Read"
+// in the language of msgs.
+func (msgs Messages) BookStatusRead() string {
+	return Catalog.Format(msgs.locale, "bookStatusRead", nil)
+}
+
+// BookStatusArchived says "Archived"
+// in the language the app shows.
+func BookStatusArchived() string { return In(i18n.Locale()).BookStatusArchived() }
+
+// BookStatusArchived says "Archived"
+// in the language of msgs.
+func (msgs Messages) BookStatusArchived() string {
+	return Catalog.Format(msgs.locale, "bookStatusArchived", nil)
+}
+
 // CommonIdentifiers says "Identifiers"
 // in the language the app shows.
 func CommonIdentifiers() string { return In(i18n.Locale()).CommonIdentifiers() }

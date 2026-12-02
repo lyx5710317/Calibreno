@@ -197,15 +197,45 @@ func tag(c *ui.Context, label string, selected, checkable bool, onRemove func())
 func Stars(c *ui.Context, rating int, size float32) ui.Element {
 	return ui.Row(c).Gap(theme.Space2).Label(ratingLabel(rating)).Children(func() {
 		for i := 1; i <= 5; i++ {
-			if rating >= i*2 {
-				ui.Icon(c, icons.Star).FontSize(size).TextColor(pal().WarningSolid)
-			} else if rating == i*2-1 {
-				ui.Icon(c, icons.Star).FontSize(size).TextColor(pal().WarningSolid.Alpha(0.5))
-			} else {
-				ui.Icon(c, icons.StarOutline).FontSize(size).TextColor(pal().BorderStrong)
-			}
+			ratingStar(c, rating, i, size)
 		}
 	})
+}
+
+// RatingStars edits the rating in whole stars while preserving the display of existing half stars.
+func RatingStars(c *ui.Context, rating int, change func(int)) ui.Element {
+	return ui.Row(c).Shrink(0).Role(ui.RoleGroup).Label(ratingLabel(rating)).Children(func() {
+		preview := rating
+		var buttons [5]ui.Element
+		for i := range buttons {
+			value := 2 * (i + 1)
+			button := ui.ButtonBase(c.Key(i)).Size(14, 24).Role(ui.RoleButton).
+				Cursor(ui.CursorPointer).Label(locales.WidgetsStars(i + 1))
+			if button.Hovered() {
+				preview = value
+			}
+			buttons[i] = button.OnClick(func() {
+				if value == rating {
+					change(0)
+				} else {
+					change(value)
+				}
+			})
+		}
+		for i, button := range buttons {
+			button.Children(func() { ratingStar(c, preview, i+1, 12) })
+		}
+	})
+}
+
+func ratingStar(c *ui.Context, rating, star int, size float32) {
+	if rating >= star*2 {
+		ui.Icon(c, icons.Star).FontSize(size).TextColor(pal().WarningSolid)
+	} else if rating == star*2-1 {
+		ui.Icon(c, icons.Star).FontSize(size).TextColor(pal().WarningSolid.Alpha(0.5))
+	} else {
+		ui.Icon(c, icons.StarOutline).FontSize(size).TextColor(pal().BorderStrong)
+	}
 }
 
 func ratingLabel(r int) string {

@@ -137,6 +137,7 @@ type Book struct {
 	Series       string
 	SeriesIndex  float64
 	Rating       int // 0–10, calibre stores half stars as odd numbers
+	Status       BookStatus
 	Tags         []string
 	BookTypeIDs  []string
 	Publisher    string
@@ -310,10 +311,49 @@ func (l *Library) loadBooks(id int64) ([]*Book, error) {
 			return nil, err
 		}
 	}
-	if err := l.loadBookTypes(byID, id); err != nil {
+	if err := l.loadBookPluginData(byID, id); err != nil {
 		return nil, err
 	}
 	return books, nil
+}
+
+func (l *Library) loadBookPluginData(byID map[int64]*Book, id int64) error {
+	if len(byID) == 0 {
+		return nil
+	}
+	exists, err := hasTable(l.db, "books_plugin_data")
+	if err != nil || !exists {
+		return err
+	}
+	query := "SELECT book, name, val FROM books_plugin_data WHERE name IN (?, ?)"
+	args := []any{bookTypeData, bookStatusData}
+	if id != 0 {
+		query += " AND book = ?"
+		args = append(args, id)
+	}
+	rows, err := l.db.Query(query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var bookID int64
+		var name string
+		var val sql.NullString
+		if err := rows.Scan(&bookID, &name, &val); err != nil {
+			return err
+		}
+		if b := byID[bookID]; b != nil && val.Valid {
+			// Malformed or stale plugin data should keep the book browsable.
+			switch name {
+			case bookTypeData:
+				b.BookTypeIDs, _ = decodeBookTypes(val.String, b.UUID)
+			case bookStatusData:
+				b.Status = decodeBookStatus(val.String, b.UUID)
+			}
+		}
+	}
+	return rows.Err()
 }
 
 // Identifiers maps every identifier in the library, as "type:value" in

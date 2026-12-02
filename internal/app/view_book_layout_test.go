@@ -94,3 +94,46 @@ func TestBookLayouts(t *testing.T) {
 		t.Fatalf("returning to grid lost the author label: %q", tt.Texts())
 	}
 }
+
+func TestCompactCoverPitchAcrossWindowWidths(t *testing.T) {
+	a := newTestApp(t)
+	a.settings.SetBookView(settings.BookViewCover)
+	a.settings.HideDetail = false
+	view := ui.NewTester(a.View, 1040, 820)
+	if err := view.Click("Dune"); err != nil {
+		t.Fatal(err)
+	}
+
+	books := a.visible()
+	for _, size := range []struct{ width, columns int }{{1040, 3}, {1050, 3}, {1080, 4}, {1480, 8}, {1896, 12}, {1040, 3}} {
+		view.SetSize(size.width, 820)
+		if view.FramePending() {
+			t.Fatalf("cover layout did not settle at width %d", size.width)
+		}
+		var first, previous ui.Rect
+		fullItems := len(books) - len(books)%size.columns
+		for i, book := range books {
+			item, ok := view.AccessByRole(ui.RoleListItem, book.Title)
+			if !ok {
+				t.Fatalf("missing cover %q at width %d", book.Title, size.width)
+			}
+			r := item.Bounds
+			if i == 0 {
+				first = r
+			}
+			column, row := i%size.columns, i/size.columns
+			if r.H != 138 || r.Y != first.Y+float32(row)*142 || column == 0 && r.X != first.X {
+				t.Fatalf("cover %q at width %d has bounds %v, first cover %v", book.Title, size.width, r, first)
+			}
+			if i < fullItems && (r.W != 100 || r.X != first.X+float32(column)*104) {
+				t.Fatalf("cover %q in full row at width %d has bounds %v, first cover %v", book.Title, size.width, r, first)
+			}
+			// GridView omits the selection border on its empty placeholders.
+			// A partial row spreads the difference over its columns.
+			if i >= fullItems && (r.W < 100 || r.W >= 104 || column > 0 && r.X != previous.X+previous.W+4) {
+				t.Fatalf("cover %q in partial row at width %d has bounds %v, previous cover %v", book.Title, size.width, r, previous)
+			}
+			previous = r
+		}
+	}
+}

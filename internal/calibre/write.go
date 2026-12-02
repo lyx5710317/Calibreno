@@ -228,26 +228,8 @@ func setMetadata(tx *sql.Tx, id int64, m *Metadata, now time.Time) error {
 			return err
 		}
 	}
-	// Ratings: a link only for a rating above zero, as calibre stores it.
-	if _, err := tx.Exec(`DELETE FROM books_ratings_link WHERE book = ?`, id); err != nil {
+	if err := setRating(tx, id, m.Rating); err != nil {
 		return err
-	}
-	if m.Rating > 0 {
-		var rid int64
-		err := tx.QueryRow(`SELECT id FROM ratings WHERE rating = ?`, m.Rating).Scan(&rid)
-		if errors.Is(err, sql.ErrNoRows) {
-			res, err2 := tx.Exec(`INSERT INTO ratings(rating) VALUES(?)`, m.Rating)
-			if err2 != nil {
-				return err2
-			}
-			rid, err = res.LastInsertId()
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`INSERT INTO books_ratings_link(book, rating) VALUES(?, ?)`, id, rid); err != nil {
-			return err
-		}
 	}
 	if _, err := tx.Exec(`DELETE FROM identifiers WHERE book = ?`, id); err != nil {
 		return err
@@ -274,6 +256,62 @@ func setMetadata(tx *sql.Tx, id int64, m *Metadata, now time.Time) error {
 	return err
 }
 
+// setRating keeps a link only for a rating above zero, as calibre stores it.
+func setRating(tx *sql.Tx, id int64, rating int) error {
+	if _, err := tx.Exec(`DELETE FROM books_ratings_link WHERE book = ?`, id); err != nil || rating <= 0 {
+		return err
+	}
+	var ratingID int64
+	err := tx.QueryRow(`SELECT id FROM ratings WHERE rating = ?`, rating).Scan(&ratingID)
+	if errors.Is(err, sql.ErrNoRows) {
+		result, insertErr := tx.Exec(`INSERT INTO ratings(rating) VALUES(?)`, rating)
+		if insertErr != nil {
+			return insertErr
+		}
+		ratingID, err = result.LastInsertId()
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO books_ratings_link(book, rating) VALUES(?, ?)`, id, ratingID)
+	return err
+}
+
+// SetRating saves a calibre rating (0–10) for the same book identity.
+// A zero rating clears the link. Other metadata and file names are preserved.
+func (l *Library) SetRating(book *Book, rating int) error {
+	if book == nil || book.ID <= 0 || book.UUID == "" {
+		return ErrBookChanged
+	}
+	if rating < 0 || rating > 10 {
+		return errors.New("rating must be between 0 and 10")
+	}
+	tx, err := l.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`UPDATE books SET last_modified = ? WHERE id = ? AND uuid = ?`, formatTime(time.Now()), book.ID, book.UUID)
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if matched != 1 {
+		return ErrBookChanged
+	}
+	if err := setRating(tx, book.ID, rating); err != nil {
+		return err
+	}
+	// Calibre can refresh its backup without losing OPF fields we don't read.
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO metadata_dirtied(book) VALUES(?)`, book.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // removeUnused deletes authors, tags, series and publishers no book uses,
 // as calibre does after edits and removals.
 func removeUnused(tx *sql.Tx) error {
@@ -297,15 +335,15 @@ func (l *Library) UpdateMetadata(id int64, m Metadata) error {
 	if err != nil {
 		return err
 	}
-	return l.updateMetadata(old, m, false, nil)
+	return l.updateMetadata(old, m, false, nil, "")
 }
 
 // UpdateMetadataChecked refuses edits based on a stale preview.
 func (l *Library) UpdateMetadataChecked(old *Book, m Metadata) error {
-	return l.updateMetadata(old, m, true, nil)
+	return l.updateMetadata(old, m, true, nil, "")
 }
 
-func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookTypeWrite) error {
+func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus) error {
 	m.normalize()
 	id := old.ID
 	tx, err := l.db.Begin()
@@ -320,6 +358,11 @@ func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookT
 	}
 	if types != nil {
 		if err := types.apply(tx, old); err != nil {
+			return err
+		}
+	}
+	if status != "" {
+		if err := setBookStatus(tx, old, status); err != nil {
 			return err
 		}
 	}

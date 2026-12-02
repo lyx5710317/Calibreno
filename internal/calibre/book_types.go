@@ -138,39 +138,6 @@ func sortedBookTypeIDs(ids []string) []string {
 	return slices.Compact(ids)
 }
 
-func (l *Library) loadBookTypes(byID map[int64]*Book, id int64) error {
-	if len(byID) == 0 {
-		return nil
-	}
-	exists, err := hasTable(l.db, "books_plugin_data")
-	if err != nil || !exists {
-		return err
-	}
-	query := "SELECT book, val FROM books_plugin_data WHERE name = ?"
-	args := []any{bookTypeData}
-	if id != 0 {
-		query += " AND book = ?"
-		args = append(args, id)
-	}
-	rows, err := l.db.Query(query, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var bookID int64
-		var val sql.NullString
-		if err := rows.Scan(&bookID, &val); err != nil {
-			return err
-		}
-		if b := byID[bookID]; b != nil && val.Valid {
-			// A damaged classification should keep the book browsable.
-			b.BookTypeIDs, _ = decodeBookTypes(val.String, b.UUID)
-		}
-	}
-	return rows.Err()
-}
-
 // BookTypeEdit replaces Before with IDs when the assignments still match.
 // Create contains any new custom definitions this edit needs to save.
 type BookTypeEdit struct {
@@ -186,7 +153,7 @@ func (l *Library) UpdateBookTypes(old *Book, edit BookTypeEdit) error {
 
 // UpdateMetadataAndBookTypes saves a checked metadata edit and its type changes together.
 func (l *Library) UpdateMetadataAndBookTypes(old *Book, m Metadata, edit BookTypeEdit) error {
-	return l.updateMetadata(old, m, true, &bookTypeWrite{edit: &edit})
+	return l.updateMetadata(old, m, true, &bookTypeWrite{edit: &edit}, "")
 }
 
 // UpdateMetadataAddingBookTypes merges IDs into the current assignments and optionally saves metadata.
@@ -207,7 +174,7 @@ func (l *Library) UpdateMetadataChangingBookTypes(old *Book, m *Metadata, adding
 	if m == nil {
 		return l.writeBookTypes(old, change)
 	}
-	return l.updateMetadata(old, *m, true, &change)
+	return l.updateMetadata(old, *m, true, &change, "")
 }
 
 // PreviewBookTypeChanges reads and validates the same assignment changes as a write.

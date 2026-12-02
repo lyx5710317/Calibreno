@@ -34,8 +34,9 @@ const (
 
 	compactCoverW = 96
 	compactCoverH = 134
-	compactCellW  = compactCoverW + theme.Space8 + 4
-	compactCellH  = compactCoverH + theme.Space8 + 4
+	compactGap    = theme.Space4
+	compactCellW  = compactCoverW + 4 // space for GridView's selection border
+	compactCellH  = compactCoverH + 4
 )
 
 // shelf holds the books' view state and actions for the library or a reader.
@@ -51,6 +52,7 @@ type shelf struct {
 	menu   func(b *calibre.Book) func(m *ui.Menu)
 	cover  func(b *calibre.Book, height int) *ui.Bitmap
 	open   func(b *calibre.Book)
+	rating func(c *ui.Context, b *calibre.Book)
 	// reader is the reader the book is on, for its obi; nil on a reader's own
 	// page.
 	reader func(b *calibre.Book) string
@@ -65,6 +67,7 @@ func (a *App) libraryShelf() shelf {
 		sorted: a.saveSettings, menu: a.bookMenu, cover: a.cover,
 		reader: func(b *calibre.Book) string { return a.readerName(b.ID) },
 		open:   func(b *calibre.Book) { a.openBook(b, "") },
+		rating: a.ratingCell,
 	}
 }
 
@@ -87,6 +90,7 @@ func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book, coversOnly
 	width, height := float32(theme.CardW), float32(gridCellH)
 	if coversOnly {
 		width, height = compactCellW, compactCellH
+		tt.Spacing = compactGap / 2 // GridView uses two spacing units between cells.
 	} else {
 		// On the shelf a chosen book is pulled out, so its cell stays clear.
 		tt.Accent, tt.InactiveAccent, tt.SurfaceHover, tt.SurfacePressed, tt.Border = ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent
@@ -102,6 +106,16 @@ func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book, coversOnly
 				a.shelfSlot(c, s, base, b, i == len(shown)-1)
 			}
 		}).Grow(1).Margin(theme.Space8, theme.Space32, 0, theme.Space32).Label(locales.BooksLabel())
+		if coversOnly {
+			padding := compactGridPadding(g.LayoutBounds().W)
+			g.PaddingEnd(padding).Draw(func(_ *ui.Painter, r ui.Rect) {
+				// The width can change without changing the number of columns.
+				// Rebuild when the padding computed from the old width no longer fits.
+				if compactGridPadding(r.W) != padding {
+					c.Invalidate()
+				}
+			})
+		}
 	})
 	a.gridBounds = g.Bounds()
 	if g.Submitted() {
@@ -109,6 +123,14 @@ func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book, coversOnly
 			s.open(shown[i])
 		}
 	}
+}
+
+// compactGridPadding keeps the cells at a fixed pitch and clears the overlay scrollbar.
+func compactGridPadding(viewportWidth float32) float32 {
+	available := viewportWidth - theme.Space8
+	cols := max(1, int((available+compactGap)/(compactCellW+compactGap)))
+	used := float32(cols)*compactCellW + float32(cols-1)*compactGap
+	return max(0, viewportWidth-used)
 }
 
 func compactCoverSlot(c *ui.Context, s shelf, b *calibre.Book) {
@@ -251,7 +273,7 @@ func tableColumns() []ui.TableColumn {
 		{ID: "title", Title: locales.CommonTitle(), Sortable: true, MinWidth: 160, RowHeader: true},
 		{ID: "author", Title: locales.CommonAuthor(), Width: 130, Sortable: true},
 		{ID: "series", Title: locales.CommonSeries(), Width: 110, Sortable: true},
-		{ID: "rating", Title: locales.CommonRating(), Width: 84, Sortable: true},
+		{ID: "rating", Title: locales.CommonRating(), Width: 90, MinWidth: 90, Sortable: true},
 		{ID: "formats", Title: locales.BooksColFormats(), Width: 140},
 		{ID: "size", Title: locales.BooksColSize(), Width: 76, Align: ui.End, Sortable: true},
 		{ID: "added", Title: locales.BooksColAdded(), Width: 96, Align: ui.End, Sortable: true},
@@ -440,7 +462,11 @@ func (s shelf) bookCell(c *ui.Context, b *calibre.Book, id string) {
 			dash(c)
 		}
 	case "rating":
-		widgets.Stars(c, b.Rating, 12)
+		if s.rating != nil {
+			s.rating(c, b)
+		} else {
+			widgets.Stars(c, b.Rating, 12)
+		}
 	case "formats":
 		ui.Row(c).Gap(theme.Space4).Children(func() {
 			for _, f := range b.Formats {

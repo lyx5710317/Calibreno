@@ -60,8 +60,9 @@ type App struct {
 	links []string
 	// loadingRoot is the library being opened; loadGen tells an open the
 	// user cancelled from the current one.
-	loadingRoot string
-	loadGen     int
+	loadingRoot        string
+	loadGen            int
+	libraryOpenWaiting bool // the requested library can open after pending book edits
 	// loadErr says why the last library didn't open, loadErrDetail what to
 	// do about it; the welcome screen shows them.
 	loadErr, loadErrDetail func() string
@@ -72,6 +73,8 @@ type App struct {
 	batch                  batchView
 	books                  []*calibre.Book
 	byID                   map[int64]*calibre.Book
+	ratingChanges          bookFieldChanges[int]
+	statusChanges          bookFieldChanges[calibre.BookStatus]
 	reloading              *libraryReload
 	counts                 catalog.Counts
 	bookTypes              []calibre.BookType
@@ -453,8 +456,17 @@ func (a *App) openLibrary(root string) {
 		a.duplicateScan.cancel()
 	}
 	a.loadGen++
-	gen := a.loadGen
 	a.loading, a.loadingRoot, a.loadErr, a.loadErrDetail = true, root, nil, nil
+	a.libraryOpenWaiting = true
+	a.startLibraryOpen()
+}
+
+func (a *App) startLibraryOpen() {
+	if !a.libraryOpenWaiting || a.ratingChanges.hasWrites() || a.statusChanges.hasWrites() {
+		return
+	}
+	a.libraryOpenWaiting = false
+	root, gen := a.loadingRoot, a.loadGen
 	a.run(func() {
 		if _, err := os.Stat(root); err != nil {
 			a.post(func() {
@@ -515,6 +527,8 @@ func (a *App) openLibrary(root string) {
 			}
 			lib.SetKeepNames(a.settings.KeepNames)
 			a.lib, a.libID = lib, uuid
+			a.ratingChanges = nil
+			a.statusChanges = nil
 			a.reloading = nil
 			a.batchKey, a.batch = batchKey, batchView{}
 			if a.page == pageBatch {
@@ -554,6 +568,7 @@ func (a *App) openLibrary(root string) {
 // cancelOpen stops waiting for the library being opened.
 func (a *App) cancelOpen() {
 	a.loadGen++
+	a.libraryOpenWaiting = false
 	a.loading, a.linkWait = false, bookRef{}
 	a.inboxLinkWait = false
 }
@@ -613,6 +628,8 @@ func (a *App) reload(after func()) {
 // readLibrary keeps at most one read in flight for the current library. Edits
 // that request a reload during that read trigger a fresh snapshot afterwards.
 func (a *App) readLibrary(lib *calibre.Library, completed []func()) {
+	acceptRatings := a.ratingChanges.afterSnapshot()
+	acceptStatuses := a.statusChanges.afterSnapshot()
 	r := &libraryReload{lib: lib}
 	a.reloading = r
 	a.run(func() {
@@ -630,6 +647,8 @@ func (a *App) readLibrary(lib *calibre.Library, completed []func()) {
 				a.idIndex = ids
 				a.bookTypes = bookTypes
 				a.setBooks(books)
+				acceptRatings()
+				acceptStatuses()
 				for _, after := range completed {
 					if lib != a.lib {
 						return
