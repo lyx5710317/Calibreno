@@ -18,7 +18,7 @@ func TestFeedback(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	for _, s := range []string{"Report a bug…", "Request a feature…", "View issues on GitHub"} {
+	for _, s := range []string{"Report a bug…", "Request a feature…", "View issues on GitHub", "Email · " + feedbackEmail, "Copy details"} {
 		if !tt.HasText(s) {
 			t.Errorf("no %q in %q", s, tt.Texts())
 		}
@@ -31,13 +31,29 @@ func TestFeedback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Path != "/lyx5710317/Calibreno/issues/new" || u.Query().Get("labels") != "bug" {
+	if u.Host != "github.com" || u.Path != "/lyx5710317/Calibreno/issues/new" || u.Query().Has("labels") {
 		t.Errorf("bug report URL %s", u)
 	}
 	if body := u.Query().Get("body"); !strings.Contains(body, "Calibreno 1.2.3 · ") {
 		t.Errorf("bug report body has no version: %q", body)
 	}
-	if u, _ := url.Parse(featureRequestURL()); u.Query().Get("labels") != "enhancement" {
+	if u, err := url.Parse(featureRequestURL()); err != nil || u.Host != "github.com" ||
+		u.Path != "/lyx5710317/Calibreno/issues/new" || u.Query().Has("labels") || u.Query().Get("body") == "" {
 		t.Errorf("feature request URL %s", u)
+	}
+	if u, err := url.Parse(emailFeedbackURL("1.2.3")); err != nil || u.Scheme != "mailto" || u.Opaque != feedbackEmail ||
+		!strings.Contains(u.Query().Get("subject"), "Calibreno") || !strings.Contains(u.Query().Get("body"), "Calibreno 1.2.3 · ") || strings.Contains(u.RawQuery, "+") {
+		t.Errorf("email feedback URL %s", u)
+	}
+
+	var copied string
+	previous := copyText
+	copyText = func(text string) { copied = text }
+	t.Cleanup(func() { copyText = previous })
+	if err := tt.Click("Copy details"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(copied, "Calibreno ") {
+		t.Errorf("copied feedback has no version information: %q", copied)
 	}
 }

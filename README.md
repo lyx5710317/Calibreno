@@ -105,6 +105,12 @@ go tool mygo build ./cmd/dalibre
 - [导入与重复文件复核](skills/calibreno-import-review/SKILL.md)
 - [格式转换与设备传书](skills/calibreno-convert-and-transfer/SKILL.md)
 
+## 反馈
+
+- 软件崩溃或出现错误时，请提供 Calibreno 版本、操作系统和复现步骤。 [报告问题](https://github.com/lyx5710317/Calibreno/issues/new?template=bug-report.md)
+- 提议新功能时，请描述你想完成的操作和目前遇到的困难。 [建议新功能](https://github.com/lyx5710317/Calibreno/issues/new?template=feature-request.md)
+- 没有 GitHub 账号或需要私下发送日志时，可以联系项目邮箱。发送前请移除附件中的 API Key、令牌和个人书库路径。 [luoyixiao13@gmail.com](mailto:luoyixiao13@gmail.com)
+
 ## 开源许可
 
 Calibreno 是 [djyde/dalibre](https://github.com/djyde/dalibre) 的公开派生项目，沿用 [GPL-3.0-or-later](LICENSE)，保留上游历史、版权和许可证声明。修改记录见 [CHANGELOG.md](CHANGELOG.md)。
