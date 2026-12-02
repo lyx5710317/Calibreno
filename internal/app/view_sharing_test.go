@@ -191,6 +191,25 @@ func TestAgentsPopoverAndMCPSettings(t *testing.T) {
 		!strings.Contains(contents, "Bearer "+strings.Repeat("•", 16)) || strings.Contains(contents, a.mcpToken()) {
 		t.Fatal("Qwen Code did not show its hint and HTTP configuration with the token masked")
 	}
+	for _, client := range []struct {
+		name, hint, configField string
+	}{
+		{"Codex", locales.McpHintCodex(), "http_headers = { Authorization"},
+		{"ZCode", locales.McpHintZCode(), `"type": "http"`},
+		{"WorkBuddy", locales.McpHintWorkBuddy(), `"command":`},
+	} {
+		if err := tt.Click(locales.McpAgentsHeading()); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click(client.name); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		preview := strings.Join(tt.Texts(), "\n")
+		if !tt.HasText(client.hint) || !strings.Contains(preview, client.configField) || strings.Contains(preview, a.mcpToken()) {
+			t.Errorf("%s did not show its hint and the expected configuration preview", client.name)
+		}
+	}
 	old := a.mcpToken()
 	if err := tt.Click("New token"); err != nil {
 		t.Fatal(err)

@@ -72,6 +72,7 @@ type App struct {
 	batch                  batchView
 	books                  []*calibre.Book
 	byID                   map[int64]*calibre.Book
+	reloading              *libraryReload
 	counts                 catalog.Counts
 	bookTypes              []calibre.BookType
 	version                int // bumps when books change, to recompute shown
@@ -119,8 +120,9 @@ type App struct {
 	agentIcons map[string]ui.ImageSource
 	// pickerOpen is which filter's picker is open, by kind; pickerQuery
 	// narrows its list.
-	pickerOpen  [catalog.ByBookType + 1]bool
-	pickerQuery string
+	pickerOpen        [catalog.ByBookType + 1]bool
+	pickerQuery       string
+	tagPickerExpanded map[string]bool
 
 	// plugins
 	pluginDir string // "" loads none, as tests do
@@ -169,6 +171,7 @@ type App struct {
 
 	// settingsOpen shows the Settings window, on section.
 	settingsOpen bool
+	pdfAIEdit    pdfAIEdit
 	section      settingsSection
 	transferTab  transferTarget
 	catEdit      catalogEdit  // the Add or Edit catalog sheet
@@ -247,6 +250,15 @@ type toastMsg struct {
 type shownKey struct {
 	q       catalog.Query
 	version int
+}
+
+type libraryReload struct {
+	lib    *calibre.Library
+	queued []func() // Non-nil when a fresh read is needed, even without callbacks.
+}
+
+func (k shownKey) equal(other shownKey) bool {
+	return k.version == other.version && k.q.Equal(other.q)
 }
 
 // New returns the app with the settings at settingsPath ("" keeps them
@@ -503,6 +515,7 @@ func (a *App) openLibrary(root string) {
 			}
 			lib.SetKeepNames(a.settings.KeepNames)
 			a.lib, a.libID = lib, uuid
+			a.reloading = nil
 			a.batchKey, a.batch = batchKey, batchView{}
 			if a.page == pageBatch {
 				a.page = pageLibrary
@@ -516,7 +529,9 @@ func (a *App) openLibrary(root string) {
 			a.covers.reset()
 			a.grid, a.table, a.tableLayout = ui.GridState{}, ui.ListState{}, ui.TableLayout{}
 			a.query.Filter, a.query.Search, a.query.Shelf = catalog.Filter{}, "", catalog.AllBooks
+			a.query.Facets, a.query.MatchAnyTag = nil, false
 			a.pickerOpen, a.pickerQuery = [catalog.ByBookType + 1]bool{}, ""
+			a.tagPickerExpanded = nil
 			a.edit, a.editOpen, a.fetch.open = editState{}, false, false
 			a.weRead.duplicate, a.weRead.resend, a.weRead.manual = nil, weReadRequest{}, weReadRequest{}
 			a.act.results, a.act.review = nil, nil
@@ -584,24 +599,51 @@ func (a *App) reload(after func()) {
 	if lib == nil {
 		return
 	}
+	if r := a.reloading; r != nil && r.lib == lib {
+		if after != nil {
+			r.queued = append(r.queued, after)
+		} else if r.queued == nil {
+			r.queued = []func(){}
+		}
+		return
+	}
+	a.readLibrary(lib, []func(){after})
+}
+
+// readLibrary keeps at most one read in flight for the current library. Edits
+// that request a reload during that read trigger a fresh snapshot afterwards.
+func (a *App) readLibrary(lib *calibre.Library, completed []func()) {
+	r := &libraryReload{lib: lib}
+	a.reloading = r
 	a.run(func() {
 		books, err := lib.Books()
 		ids, _ := lib.Identifiers()
 		bookTypes, _ := lib.BookTypes()
 		a.post(func() {
-			if lib != a.lib {
+			if lib != a.lib || a.reloading != r {
 				return
 			}
 			if err != nil {
 				a.toastError(err)
-				return
+			} else {
+				a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]bool{}
+				a.idIndex = ids
+				a.bookTypes = bookTypes
+				a.setBooks(books)
+				for _, after := range completed {
+					if lib != a.lib {
+						return
+					}
+					if after != nil {
+						after()
+					}
+				}
 			}
-			a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]bool{}
-			a.idIndex = ids
-			a.bookTypes = bookTypes
-			a.setBooks(books)
-			if after != nil {
-				after()
+			if a.reloading == r {
+				a.reloading = nil
+				if lib == a.lib && r.queued != nil {
+					a.readLibrary(lib, r.queued)
+				}
 			}
 		})
 	})
@@ -616,7 +658,7 @@ func (a *App) visible() []*calibre.Book {
 		return r.shown
 	}
 	k := shownKey{a.query, a.version}
-	if k != a.shownKey || a.shown == nil {
+	if !k.equal(a.shownKey) || a.shown == nil {
 		a.shown = catalog.Apply(a.books, a.query, a.booksTime)
 		a.shownKey = k
 	}
@@ -672,11 +714,11 @@ func (a *App) detailsOf(b *calibre.Book) *calibre.Details {
 	}
 	if a.lib != nil && !a.detailsReq[b.ID] {
 		a.detailsReq[b.ID] = true
-		lib := a.lib
+		lib, version := a.lib, a.version
 		a.run(func() {
 			d, err := lib.Details(b)
 			a.post(func() {
-				if err == nil && lib == a.lib {
+				if err == nil && lib == a.lib && version == a.version {
 					a.details[b.ID] = d
 				}
 			})

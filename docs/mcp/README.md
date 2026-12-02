@@ -58,6 +58,10 @@ serves the last library in read-only mode. If a configured listener accepts
 the connection but authentication or the MCP handshake fails, the bridge
 reports the error to the client.
 
+**Codex** uses TOML. Merge the copied section into `~/.codex/config.toml`
+and start a new session. If the file already has a `mcp_servers.calibreno`
+section, update that section. [Codex MCP reference](https://developers.openai.com/codex/mcp)
+
 **Cursor**: add it to `~/.cursor/mcp.json`.
 
 ```json
@@ -91,6 +95,8 @@ with the old one need the new setup.
 | Qwen Code | 合并到 `~/.qwen/settings.json`，重新打开 Qwen Code 后运行 `/mcp`。[Qwen Code 文档](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) |
 | CodeBuddy IDE | 「设置 › MCP › 添加 MCP」，将配置合并到打开的 JSON 文件。[CodeBuddy IDE 文档](https://www.codebuddy.cn/docs/ide/User-guide/MCP) · [HTTP 配置示例](https://cloud.tencent.com/document/product/1267/138986) |
 | CodeBuddy CLI | 在终端运行复制的命令，配置会加入当前用户的 MCP 服务。[CodeBuddy CLI 文档](https://www.codebuddy.cn/docs/cli/mcp) |
+| ZCode | 「设置 › MCP 服务器 › 新建 › JSON」，粘贴到「完整配置」，保存并打开新会话。[ZCode MCP 文档](https://zcode.z.ai/cn/docs/mcp-services) |
+| WorkBuddy | 「连接器 › 自定义连接器 › 添加 MCP」，也可合并到 `~/.workbuddy/mcp.json`，然后信任并启用 Calibreno。该预设通过本地 stdio 运行 Calibreno 的 MCP 桥接。[WorkBuddy MCP 文档](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide) |
 | Cherry Studio | 「设置 › MCP › MCP 服务器 › 添加 › 从 JSON 导入」，然后给需要的助手启用该服务。[Cherry Studio 文档](https://cherryai.com.cn/docs/zh-cn/advanced-basic/extensions/mcp/) |
 
 如果配置文件已有 `mcpServers`，只把复制配置中的 `calibreno` 项合并进去。连接后可让智能体「在 Calibreno 里查找《三体》，只返回书名和作者」，再到 Calibreno 的 MCP 活动中查看调用。仅需查书时，可以关闭「允许 Agent 编辑、添加和删除书籍」。更换端口或令牌后，重新复制并更新客户端配置。
@@ -201,10 +207,10 @@ Optional PDF settings include `source_layout` (`horizontal` or
 `ocr: true` to force recognition. The result lists saved page numbers
 in `saved` and pages to check in `reviewPages`. You can read the
 recognized text in the book's desktop conversion preview. Close that
-dialog after review, then omit `pages` and keep the same recognition
-settings to request the full book. Calibreno reuses usable saved pages
-for the same source. If you change the recognition settings, rerun the
-affected pages first so their saved text reflects the new settings.
+dialog after review, then omit `pages` to request the full book as EPUB,
+TXT, or Markdown (`MD`). Calibreno reuses usable saved pages for the same
+source and recognition settings. Changed recognition settings use a
+separate set of saved pages.
 
 A full job adds a new format to the same book and preserves the source.
 If the target format exists, use the desktop conversion dialog to export

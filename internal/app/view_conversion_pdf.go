@@ -199,8 +199,11 @@ func pdfReviewOriginal(c *ui.Context, s *pdfReviewState) {
 
 func pdfReviewText(c *ui.Context, s *pdfReviewState) {
 	ui.Column(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(theme.Space6).Children(func() {
-		ui.Row(c).Height(32).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(32).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locales.ConversionPDFRecognizedText()).FontSize(12).FontWeight(500).TextColor(pal().TextSecondary)
+			if s.record.AI {
+				ui.Text(c, locales.PdfReviewAI()).FontSize(12).TextColor(pal().TextTertiary)
+			}
 		})
 		ui.Scroll(c.Key(s.page)).Grow(1).MinHeight(0).Padding(theme.Space16).Radius(theme.RadiusMD).Border(1, pal().BorderSubtle).Background(pal().Surface).Children(func() {
 			switch {

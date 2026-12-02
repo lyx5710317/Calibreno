@@ -59,7 +59,7 @@ func TestRealLibrary(t *testing.T) {
 	tt.Frame()
 	shot(t, tt, "real-grid")
 
-	a.query.Filter = catalog.Filter{Kind: catalog.ByFormat, Value: "PDF"}
+	a.query.Facets = []catalog.Filter{{Kind: catalog.ByFormat, Value: "PDF"}}
 	tt.Frame()
 	pdfs := a.visible()
 	if len(pdfs) != formats["PDF"] {
@@ -87,7 +87,7 @@ func TestRealLibrary(t *testing.T) {
 		shot(t, tt, "real-pdf-detail")
 	}
 
-	a.query.Filter = catalog.Filter{}
+	a.query.Facets = nil
 	a.settings.ListView = true
 	tt.Frame()
 	// The book chosen under the filter stays chosen, in its new row.

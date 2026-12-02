@@ -19,6 +19,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/calibre"
+	"dalibre/internal/pdfai"
 )
 
 type conversionSession struct {
@@ -30,15 +31,18 @@ type conversionSession struct {
 	local  string
 	onEPUB func()
 
-	workspace string
-	pdfSource string
-	loadPage  context.CancelFunc
-	cancelJob context.CancelFunc
-	jobDone   <-chan struct{}
-	pageGen   uint64
-	workGen   uint64
-	picking   bool
-	running   bool
+	workspace     string
+	pdfSource     string
+	recognition   bookconvert.PDFRecognition
+	loadPage      context.CancelFunc
+	loadWorkspace context.CancelFunc
+	cancelJob     context.CancelFunc
+	jobDone       <-chan struct{}
+	pageGen       uint64
+	workGen       uint64
+	picking       bool
+	running       bool
+	configuringAI bool
 }
 
 func (a *App) conversionEnabled() bool {
@@ -110,8 +114,11 @@ func (a *App) openLocalConversion(file string) {
 }
 
 func (a *App) openConversion(s *conversionSession) {
+	if a.conversion != nil {
+		a.conversion.cancelWorkspaceLoad()
+	}
 	a.conversion = s
-	if slices.Contains(s.form.sources, "PDF") {
+	if s.form.selectedSource() == "PDF" {
 		a.refreshConversionWorkspace(s)
 	}
 }
@@ -151,19 +158,59 @@ func conversionWorkspace(home, source string) (string, error) {
 	return filepath.Join(home, "pdf", fmt.Sprintf("%x", key)), nil
 }
 
+func conversionRequestWorkspace(home, source string, req bookconvert.Request) (string, error) {
+	workspace, err := conversionWorkspace(home, source)
+	options := req.PDFRecognition()
+	if err != nil || req.PDFAI == nil && options == (bookconvert.Request{}).PDFRecognition() {
+		return workspace, err
+	}
+	backend, endpoint, model := "local", "", ""
+	if req.PDFAI != nil {
+		backend, endpoint, model = "ai", req.PDFAI.Endpoint, req.PDFAI.Model
+	}
+	key := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%s\x00%s\x00%t",
+		endpoint, model, options.Layout, options.Language, options.ForceOCR))
+	return filepath.Join(workspace, fmt.Sprintf("%s-%x", backend, key)), nil
+}
+
+func (a *App) conversionPDFRequest(s *conversionSession, target string) (bookconvert.Request, error) {
+	req := s.form.requestOptions(target)
+	if s.form.selectedSource() == "PDF" && s.form.pdfAI {
+		saved := a.settings.PDFAI
+		cfg, err := pdfai.Prepare(saved.BaseURL, saved.Model)
+		if err != nil {
+			return req, errors.New(locales.ConversionPdfAIConfigure())
+		}
+		req.PDFAI = &cfg
+	}
+	return req, nil
+}
+
 func (a *App) refreshConversionWorkspace(s *conversionSession) {
+	s.cancelWorkspaceLoad()
+	s.form.reviewAvailable = false
+	s.pdfSource, s.workspace, s.pdf.summary = "", "", bookconvert.PDFWorkspaceSummary{}
+	s.workGen++
 	home := a.conversionHome
 	gen := s.workGen
+	req, err := a.conversionPDFRequest(s, "")
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.loadWorkspace = cancel
 	a.run(func() {
+		defer cancel()
 		source, err := s.pdfPath()
 		if err != nil {
 			return
 		}
-		workspace, err := conversionWorkspace(home, source)
+		workspace, err := conversionRequestWorkspace(home, source, req)
 		if err != nil {
 			return
 		}
-		summary, err := bookconvert.ReadPDFWorkspace(context.Background(), workspace)
+		recognition := req.PDFRecognition()
+		summary, err := bookconvert.ReadPDFWorkspace(ctx, workspace, recognition)
 		if err != nil {
 			return
 		}
@@ -171,13 +218,22 @@ func (a *App) refreshConversionWorkspace(s *conversionSession) {
 			if a.conversion != s || s.workGen != gen {
 				return
 			}
-			a.showConversionWorkspace(s, source, workspace, summary)
+			s.loadWorkspace = nil
+			a.showConversionWorkspace(s, source, workspace, recognition, summary)
 		})
 	})
 }
 
-func (a *App) showConversionWorkspace(s *conversionSession, source, workspace string, summary bookconvert.PDFWorkspaceSummary) {
+func (s *conversionSession) cancelWorkspaceLoad() {
+	if s.loadWorkspace != nil {
+		s.loadWorkspace()
+		s.loadWorkspace = nil
+	}
+}
+
+func (a *App) showConversionWorkspace(s *conversionSession, source, workspace string, recognition bookconvert.PDFRecognition, summary bookconvert.PDFWorkspaceSummary) {
 	s.pdfSource, s.workspace = source, workspace
+	s.recognition = recognition
 	s.pdf.summary = summary
 	s.form.reviewAvailable = summary.Total > 0
 }
@@ -188,9 +244,14 @@ func (a *App) conversionDialogs(c *ui.Context) {
 		return
 	}
 	if !s.form.open && !s.pdf.open && !s.running && !s.picking {
+		s.cancelWorkspaceLoad()
 		a.conversion = nil
 		return
 	}
+	if s.configuringAI && a.settingsOpen {
+		return
+	}
+	s.configuringAI = false
 	busy := s.running || s.picking
 	progress := ""
 	if s.running {
@@ -205,9 +266,19 @@ func (a *App) conversionDialogs(c *ui.Context) {
 			func() { a.backToConversion(s) }, a.busyStop)
 		return
 	}
+	model := ""
+	if req, _ := a.conversionPDFRequest(s, ""); req.PDFAI != nil {
+		model = req.PDFAI.Model
+	}
 	conversionDialog(c, &s.form, conversionDialogCallbacks{
 		busy: busy, progress: progress, targets: bookconvert.OutputFormats, cancelWork: a.busyStop,
-		submit: func() { a.submitConversion(s) },
+		pdfAIModel: model, pdfAISaving: a.pdfAIEdit.saving,
+		configureAI: func() {
+			s.configuringAI = true
+			a.openSettings(sectionPDFAI)
+		},
+		refreshPDF: func() { a.refreshConversionWorkspace(s) },
+		submit:     func() { a.submitConversion(s) },
 		preview: func() {
 			if pages, err := s.form.selectedPages(); err == nil && len(pages) > 0 {
 				a.startConversion(s, "", "", pages)
@@ -220,6 +291,10 @@ func (a *App) conversionDialogs(c *ui.Context) {
 func (a *App) submitConversion(s *conversionSession) {
 	target := s.form.selectedTarget(bookconvert.OutputFormats)
 	if target == "" || s.running || s.picking || a.busy != "" {
+		return
+	}
+	if _, err := a.conversionPDFRequest(s, target); err != nil {
+		a.conversionError(s, err)
 		return
 	}
 	if s.form.writesToLibrary(target) {
@@ -276,14 +351,28 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 		return
 	}
 	source := s.form.selectedSource()
+	if source == "PDF" && s.form.pdfAI && a.pdfAIEdit.saving {
+		return
+	}
 	if len(pages) > 0 && source != "PDF" || len(pages) == 0 && !slices.Contains(bookconvert.OutputFormats(source), target) {
 		return
 	}
-	req := s.form.requestOptions(target)
+	req, err := a.conversionPDFRequest(s, target)
+	if err != nil {
+		a.conversionError(s, err)
+		return
+	}
 	req.Input, req.Output, req.Pages = s.local, output, pages
+	store, keyID := a.secrets, a.settings.PDFAI.KeyID
+	reviewWorkspace := ""
+	if s.pdf.open {
+		reviewWorkspace = s.workspace
+	}
 	s.form.err = ""
 	s.running = true
 	s.workGen++
+	s.cancelWorkspaceLoad()
+	job := s.workGen
 	if s.loadPage != nil {
 		s.loadPage()
 		s.loadPage = nil
@@ -296,7 +385,7 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 	engine, home := a.conversionEngine, a.conversionHome
 	progress := &conversionProgress{onPage: func(done, total int) {
 		a.post(func() {
-			if a.conversion == s && s.running {
+			if a.conversion == s && s.running && s.workGen == job {
 				a.busyDone, a.busyTotal = done, total
 			}
 		})
@@ -308,7 +397,14 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 		if source == "PDF" {
 			pdfFile, err = s.pdfPath()
 			if err == nil {
-				req.Workspace, err = conversionWorkspace(home, pdfFile)
+				req.Workspace, err = conversionRequestWorkspace(home, pdfFile, req)
+			}
+			if err == nil && reviewWorkspace != "" && req.Workspace != reviewWorkspace {
+				req.Workspace = ""
+				err = errors.New(locales.ConversionPdfWorkspaceChanged())
+			}
+			if err == nil && req.PDFAI != nil {
+				req.PDFAIKey, err = pdfAIKey(store, keyID)
 			}
 		}
 		var out bookconvert.Result
@@ -320,8 +416,9 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 			}
 		}
 		var summary bookconvert.PDFWorkspaceSummary
-		if req.Workspace != "" {
-			summary, _ = bookconvert.ReadPDFWorkspace(context.Background(), req.Workspace)
+		recognition := req.PDFRecognition()
+		if req.Workspace != "" && (len(pages) > 0 || err != nil) {
+			summary, _ = bookconvert.ReadPDFWorkspace(context.Background(), req.Workspace, recognition)
 		}
 		close(done)
 		a.post(func() {
@@ -331,7 +428,7 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 				return
 			}
 			if summary.Total > 0 {
-				a.showConversionWorkspace(s, pdfFile, req.Workspace, summary)
+				a.showConversionWorkspace(s, pdfFile, req.Workspace, recognition, summary)
 			}
 			if err != nil {
 				if errors.Is(err, context.Canceled) {
@@ -361,6 +458,7 @@ func (a *App) ShutdownConversion() {
 	if s == nil {
 		return
 	}
+	s.cancelWorkspaceLoad()
 	if s.loadPage != nil {
 		s.loadPage()
 	}
@@ -407,11 +505,14 @@ func (a *App) openConversionPDF(s *conversionSession) {
 		return
 	}
 	page := s.pdf.page
-	if page < 1 && len(s.pdf.summary.Saved) > 0 {
-		page = s.pdf.summary.Saved[0]
+	if page < 1 || page > s.pdf.summary.Total {
+		page = 1
+		if saved := s.pdf.summary.Saved; len(saved) > 0 {
+			page = saved[0]
+		}
 	}
 	s.pdf.title, s.pdf.open, s.form.open = s.form.title, true, false
-	a.loadConversionPDFPage(s, max(1, page))
+	a.loadConversionPDFPage(s, page)
 }
 
 func (a *App) backToConversion(s *conversionSession) {
@@ -438,10 +539,11 @@ func (a *App) loadConversionPDFPage(s *conversionSession, page int) {
 	s.pdf.preview = nil
 	s.pdf.record, s.pdf.loadError, s.pdf.previewError = bookconvert.PDFPage{}, "", ""
 	source, workspace, total := s.pdfSource, s.workspace, s.pdf.summary.Total
+	recognition := s.recognition
 	engine, home := a.conversionEngine, a.conversionHome
 	a.run(func() {
 		defer cancel()
-		record, readErr := bookconvert.ReadPDFPage(workspace, page, total)
+		record, readErr := bookconvert.ReadPDFPage(workspace, page, total, recognition)
 		current := func() bool { return a.conversion == s && s.pdf.open && s.pageGen == gen }
 		publishText := func() {
 			s.pdf.record = record
@@ -460,7 +562,7 @@ func (a *App) loadConversionPDFPage(s *conversionSession, page int) {
 			key, err := conversionWorkspace(home, source)
 			if err != nil {
 				previewErr = err
-			} else if key != workspace {
+			} else if key != workspace && key != filepath.Dir(workspace) {
 				previewErr = calibre.ErrBookChanged
 			} else {
 				preview, previewErr = engine.RenderPDFPreview(ctx, source, page)

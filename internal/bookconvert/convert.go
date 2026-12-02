@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,23 +22,27 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"dalibre/internal/kindleconvert"
+	"dalibre/internal/pdfai"
 	"dalibre/internal/proc"
+	"dalibre/internal/sysproxy"
 )
 
 // Request describes a conversion from a file. Select PDF pages to save or
 // rerun recognition in Workspace without generating an EPUB.
 type Request struct {
-	Input        string `json:"input"`
-	Output       string `json:"output,omitempty"`
-	Workspace    string `json:"workspace,omitempty"`
-	Layout       string `json:"layout,omitempty"`
-	SourceLayout string `json:"sourceLayout,omitempty"`
-	PDFLanguage  string `json:"pdfLanguage,omitempty"`
-	Title        string `json:"title,omitempty"`
-	Author       string `json:"author,omitempty"`
-	Language     string `json:"language,omitempty"`
-	OCR          bool   `json:"ocr,omitempty"`
-	Pages        []int  `json:"pages,omitempty"`
+	Input        string        `json:"input"`
+	Output       string        `json:"output,omitempty"`
+	Workspace    string        `json:"workspace,omitempty"`
+	Layout       string        `json:"layout,omitempty"`
+	SourceLayout string        `json:"sourceLayout,omitempty"`
+	PDFLanguage  string        `json:"pdfLanguage,omitempty"`
+	Title        string        `json:"title,omitempty"`
+	Author       string        `json:"author,omitempty"`
+	Language     string        `json:"language,omitempty"`
+	OCR          bool          `json:"ocr,omitempty"`
+	Pages        []int         `json:"pages,omitempty"`
+	PDFAI        *pdfai.Config `json:"pdfAI,omitempty"`
+	PDFAIKey     string        `json:"-"`
 	sourceFormat string
 }
 
@@ -78,7 +84,9 @@ func OutputFormats(source string) []string {
 	switch source {
 	case "EPUB":
 		return []string{"AZW3", "PDF", "TXT", "EPUB"}
-	case "TXT", "FB2", "PDF", "MOBI", "AZW3":
+	case "PDF":
+		return []string{"EPUB", "TXT", "MD"}
+	case "TXT", "FB2", "MOBI", "AZW3":
 		return []string{"EPUB"}
 	default:
 		return nil
@@ -93,8 +101,16 @@ func (r Request) validate() error {
 	if r.Layout != "" && (from != "EPUB" || to != "EPUB" || !slices.Contains([]string{"horizontal", "vertical-rtl"}, r.Layout)) {
 		return errors.New("output layout requires EPUB → EPUB and must be horizontal or vertical-rtl")
 	}
-	if from != "PDF" && (r.OCR || r.SourceLayout != "" || r.PDFLanguage != "" || r.Workspace != "" || len(r.Pages) > 0) {
+	if from != "PDF" && (r.OCR || r.SourceLayout != "" || r.PDFLanguage != "" || r.Workspace != "" || len(r.Pages) > 0 || r.PDFAI != nil) {
 		return errors.New("PDF options require a PDF source")
+	}
+	if r.PDFAI != nil {
+		if conf, err := pdfai.Prepare(r.PDFAI.Endpoint, r.PDFAI.Model); err != nil || conf != *r.PDFAI {
+			return errors.New("invalid custom API configuration")
+		}
+		if err := pdfai.ValidateKey(r.PDFAIKey); err != nil {
+			return err
+		}
 	}
 	if r.SourceLayout != "" && !slices.Contains([]string{"horizontal", "vertical-rtl"}, r.SourceLayout) {
 		return errors.New("PDF source layout must be horizontal or vertical-rtl")
@@ -282,11 +298,26 @@ func (e Engine) run(ctx context.Context, work string, req Request, progress io.W
 	cmd := exec.CommandContext(ctx, exe, args...)
 	proc.Group(cmd)
 	cmd.Dir, cmd.Stderr = work, progress
+	if req.PDFAI != nil {
+		cmd.Stdin = strings.NewReader(strings.TrimSpace(req.PDFAIKey))
+	}
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
-		return slices.Contains([]string{"ELECTRON_RUN_AS_NODE", "NODE_OPTIONS", "NODE_PATH"}, strings.ToUpper(key))
+		key = strings.ToUpper(key)
+		return slices.Contains([]string{"ELECTRON_RUN_AS_NODE", "NODE_OPTIONS", "NODE_PATH"}, key) ||
+			(req.PDFAI != nil && slices.Contains([]string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY", "NODE_DEBUG", "NODE_DEBUG_NATIVE"}, key))
 	})
+	if req.PDFAI != nil {
+		address, _ := url.Parse(req.PDFAI.Endpoint)
+		proxy, err := sysproxy.Proxy(&http.Request{URL: address})
+		if err != nil {
+			return Result{}, errors.New("invalid system proxy for the custom API")
+		}
+		if proxy != nil {
+			cmd.Env = append(cmd.Env, "NODE_USE_ENV_PROXY=1", "HTTP_PROXY="+proxy.String(), "HTTPS_PROXY="+proxy.String())
+		}
+	}
 	if !printPDF {
 		cmd.Env = append(cmd.Env, "ELECTRON_RUN_AS_NODE=1")
 	}

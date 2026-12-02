@@ -65,8 +65,9 @@ func TestBookTypeEditorAndHomeFilter(t *testing.T) {
 	click(locales.BookTypesTitle())
 	shot(t, view, "book-types-filter")
 	click(locales.FiltersPickerRowLabel("科幻", 1))
-	if a.query.Filter != (catalog.Filter{Kind: catalog.ByBookType, Value: "scienceFiction"}) || len(a.visible()) != 1 || !view.HasText("Dune") {
-		t.Fatalf("science fiction filter %+v, %d books", a.query.Filter, len(a.visible()))
+	click(locales.FiltersPickerDone())
+	if a.facetIndex(catalog.Filter{Kind: catalog.ByBookType, Value: "scienceFiction"}) < 0 || len(a.visible()) != 1 || !view.HasText("Dune") {
+		t.Fatalf("science fiction filters %+v, %d books", a.query.Facets, len(a.visible()))
 	}
 	click(locales.MainSearchLabel())
 	view.Type("Liu")
@@ -79,16 +80,18 @@ func TestBookTypeEditorAndHomeFilter(t *testing.T) {
 	view.Type("地方志")
 	view.Frame()
 	click(locales.FiltersPickerRowLabel("地方志", 1))
-	if a.query.Filter.Value != customID || len(a.visible()) != 1 {
-		t.Fatalf("custom type filter %+v, %d books", a.query.Filter, len(a.visible()))
+	click(locales.FiltersPickerDone())
+	if a.facetIndex(catalog.Filter{Kind: catalog.ByBookType, Value: customID}) < 0 || len(a.visible()) != 1 {
+		t.Fatalf("custom type filters %+v, %d books", a.query.Facets, len(a.visible()))
 	}
 
 	click(locales.FiltersClearAll())
 	click(locales.BookTypesTitle())
 	click(locales.FiltersPickerRowLabel("未分类", len(samples)-1))
+	click(locales.FiltersPickerDone())
 	visible := a.visible()
-	if a.query.Filter != (catalog.Filter{Kind: catalog.ByBookType}) || len(visible) != len(samples)-1 || slices.ContainsFunc(visible, func(b *calibre.Book) bool { return b.ID == id }) {
-		t.Fatalf("uncategorized filter %+v, %d books", a.query.Filter, len(visible))
+	if a.facetIndex(catalog.Filter{Kind: catalog.ByBookType}) < 0 || len(visible) != len(samples)-1 || slices.ContainsFunc(visible, func(b *calibre.Book) bool { return b.ID == id }) {
+		t.Fatalf("uncategorized filters %+v, %d books", a.query.Facets, len(visible))
 	}
 
 	click(locales.FiltersClearAll())

@@ -1,8 +1,10 @@
 """Extract PDF text, recognize scans and render offline page previews."""
 
 import argparse
+from base64 import b64encode
 from contextlib import closing
 from dataclasses import dataclass
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -19,6 +21,7 @@ MODELS = {
 }
 LANGUAGES = {"zh-Hant": "chinese_cht", "ja": "japan"}
 LOW_CONFIDENCE = 0.8
+MAX_AI_IMAGE_BYTES = 2 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -193,6 +196,32 @@ def render_page(page, max_side, dpi):
         return bitmap.to_pil().convert("RGB")
 
 
+def needs_ai_image(page, text, image_type):
+    characters = sum(char.isalnum() for char in text)
+    if not characters:
+        return True
+    if characters >= 24:
+        return False
+    # Treat a small selectable footer over a large scan as a scanned page.
+    width, height = page.get_size()
+    for image in page.get_objects(filter=[image_type], max_depth=3):
+        left, bottom, right, top = image.get_bounds()
+        if (right - left) * (top - bottom) >= width * height * 0.65:
+            return True
+    return False
+
+
+def encode_ai_image(page):
+    with render_page(page, max_side=2400, dpi=216) as image:
+        for quality in (86, 75):
+            with BytesIO() as data:
+                image.save(data, format="JPEG", quality=quality, optimize=True)
+                if data.tell() <= MAX_AI_IMAGE_BYTES:
+                    return b64encode(data.getbuffer()).decode("ascii")
+            image.thumbnail((1800, 1800))
+    raise ValueError("PDF page image exceeds the AI image limit")
+
+
 def save_preview(page, path):
     image = render_page(page, max_side=1100, dpi=120)
     temporary = NamedTemporaryFile(dir=path.parent, prefix=f".{path.stem}-", suffix=".tmp", delete=False)
@@ -309,7 +338,7 @@ def select_pages(value, total):
 
 
 def main(filename, mode, pages=None, preview_dir=None, layout="horizontal", language="auto",
-         continue_on_page_error=False, image_only=False):
+         continue_on_page_error=False, image_only=False, defer_ocr=False):
     try:
         import pypdfium2 as pdfium
     except Exception:
@@ -347,12 +376,18 @@ def main(filename, mode, pages=None, preview_dir=None, layout="horizontal", lang
                                 frame["warning"] = "PAGE_READ"
                     if not image_only:
                         bands = [(0, 1)]
-                        if layout == "vertical-rtl":
+                        if layout == "vertical-rtl" and (mode != "ocr" or not defer_ocr):
                             image = preview_image or render_page(page, max_side=1100, dpi=120)
                             bands = vertical_bands(image)
                         text = "" if mode == "ocr" else native_text(page, layout, bands)
-                        frame["ocr"] = not any(char.isalnum() for char in text)
-                        if frame["ocr"]:
+                        if defer_ocr:
+                            frame["ocr"] = needs_ai_image(page, text, pdfium.raw.FPDF_PAGEOBJ_IMAGE)
+                            if frame["ocr"]:
+                                frame["ocrImage"] = encode_ai_image(page)
+                                text = ""
+                        else:
+                            frame["ocr"] = not any(char.isalnum() for char in text)
+                        if frame["ocr"] and not defer_ocr:
                             if engine is None:
                                 try:
                                     engine = create_ocr(language)
@@ -361,7 +396,7 @@ def main(filename, mode, pages=None, preview_dir=None, layout="horizontal", lang
                                     return 1
                             text, frame["lowConfidence"] = recognize(page, engine, layout, bands)
                         frame["text"] = fold_lines(text)
-                        if tolerate_page_error and "warning" not in frame and not frame["text"].strip():
+                        if tolerate_page_error and not (frame.get("warning") or frame["text"].strip() or frame.get("ocrImage")):
                             frame["warning"] = "EMPTY"
             except Exception:
                 if not tolerate_page_error:
@@ -387,6 +422,7 @@ if __name__ == "__main__":
     parser.add_argument("--pages")
     parser.add_argument("--preview-dir", type=Path)
     parser.add_argument("--continue-on-page-error", action="store_true")
+    parser.add_argument("--defer-ocr", action="store_true")
     parser.add_argument("--image-only", action="store_true")
     parser.add_argument("--layout", choices=("horizontal", "vertical-rtl"), default="horizontal")
     parser.add_argument("--language", choices=("auto", *LANGUAGES), default="auto")
@@ -396,4 +432,4 @@ if __name__ == "__main__":
     if args.image_only and (args.preview_dir is None or not re.fullmatch(r"\d{1,4}", args.pages or "")):
         parser.error("--image-only requires --preview-dir and a single page number")
     raise SystemExit(main(args.filename, args.mode, args.pages, args.preview_dir, args.layout, args.language,
-                          args.continue_on_page_error, args.image_only))
+                          args.continue_on_page_error, args.image_only, args.defer_ocr))

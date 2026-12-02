@@ -4165,6 +4165,76 @@ func (msgs Messages) FiltersNoMatches() string {
 	return Catalog.Format(msgs.locale, "filtersNoMatches", nil)
 }
 
+// FiltersTagMatchLabel says "Tag match"
+// in the language the app shows.
+func FiltersTagMatchLabel() string { return In(i18n.Locale()).FiltersTagMatchLabel() }
+
+// FiltersTagMatchLabel says "Tag match"
+// in the language of msgs.
+func (msgs Messages) FiltersTagMatchLabel() string {
+	return Catalog.Format(msgs.locale, "filtersTagMatchLabel", nil)
+}
+
+// FiltersTagMatchAll says "Match all"
+// in the language the app shows.
+func FiltersTagMatchAll() string { return In(i18n.Locale()).FiltersTagMatchAll() }
+
+// FiltersTagMatchAll says "Match all"
+// in the language of msgs.
+func (msgs Messages) FiltersTagMatchAll() string {
+	return Catalog.Format(msgs.locale, "filtersTagMatchAll", nil)
+}
+
+// FiltersTagMatchAny says "Match any"
+// in the language the app shows.
+func FiltersTagMatchAny() string { return In(i18n.Locale()).FiltersTagMatchAny() }
+
+// FiltersTagMatchAny says "Match any"
+// in the language of msgs.
+func (msgs Messages) FiltersTagMatchAny() string {
+	return Catalog.Format(msgs.locale, "filtersTagMatchAny", nil)
+}
+
+// FiltersTagExpand says "Expand {tag}"
+// in the language the app shows.
+func FiltersTagExpand(tag string) string { return In(i18n.Locale()).FiltersTagExpand(tag) }
+
+// FiltersTagExpand says "Expand {tag}"
+// in the language of msgs.
+func (msgs Messages) FiltersTagExpand(tag string) string {
+	return Catalog.Format(msgs.locale, "filtersTagExpand", map[string]any{"tag": tag})
+}
+
+// FiltersTagCollapse says "Collapse {tag}"
+// in the language the app shows.
+func FiltersTagCollapse(tag string) string { return In(i18n.Locale()).FiltersTagCollapse(tag) }
+
+// FiltersTagCollapse says "Collapse {tag}"
+// in the language of msgs.
+func (msgs Messages) FiltersTagCollapse(tag string) string {
+	return Catalog.Format(msgs.locale, "filtersTagCollapse", map[string]any{"tag": tag})
+}
+
+// FiltersTagInherited says "Included by a selected parent tag"
+// in the language the app shows.
+func FiltersTagInherited() string { return In(i18n.Locale()).FiltersTagInherited() }
+
+// FiltersTagInherited says "Included by a selected parent tag"
+// in the language of msgs.
+func (msgs Messages) FiltersTagInherited() string {
+	return Catalog.Format(msgs.locale, "filtersTagInherited", nil)
+}
+
+// FiltersPickerDone says "Done"
+// in the language the app shows.
+func FiltersPickerDone() string { return In(i18n.Locale()).FiltersPickerDone() }
+
+// FiltersPickerDone says "Done"
+// in the language of msgs.
+func (msgs Messages) FiltersPickerDone() string {
+	return Catalog.Format(msgs.locale, "filtersPickerDone", nil)
+}
+
 // FiltersPickerRowLabel says "{label}, {count, plural, one {# book} other {# books}}"
 // in the language the app shows.
 func FiltersPickerRowLabel(label string, count int) string {
@@ -7409,6 +7479,16 @@ func (msgs Messages) McpHintClaudeDesktop() string {
 	return Catalog.Format(msgs.locale, "mcpHintClaudeDesktop", nil)
 }
 
+// McpHintCodex says "Merge this section into ~/.codex/config.toml and start a new Codex session."
+// in the language the app shows.
+func McpHintCodex() string { return In(i18n.Locale()).McpHintCodex() }
+
+// McpHintCodex says "Merge this section into ~/.codex/config.toml and start a new Codex session."
+// in the language of msgs.
+func (msgs Messages) McpHintCodex() string {
+	return Catalog.Format(msgs.locale, "mcpHintCodex", nil)
+}
+
 // McpHintCursor says "Add it to ~/.cursor/mcp.json."
 // in the language the app shows.
 func McpHintCursor() string { return In(i18n.Locale()).McpHintCursor() }
@@ -7417,6 +7497,16 @@ func McpHintCursor() string { return In(i18n.Locale()).McpHintCursor() }
 // in the language of msgs.
 func (msgs Messages) McpHintCursor() string {
 	return Catalog.Format(msgs.locale, "mcpHintCursor", nil)
+}
+
+// McpHintZCode says "In ZCode, open Settings › MCP Servers › New › JSON. Paste into Full configuration, save and start a new session."
+// in the language the app shows.
+func McpHintZCode() string { return In(i18n.Locale()).McpHintZCode() }
+
+// McpHintZCode says "In ZCode, open Settings › MCP Servers › New › JSON. Paste into Full configuration, save and start a new session."
+// in the language of msgs.
+func (msgs Messages) McpHintZCode() string {
+	return Catalog.Format(msgs.locale, "mcpHintZCode", nil)
 }
 
 // McpHintTrae says "In TRAE, open Settings › MCP › Add › Add manually. Use a local session."
@@ -7497,6 +7587,16 @@ func McpHintCodeBuddy() string { return In(i18n.Locale()).McpHintCodeBuddy() }
 // in the language of msgs.
 func (msgs Messages) McpHintCodeBuddy() string {
 	return Catalog.Format(msgs.locale, "mcpHintCodeBuddy", nil)
+}
+
+// McpHintWorkBuddy says "In WorkBuddy, open Connectors › Custom Connectors › Add MCP. Merge the JSON into the configuration, then trust an…"
+// in the language the app shows.
+func McpHintWorkBuddy() string { return In(i18n.Locale()).McpHintWorkBuddy() }
+
+// McpHintWorkBuddy says "In WorkBuddy, open Connectors › Custom Connectors › Add MCP. Merge the JSON into the configuration, then trust an…"
+// in the language of msgs.
+func (msgs Messages) McpHintWorkBuddy() string {
+	return Catalog.Format(msgs.locale, "mcpHintWorkBuddy", nil)
 }
 
 // McpHintCherryStudio says "In Cherry Studio, open Settings › MCP › MCP Servers › Add › Import from JSON."
@@ -10253,6 +10353,346 @@ func DeviceTransferSwitchBusy() string { return In(i18n.Locale()).DeviceTransfer
 // in the language of msgs.
 func (msgs Messages) DeviceTransferSwitchBusy() string {
 	return Catalog.Format(msgs.locale, "deviceTransferSwitchBusy", nil)
+}
+
+// SettingsSectionPdfAI says "Custom API"
+// in the language the app shows.
+func SettingsSectionPdfAI() string { return In(i18n.Locale()).SettingsSectionPdfAI() }
+
+// SettingsSectionPdfAI says "Custom API"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionPdfAI() string {
+	return Catalog.Format(msgs.locale, "settingsSectionPdfAI", nil)
+}
+
+// PdfAIHelp says "Use this API for PDF recognition and layout. Choose a multimodal model that accepts images or a compatible OCR model."
+// in the language the app shows.
+func PdfAIHelp() string { return In(i18n.Locale()).PdfAIHelp() }
+
+// PdfAIHelp says "Use this API for PDF recognition and layout. Choose a multimodal model that accepts images or a compatible OCR model."
+// in the language of msgs.
+func (msgs Messages) PdfAIHelp() string {
+	return Catalog.Format(msgs.locale, "pdfAIHelp", nil)
+}
+
+// PdfAIBaseURL says "API address"
+// in the language the app shows.
+func PdfAIBaseURL() string { return In(i18n.Locale()).PdfAIBaseURL() }
+
+// PdfAIBaseURL says "API address"
+// in the language of msgs.
+func (msgs Messages) PdfAIBaseURL() string {
+	return Catalog.Format(msgs.locale, "pdfAIBaseURL", nil)
+}
+
+// PdfAIModel says "Model name"
+// in the language the app shows.
+func PdfAIModel() string { return In(i18n.Locale()).PdfAIModel() }
+
+// PdfAIModel says "Model name"
+// in the language of msgs.
+func (msgs Messages) PdfAIModel() string {
+	return Catalog.Format(msgs.locale, "pdfAIModel", nil)
+}
+
+// PdfAIKey says "API Key"
+// in the language the app shows.
+func PdfAIKey() string { return In(i18n.Locale()).PdfAIKey() }
+
+// PdfAIKey says "API Key"
+// in the language of msgs.
+func (msgs Messages) PdfAIKey() string {
+	return Catalog.Format(msgs.locale, "pdfAIKey", nil)
+}
+
+// PdfAIKeySaved says "A key is saved. Enter a new value to replace it."
+// in the language the app shows.
+func PdfAIKeySaved() string { return In(i18n.Locale()).PdfAIKeySaved() }
+
+// PdfAIKeySaved says "A key is saved. Enter a new value to replace it."
+// in the language of msgs.
+func (msgs Messages) PdfAIKeySaved() string {
+	return Catalog.Format(msgs.locale, "pdfAIKeySaved", nil)
+}
+
+// PdfAIKeyOptional says "Optional for services that do not require a key"
+// in the language the app shows.
+func PdfAIKeyOptional() string { return In(i18n.Locale()).PdfAIKeyOptional() }
+
+// PdfAIKeyOptional says "Optional for services that do not require a key"
+// in the language of msgs.
+func (msgs Messages) PdfAIKeyOptional() string {
+	return Catalog.Format(msgs.locale, "pdfAIKeyOptional", nil)
+}
+
+// PdfAISave says "Save configuration"
+// in the language the app shows.
+func PdfAISave() string { return In(i18n.Locale()).PdfAISave() }
+
+// PdfAISave says "Save configuration"
+// in the language of msgs.
+func (msgs Messages) PdfAISave() string {
+	return Catalog.Format(msgs.locale, "pdfAISave", nil)
+}
+
+// PdfAITest says "Test connection"
+// in the language the app shows.
+func PdfAITest() string { return In(i18n.Locale()).PdfAITest() }
+
+// PdfAITest says "Test connection"
+// in the language of msgs.
+func (msgs Messages) PdfAITest() string {
+	return Catalog.Format(msgs.locale, "pdfAITest", nil)
+}
+
+// PdfAIClearKey says "Clear key"
+// in the language the app shows.
+func PdfAIClearKey() string { return In(i18n.Locale()).PdfAIClearKey() }
+
+// PdfAIClearKey says "Clear key"
+// in the language of msgs.
+func (msgs Messages) PdfAIClearKey() string {
+	return Catalog.Format(msgs.locale, "pdfAIClearKey", nil)
+}
+
+// PdfAITestHint says "The connection test sends a sample image to your configured service."
+// in the language the app shows.
+func PdfAITestHint() string { return In(i18n.Locale()).PdfAITestHint() }
+
+// PdfAITestHint says "The connection test sends a sample image to your configured service."
+// in the language of msgs.
+func (msgs Messages) PdfAITestHint() string {
+	return Catalog.Format(msgs.locale, "pdfAITestHint", nil)
+}
+
+// PdfAISaved says "API configuration saved."
+// in the language the app shows.
+func PdfAISaved() string { return In(i18n.Locale()).PdfAISaved() }
+
+// PdfAISaved says "API configuration saved."
+// in the language of msgs.
+func (msgs Messages) PdfAISaved() string {
+	return Catalog.Format(msgs.locale, "pdfAISaved", nil)
+}
+
+// PdfAICleared says "API Key cleared."
+// in the language the app shows.
+func PdfAICleared() string { return In(i18n.Locale()).PdfAICleared() }
+
+// PdfAICleared says "API Key cleared."
+// in the language of msgs.
+func (msgs Messages) PdfAICleared() string {
+	return Catalog.Format(msgs.locale, "pdfAICleared", nil)
+}
+
+// PdfAITestSuccess says "Connected. The model read the sample image."
+// in the language the app shows.
+func PdfAITestSuccess() string { return In(i18n.Locale()).PdfAITestSuccess() }
+
+// PdfAITestSuccess says "Connected. The model read the sample image."
+// in the language of msgs.
+func (msgs Messages) PdfAITestSuccess() string {
+	return Catalog.Format(msgs.locale, "pdfAITestSuccess", nil)
+}
+
+// PdfAIInvalidURL says "Enter a valid HTTPS API address. HTTP is supported for services on this computer."
+// in the language the app shows.
+func PdfAIInvalidURL() string { return In(i18n.Locale()).PdfAIInvalidURL() }
+
+// PdfAIInvalidURL says "Enter a valid HTTPS API address. HTTP is supported for services on this computer."
+// in the language of msgs.
+func (msgs Messages) PdfAIInvalidURL() string {
+	return Catalog.Format(msgs.locale, "pdfAIInvalidURL", nil)
+}
+
+// PdfAIInvalidModel says "Enter a valid model name."
+// in the language the app shows.
+func PdfAIInvalidModel() string { return In(i18n.Locale()).PdfAIInvalidModel() }
+
+// PdfAIInvalidModel says "Enter a valid model name."
+// in the language of msgs.
+func (msgs Messages) PdfAIInvalidModel() string {
+	return Catalog.Format(msgs.locale, "pdfAIInvalidModel", nil)
+}
+
+// PdfAIInvalidKey says "Enter a valid API Key."
+// in the language the app shows.
+func PdfAIInvalidKey() string { return In(i18n.Locale()).PdfAIInvalidKey() }
+
+// PdfAIInvalidKey says "Enter a valid API Key."
+// in the language of msgs.
+func (msgs Messages) PdfAIInvalidKey() string {
+	return Catalog.Format(msgs.locale, "pdfAIInvalidKey", nil)
+}
+
+// PdfAIKeyStoreError says "Could not access the API Key in the system credential store."
+// in the language the app shows.
+func PdfAIKeyStoreError() string { return In(i18n.Locale()).PdfAIKeyStoreError() }
+
+// PdfAIKeyStoreError says "Could not access the API Key in the system credential store."
+// in the language of msgs.
+func (msgs Messages) PdfAIKeyStoreError() string {
+	return Catalog.Format(msgs.locale, "pdfAIKeyStoreError", nil)
+}
+
+// PdfAISaveError says "Could not save the API configuration."
+// in the language the app shows.
+func PdfAISaveError() string { return In(i18n.Locale()).PdfAISaveError() }
+
+// PdfAISaveError says "Could not save the API configuration."
+// in the language of msgs.
+func (msgs Messages) PdfAISaveError() string {
+	return Catalog.Format(msgs.locale, "pdfAISaveError", nil)
+}
+
+// PdfAICleanupError says "The configuration was saved, but the previous key could not be removed from the credential store."
+// in the language the app shows.
+func PdfAICleanupError() string { return In(i18n.Locale()).PdfAICleanupError() }
+
+// PdfAICleanupError says "The configuration was saved, but the previous key could not be removed from the credential store."
+// in the language of msgs.
+func (msgs Messages) PdfAICleanupError() string {
+	return Catalog.Format(msgs.locale, "pdfAICleanupError", nil)
+}
+
+// PdfAIUnauthorized says "The API rejected the key or does not allow access to this model."
+// in the language the app shows.
+func PdfAIUnauthorized() string { return In(i18n.Locale()).PdfAIUnauthorized() }
+
+// PdfAIUnauthorized says "The API rejected the key or does not allow access to this model."
+// in the language of msgs.
+func (msgs Messages) PdfAIUnauthorized() string {
+	return Catalog.Format(msgs.locale, "pdfAIUnauthorized", nil)
+}
+
+// PdfAIRateLimited says "The API rate limit was reached. Try again later."
+// in the language the app shows.
+func PdfAIRateLimited() string { return In(i18n.Locale()).PdfAIRateLimited() }
+
+// PdfAIRateLimited says "The API rate limit was reached. Try again later."
+// in the language of msgs.
+func (msgs Messages) PdfAIRateLimited() string {
+	return Catalog.Format(msgs.locale, "pdfAIRateLimited", nil)
+}
+
+// PdfAIImageUnsupported says "The model could not read the sample image. Check that it accepts images."
+// in the language the app shows.
+func PdfAIImageUnsupported() string { return In(i18n.Locale()).PdfAIImageUnsupported() }
+
+// PdfAIImageUnsupported says "The model could not read the sample image. Check that it accepts images."
+// in the language of msgs.
+func (msgs Messages) PdfAIImageUnsupported() string {
+	return Catalog.Format(msgs.locale, "pdfAIImageUnsupported", nil)
+}
+
+// PdfAIInvalidResponse says "The API returned an unexpected response. Check the service address and model."
+// in the language the app shows.
+func PdfAIInvalidResponse() string { return In(i18n.Locale()).PdfAIInvalidResponse() }
+
+// PdfAIInvalidResponse says "The API returned an unexpected response. Check the service address and model."
+// in the language of msgs.
+func (msgs Messages) PdfAIInvalidResponse() string {
+	return Catalog.Format(msgs.locale, "pdfAIInvalidResponse", nil)
+}
+
+// PdfAITimeout says "The API connection test timed out."
+// in the language the app shows.
+func PdfAITimeout() string { return In(i18n.Locale()).PdfAITimeout() }
+
+// PdfAITimeout says "The API connection test timed out."
+// in the language of msgs.
+func (msgs Messages) PdfAITimeout() string {
+	return Catalog.Format(msgs.locale, "pdfAITimeout", nil)
+}
+
+// PdfAIConnectionFailed says "Could not connect to the configured API. Check the service address and connection."
+// in the language the app shows.
+func PdfAIConnectionFailed() string { return In(i18n.Locale()).PdfAIConnectionFailed() }
+
+// PdfAIConnectionFailed says "Could not connect to the configured API. Check the service address and connection."
+// in the language of msgs.
+func (msgs Messages) PdfAIConnectionFailed() string {
+	return Catalog.Format(msgs.locale, "pdfAIConnectionFailed", nil)
+}
+
+// ConversionPdfMethod says "Processing method"
+// in the language the app shows.
+func ConversionPdfMethod() string { return In(i18n.Locale()).ConversionPdfMethod() }
+
+// ConversionPdfMethod says "Processing method"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfMethod() string {
+	return Catalog.Format(msgs.locale, "conversionPdfMethod", nil)
+}
+
+// ConversionPdfLocal says "Local conversion"
+// in the language the app shows.
+func ConversionPdfLocal() string { return In(i18n.Locale()).ConversionPdfLocal() }
+
+// ConversionPdfLocal says "Local conversion"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfLocal() string {
+	return Catalog.Format(msgs.locale, "conversionPdfLocal", nil)
+}
+
+// ConversionPdfAI says "Custom AI"
+// in the language the app shows.
+func ConversionPdfAI() string { return In(i18n.Locale()).ConversionPdfAI() }
+
+// ConversionPdfAI says "Custom AI"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfAI() string {
+	return Catalog.Format(msgs.locale, "conversionPdfAI", nil)
+}
+
+// ConversionPdfAIModel says "Model · {model}"
+// in the language the app shows.
+func ConversionPdfAIModel(model string) string { return In(i18n.Locale()).ConversionPdfAIModel(model) }
+
+// ConversionPdfAIModel says "Model · {model}"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfAIModel(model string) string {
+	return Catalog.Format(msgs.locale, "conversionPdfAIModel", map[string]any{"model": model})
+}
+
+// ConversionPdfAIConfigure says "Open Custom API settings"
+// in the language the app shows.
+func ConversionPdfAIConfigure() string { return In(i18n.Locale()).ConversionPdfAIConfigure() }
+
+// ConversionPdfAIConfigure says "Open Custom API settings"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfAIConfigure() string {
+	return Catalog.Format(msgs.locale, "conversionPdfAIConfigure", nil)
+}
+
+// ConversionPdfAIUpload says "Pages that require recognition are sent as images to the configured service."
+// in the language the app shows.
+func ConversionPdfAIUpload() string { return In(i18n.Locale()).ConversionPdfAIUpload() }
+
+// ConversionPdfAIUpload says "Pages that require recognition are sent as images to the configured service."
+// in the language of msgs.
+func (msgs Messages) ConversionPdfAIUpload() string {
+	return Catalog.Format(msgs.locale, "conversionPdfAIUpload", nil)
+}
+
+// ConversionPdfWorkspaceChanged says "The PDF or recognition settings changed. Return to conversion and run another preview."
+// in the language the app shows.
+func ConversionPdfWorkspaceChanged() string { return In(i18n.Locale()).ConversionPdfWorkspaceChanged() }
+
+// ConversionPdfWorkspaceChanged says "The PDF or recognition settings changed. Return to conversion and run another preview."
+// in the language of msgs.
+func (msgs Messages) ConversionPdfWorkspaceChanged() string {
+	return Catalog.Format(msgs.locale, "conversionPdfWorkspaceChanged", nil)
+}
+
+// PdfReviewAI says "Custom AI"
+// in the language the app shows.
+func PdfReviewAI() string { return In(i18n.Locale()).PdfReviewAI() }
+
+// PdfReviewAI says "Custom AI"
+// in the language of msgs.
+func (msgs Messages) PdfReviewAI() string {
+	return Catalog.Format(msgs.locale, "pdfReviewAI", nil)
 }
 
 // ConversionTitle says "Convert book…"

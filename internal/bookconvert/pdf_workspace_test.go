@@ -39,28 +39,38 @@ func TestPDFWorkspaceReview(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	summary, err := ReadPDFWorkspace(t.Context(), workspace)
-	if err != nil || summary.Total != 4 || !slices.Equal(summary.Saved, []int{1, 2}) || !slices.Equal(summary.ReviewPages, []int{2, 3, 4}) {
+	defaultRecognition := (Request{}).PDFRecognition()
+	verticalRecognition := (Request{SourceLayout: "vertical-rtl", PDFLanguage: "ja", OCR: true}).PDFRecognition()
+	summary, err := ReadPDFWorkspace(t.Context(), workspace, defaultRecognition)
+	if err != nil || summary.Total != 4 || !slices.Equal(summary.Saved, []int{1}) || !slices.Equal(summary.ReviewPages, []int{2, 3, 4}) {
 		t.Fatalf("summary = %+v, err = %v", summary, err)
 	}
-	first, err := ReadPDFPage(workspace, 1, summary.Total)
+	vertical, err := ReadPDFWorkspace(t.Context(), workspace, verticalRecognition)
+	if err != nil || !slices.Equal(vertical.Saved, []int{2}) {
+		t.Fatalf("vertical summary = %+v, err = %v", vertical, err)
+	}
+	first, err := ReadPDFPage(workspace, 1, summary.Total, defaultRecognition)
 	if err != nil || !first.Available || first.Text != "第一頁" || first.Preview == nil || first.Preview.Bounds().Dy() != 35 {
 		t.Fatalf("page 1 = %+v, err = %v", first, err)
 	}
-	second, err := ReadPDFPage(workspace, 2, summary.Total)
+	second, err := ReadPDFPage(workspace, 2, summary.Total, verticalRecognition)
 	if err != nil || !second.Available || second.Text != "二ページ" || second.Preview != nil || second.PreviewError == nil {
 		t.Fatalf("page 2 = %+v, err = %v", second, err)
 	}
-	third, err := ReadPDFPage(workspace, 3, summary.Total)
+	incompatible, err := ReadPDFPage(workspace, 1, summary.Total, verticalRecognition)
+	if err != nil || incompatible.Available || incompatible.Text != "" || incompatible.Preview == nil {
+		t.Fatalf("incompatible page = %+v, err = %v", incompatible, err)
+	}
+	third, err := ReadPDFPage(workspace, 3, summary.Total, defaultRecognition)
 	if err != nil || third.Number != 3 || third.Available || third.PreviewError != nil {
 		t.Fatalf("page 3 = %+v, err = %v", third, err)
 	}
-	if _, err := ReadPDFPage(workspace, 4, summary.Total); err == nil {
+	if _, err := ReadPDFPage(workspace, 4, summary.Total, defaultRecognition); err == nil {
 		t.Fatal("accepted mismatched physical page number")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := ReadPDFWorkspace(ctx, workspace); !errors.Is(err, context.Canceled) {
+	if _, err := ReadPDFWorkspace(ctx, workspace, defaultRecognition); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled summary error = %v", err)
 	}
 }

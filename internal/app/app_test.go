@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -137,6 +138,55 @@ func TestSelectShowsDetails(t *testing.T) {
 	shot(t, tt, "detail")
 }
 
+func TestReloadCoalescesQueuedSnapshots(t *testing.T) {
+	a := newTestApp(t)
+	book := a.byID[bookID(t, a, "Dune")]
+	details, err := a.lib.Details(book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata := book.Metadata(details)
+	metadata.Tags = []string{"Updated/Branch"}
+	var posts []func()
+	a.post = func(fn func()) { posts = append(posts, fn) }
+	a.toggleFacet(catalog.Filter{Kind: catalog.ByTag, Value: "Updated"})
+	var completions []int
+	a.reload(func() { completions = append(completions, len(a.visible())) })
+	if err := a.lib.UpdateMetadata(book.ID, metadata); err != nil {
+		t.Fatal(err)
+	}
+	a.reload(nil)
+	a.reload(func() { completions = append(completions, len(a.visible())) })
+	if len(posts) != 1 {
+		t.Fatalf("posted %d snapshots, want one in flight", len(posts))
+	}
+	posts[0]()
+	if len(posts) != 2 || !slices.Equal(completions, []int{0}) {
+		t.Fatalf("first snapshot posted %d callbacks, result sizes %v", len(posts), completions)
+	}
+	posts[1]()
+	if !slices.Equal(completions, []int{0, 1}) || a.reloading != nil {
+		t.Fatalf("completed result sizes %v, reload in flight: %v", completions, a.reloading != nil)
+	}
+}
+
+func TestLibraryIgnoresDetailResponseAfterReload(t *testing.T) {
+	a := newTestApp(t)
+	book := a.byID[bookID(t, a, "Dune")]
+	var posts []func()
+	a.post = func(fn func()) { posts = append(posts, fn) }
+	a.detailsOf(book)
+	a.reload(nil)
+	if len(posts) != 2 {
+		t.Fatalf("posted %d callbacks, want two", len(posts))
+	}
+	posts[1]()
+	posts[0]()
+	if a.details[book.ID] != nil {
+		t.Fatal("a detail response from the old snapshot was retained")
+	}
+}
+
 func TestBookDetailDoubanLink(t *testing.T) {
 	a := newTestApp(t)
 	b := a.byID[bookID(t, a, "Dune")]
@@ -193,8 +243,9 @@ func TestSearchAndFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.query.Filter.Value != "EPUB" || len(a.visible()) != len(samples) {
-		t.Errorf("format filter %+v shows %d", a.query.Filter, len(a.visible()))
+	format := catalog.Filter{Kind: catalog.ByFormat, Value: "EPUB"}
+	if !slices.Equal(a.query.Facets, []catalog.Filter{format}) || len(a.visible()) != len(samples) {
+		t.Errorf("format filter %+v shows %d", a.query.Facets, len(a.visible()))
 	}
 	// The author chip's picker.
 	if err := tt.Click("Author"); err != nil {
@@ -206,8 +257,9 @@ func TestSearchAndFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.query.Filter != (catalog.Filter{Kind: catalog.ByAuthor, Value: "Liu Cixin"}) || len(a.visible()) != 2 {
-		t.Errorf("author filter %+v shows %d", a.query.Filter, len(a.visible()))
+	author := catalog.Filter{Kind: catalog.ByAuthor, Value: "Liu Cixin"}
+	if !slices.Equal(a.query.Facets, []catalog.Filter{format, author}) || len(a.visible()) != 2 {
+		t.Errorf("author and format filters %+v show %d", a.query.Facets, len(a.visible()))
 	}
 	if !tt.HasText("Author: Liu Cixin") {
 		t.Errorf("active chip missing: %q", tt.Texts())

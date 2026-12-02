@@ -181,10 +181,10 @@ func (a *App) sidebar(c *ui.Context) {
 			}
 			defer a.getBooksNav(c)
 			ui.Column(c).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
-				a.navItem(c, "all", icons.Library, locales.MainNavAllBooks(), a.counts.All, a.page == pageLibrary && a.query.Shelf == catalog.AllBooks && a.query.Filter.Kind == catalog.NoFilter, nil, func() {
+				a.navItem(c, "all", icons.Library, locales.MainNavAllBooks(), a.counts.All, a.page == pageLibrary && a.query.Shelf == catalog.AllBooks && len(a.query.Facets) == 0, nil, func() {
 					a.setQuery(catalog.AllBooks, catalog.Filter{})
 				})
-				a.navItem(c, "recent", icons.Clock, locales.MainNavRecentlyAdded(), a.counts.Recent, a.page == pageLibrary && a.query.Shelf == catalog.RecentlyAdded && a.query.Filter.Kind == catalog.NoFilter, nil, func() {
+				a.navItem(c, "recent", icons.Clock, locales.MainNavRecentlyAdded(), a.counts.Recent, a.page == pageLibrary && a.query.Shelf == catalog.RecentlyAdded, nil, func() {
 					a.setQuery(catalog.RecentlyAdded, catalog.Filter{})
 				})
 				a.navItem(c, "batch", icons.Folder, locales.BatchInbox(), 0, a.page == pageBatch, nil, a.openBatches)
@@ -205,10 +205,63 @@ func (a *App) sidebar(c *ui.Context) {
 }
 
 func (a *App) setQuery(shelf catalog.Shelf, f catalog.Filter) {
+	a.query.Shelf, a.query.Filter = shelf, catalog.Filter{}
+	a.query.Facets, a.query.MatchAnyTag = nil, false
+	if f.Kind != catalog.NoFilter {
+		a.query.Facets = []catalog.Filter{f}
+	}
+	clear(a.pickerOpen[:])
+	a.pickerQuery = ""
+	a.showLibraryQuery()
+}
+
+func (a *App) facetIndex(f catalog.Filter) int {
+	return slices.IndexFunc(a.query.Facets, func(selected catalog.Filter) bool {
+		if selected == f {
+			return true
+		}
+		return f.Kind == catalog.ByTag && selected.Kind == catalog.ByTag &&
+			catalog.TagContains(f.Value, selected.Value) && catalog.TagContains(selected.Value, f.Value)
+	})
+}
+
+func (a *App) toggleFacet(f catalog.Filter) {
+	index := a.facetIndex(f)
+	if index < 0 && a.inheritedTag(f) {
+		return
+	}
+	// Keep slices already stored in the shown query's cache key immutable.
+	facets := slices.Clone(a.query.Facets)
+	if index < 0 {
+		if f.Kind == catalog.ByTag {
+			facets = slices.DeleteFunc(facets, func(selected catalog.Filter) bool {
+				return selected.Kind == catalog.ByTag && catalog.TagContains(f.Value, selected.Value)
+			})
+		}
+		facets = append(facets, f)
+	} else {
+		facets = slices.Delete(facets, index, index+1)
+	}
+	a.query.Facets = facets
+	a.showLibraryQuery()
+}
+
+func (a *App) setTagMatchMode(matchAny bool) {
+	if a.query.MatchAnyTag == matchAny {
+		return
+	}
+	a.query.MatchAnyTag = matchAny
+	a.showLibraryQuery()
+}
+
+func (a *App) showLibraryQuery() {
 	a.page = pageLibrary
 	a.closeResults()
-	a.query.Shelf, a.query.Filter = shelf, f
-	a.curID = 0
+	a.clearLibrarySelection()
+}
+
+func (a *App) clearLibrarySelection() {
+	a.curID, a.cur, a.curAt = 0, -1, -1
 	a.chosen.Clear()
 }
 
@@ -288,9 +341,10 @@ func (a *App) navSection(c *ui.Context, key, title string, kind catalog.FilterKi
 			if kind == catalog.ByLanguage {
 				label = languageName(value)
 			}
-			sel := a.query.Filter == catalog.Filter{Kind: kind, Value: value}
+			f := catalog.Filter{Kind: kind, Value: value}
+			sel := a.facetIndex(f) >= 0
 			a.navItem(c, key+":"+value, icon, label, it.N, sel, col, func() {
-				a.setQuery(catalog.AllBooks, catalog.Filter{Kind: kind, Value: value})
+				a.toggleFacet(f)
 			})
 		}
 	})
@@ -499,7 +553,7 @@ func (a *App) toolbar(c *ui.Context) {
 
 // listControls are the toolbar's search, layout, and sort controls.
 func (a *App) listControls(c *ui.Context) {
-	a.queryControls(c, &a.query, a.saveSettings, func() { a.curID = 0 })
+	a.queryControls(c, &a.query, a.saveSettings, a.clearLibrarySelection)
 }
 
 // queryControls are the search field, layout, and sort order of the
@@ -533,19 +587,21 @@ func (a *App) queryControls(c *ui.Context, q *catalog.Query, sorted, searched fu
 }
 
 func (a *App) viewTitle() string {
-	f := a.query.Filter
-	switch f.Kind {
-	case catalog.ByLanguage:
-		return languageName(f.Value)
-	case catalog.ByBookType:
-		return a.bookTypeLabel(f.Value)
-	case catalog.NoFilter:
-		if a.query.Shelf == catalog.RecentlyAdded {
-			return locales.MainNavRecentlyAdded()
-		}
-		return locales.MainNavAllBooks()
+	if a.query.Shelf == catalog.RecentlyAdded {
+		return locales.MainNavRecentlyAdded()
 	}
-	return f.Value
+	if len(a.query.Facets) == 1 {
+		f := a.query.Facets[0]
+		switch f.Kind {
+		case catalog.ByLanguage:
+			return languageName(f.Value)
+		case catalog.ByBookType:
+			return a.bookTypeLabel(f.Value)
+		default:
+			return f.Value
+		}
+	}
+	return locales.MainNavAllBooks()
 }
 
 // viewToggle is the ViewToggle component for the book layout.
@@ -676,8 +732,12 @@ func (a *App) emptyState(c *ui.Context) {
 		ui.Text(c, locales.MainNoMatchTitle()).FontWeight(600).FontSize(18)
 		ui.Text(c, locales.MainNoMatchHint()).TextColor(pal().TextSecondary)
 		if widgets.Button(c, widgets.Secondary, nil, locales.MainClearFilters()).Margin(theme.Space8, 0, 0, 0).Clicked() {
+			shelf := catalog.AllBooks
+			if a.query.Search != "" || len(a.query.Facets) > 0 {
+				shelf = a.query.Shelf
+			}
 			a.query.Search = ""
-			a.setQuery(catalog.AllBooks, catalog.Filter{})
+			a.setQuery(shelf, catalog.Filter{})
 		}
 	})
 }

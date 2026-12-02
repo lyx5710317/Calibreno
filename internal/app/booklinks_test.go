@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/internal/calibre"
+	"dalibre/internal/catalog"
 )
 
 func TestParseBookLink(t *testing.T) {
@@ -63,18 +64,24 @@ func TestOpenBookLink(t *testing.T) {
 	picnic := findBook(t, a, "Roadside Picnic")
 	a.openLibrary(first)
 
-	// The open library: the search is cleared and the book chosen.
+	// The open library: clear the search and filters to show the linked book.
 	a.query.Search = "zzz"
+	a.query.Facets = []catalog.Filter{{Kind: catalog.ByTag, Value: "Fantasy"}}
+	a.query.MatchAnyTag = true
 	a.openLink(bookRef{library: firstID, book: dune.ID}.String())
-	if a.curID != dune.ID || a.query.Search != "" || len(a.toasts) != 0 {
-		t.Fatalf("same library: cur %d, search %q, toasts %v", a.curID, a.query.Search, a.toasts)
+	if a.curID != dune.ID || a.query.Search != "" || len(a.query.Facets) != 0 || a.query.MatchAnyTag || len(a.toasts) != 0 {
+		t.Fatalf("same library: cur %d, query %+v, toasts %v", a.curID, a.query, a.toasts)
 	}
 
 	// A legacy link opens another known library and chooses its book.
+	a.tagPickerExpanded = map[string]bool{"fantasy": true}
 	link := bookRef{library: otherID, book: picnic.ID}.String()
 	a.openLink(strings.Replace(link, LinkScheme, LegacyLinkScheme, 1))
 	if a.lib == nil || a.lib.Root != other || a.byID[a.curID] == nil || a.byID[a.curID].Title != "Roadside Picnic" {
 		t.Fatalf("other library: open %v, cur %d", a.lib, a.curID)
+	}
+	if len(a.tagPickerExpanded) != 0 {
+		t.Fatal("old tag branches stayed expanded after opening another library")
 	}
 	if a.linkWait != (bookRef{}) {
 		t.Errorf("link still waiting: %+v", a.linkWait)

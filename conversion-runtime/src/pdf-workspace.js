@@ -11,6 +11,10 @@ function needsReview(record) {
   return !record || record.warning === 'PAGE_READ' || Boolean(record.lowConfidence?.length) || record.ai === 'fallback';
 }
 
+function matchesRecognitionSettings(record, { layout, language, ocr }) {
+  return record.layout === layout && record.language === language && record.forceOcr === ocr;
+}
+
 async function readRecord(file, limit) {
   try {
     const info = await lstat(file);
@@ -104,13 +108,16 @@ export function createPdfWorkspaces(dataDir) {
     return { ...info, saved, reviewPages };
   }
 
-  async function loadPages(id, info, signal) {
+  async function loadPages(id, info, recognition, signal) {
     const pages = [];
     let bytes = 0;
     for (let page = 1; page <= info.total; page++) {
       signal.throwIfAborted();
       const record = await loadPage(id, page, info.total);
       if (!record) throw new Error(`PDF 第 ${page} 页还没有识别结果，重跑此页后再导出。`);
+      if (record.warning === 'PAGE_READ' || !matchesRecognitionSettings(record, recognition)) {
+        throw new Error(`PDF 第 ${page} 页没有适用于当前设置的识别结果，请重跑此页后再导出。`);
+      }
       bytes += Buffer.byteLength(record.rawText) + Buffer.byteLength(record.text);
       if (bytes > maxWorkspaceText) throw new Error('PDF 的逐页文字超过导出大小限制，请拆分原文件。');
       pages.push(record);
@@ -118,13 +125,13 @@ export function createPdfWorkspaces(dataDir) {
     return pages;
   }
 
-  async function missingPages(id, info, signal) {
+  async function missingPages(id, info, recognition, signal) {
     const missing = [];
     let bytes = 0;
     for (let page = 1; page <= info.total; page++) {
       signal.throwIfAborted();
       const record = await loadPage(id, page, info.total).catch(() => null);
-      if (!record || record.warning === 'PAGE_READ') {
+      if (!record || record.warning === 'PAGE_READ' || !matchesRecognitionSettings(record, recognition)) {
         missing.push(page);
         continue;
       }

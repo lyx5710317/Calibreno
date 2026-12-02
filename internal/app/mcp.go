@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,10 +24,11 @@ import (
 
 // mcpState is the MCP server, while it runs or failed to start.
 type mcpState struct {
-	server *http.Server
-	mcp    *mcp.Server
-	port   int
-	err    error
+	server   *http.Server
+	listener net.Listener
+	mcp      *mcp.Server
+	port     int
+	err      error
 }
 
 // applyMCP starts, stops or restarts the MCP server to match the
@@ -38,49 +40,40 @@ func (a *App) applyMCP() {
 		a.saveSettings()
 	}
 	port := cfg.ServerPort()
-	if cur := a.mcpSrv; cur != nil && cur.server != nil {
-		if cfg.On && cur.port == port {
-			cur.mcp.SetAllowChanges(cfg.AllowsChanges())
-			cur.mcp.SetToken(cfg.Token)
-			return
-		}
-		cur.mcp.Close()
-		srv := cur.server
-		go srv.Close()
+	if cur := a.mcpSrv; cfg.On && cur != nil && cur.server != nil && cur.port == port {
+		cur.mcp.SetAllowChanges(cfg.AllowsChanges())
+		cur.mcp.SetToken(cfg.Token)
+		return
 	}
-	a.mcpSrv = nil
+	a.ShutdownMCP()
 	if !cfg.On {
 		return
 	}
-	st := &mcpState{port: port}
+	// Bind the numeric loopback address before returning to the event loop.
+	// A queued start can otherwise bind after a stop, and race the next start
+	// for the same port or begin serving with the previous token.
+	ln, err := mcp.Listen(port)
+	st := &mcpState{port: port, err: err}
 	a.mcpSrv = st
+	if err != nil {
+		return
+	}
 	s := mcp.New(mcpHost{a}, a.au.version, cfg.AllowsChanges())
 	s.SetToken(cfg.Token)
 	s.OnUse = func() { a.post(func() {}) } // the status shows who calls what
-	a.run(func() {
-		ln, err := mcp.Listen(port)
-		srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
-		a.post(func() {
-			if a.mcpSrv != st {
-				if ln != nil {
-					ln.Close()
-				}
-				return
-			}
-			if err != nil {
-				st.err = err
-				return
-			}
-			st.server, st.mcp = srv, s
-			go srv.Serve(ln)
-		})
-	})
+	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	st.server, st.listener, st.mcp = srv, ln, s
+	go srv.Serve(ln)
 }
 
 // ShutdownMCP stops accepting calls, cancels jobs and cleans up test files.
 func (a *App) ShutdownMCP() {
-	if st := a.mcpSrv; st != nil && st.server != nil {
+	st := a.mcpSrv
+	a.mcpSrv = nil
+	if st != nil && st.server != nil {
 		st.mcp.Close()
+		// Serve may not yet have registered this listener with http.Server.
+		st.listener.Close()
 		st.server.Close()
 	}
 }

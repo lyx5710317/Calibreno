@@ -76,6 +76,58 @@ func TestTally(t *testing.T) {
 	}
 }
 
+func TestFacetedSearch(t *testing.T) {
+	library := books()
+	library[0].Tags = []string{"文学/小说/悬疑", "奖项/A"}
+	library[1].Tags = []string{"文学史/小说", "奖项/B"}
+	library[2].Tags = []string{"文学", "文学/散文", "奖项/A"}
+	for _, tc := range []struct {
+		name string
+		q    Query
+		want []int64
+	}{
+		{"parent includes descendants", Query{Facets: []Filter{{ByTag, "文学"}}}, []int64{3, 1}},
+		{"middle branch includes grandchildren", Query{Facets: []Filter{{ByTag, " 文学 / 小说 "}}}, []int64{1}},
+		{"legacy exact tag", Query{Filter: Filter{ByTag, "文学"}}, []int64{3}},
+		{"all tag branches", Query{Facets: []Filter{{ByTag, "文学"}, {ByTag, "奖项/b"}}}, nil},
+		{"any tag branch", Query{Facets: []Filter{{ByTag, "文学"}, {ByTag, "奖项/b"}}, MatchAnyTag: true}, []int64{3, 2, 1}},
+		{"overlapping tags", Query{Facets: []Filter{{ByTag, "文学"}, {ByTag, "文学/散文"}}, MatchAnyTag: true}, []int64{3, 1}},
+		{"alternatives within non-tag groups", Query{Facets: []Filter{
+			{ByTag, "文学"}, {ByAuthor, "Frank Herbert"}, {ByAuthor, "LIU CIXIN"}, {ByFormat, "PDF"}, {ByFormat, "MOBI"},
+		}}, []int64{3, 1}},
+		{"combined exact and text filters", Query{
+			Search: "three body", Filter: Filter{ByAuthor, "Liu Cixin"},
+			Facets: []Filter{{ByTag, "文学"}, {ByTag, "奖项/a"}, {ByFormat, "epub"}},
+		}, []int64{1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ids(Apply(library, tc.q, now)); !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTagBranchCounts(t *testing.T) {
+	library := books()
+	library[0].Tags = []string{" SF / Space / Opera", "SF/Space", "SF/Space/Opera"}
+	library[1].Tags = []string{"sf/space/Travel"}
+	library[2].Tags = []string{"SFX/Space"}
+	counts := Tally(library, now)
+	if want := []Count{{"SF", 2}, {"SF/Space", 2}, {"SF/Space/Opera", 1}, {"sf/space/Travel", 1}, {"SFX", 1}, {"SFX/Space", 1}}; !slices.Equal(counts.TagBranches, want) {
+		t.Errorf("tag branches = %v, want %v", counts.TagBranches, want)
+	}
+	if want := []Count{{"SF/Space/Opera", 1}, {"sf/space/Travel", 1}}; !slices.Equal(counts.TagChildren("sf/Space"), want) {
+		t.Errorf("tag children = %v, want %v", counts.TagChildren("sf/Space"), want)
+	}
+	if slices.ContainsFunc(counts.Tags, func(tag Count) bool { return tag.Value == "SF" }) || len(counts.Tags) != 5 {
+		t.Errorf("legacy tags = %v, want original five values only", counts.Tags)
+	}
+	if !TagContains(" SF / Space ", "sf/Space/Opera") || TagContains("SF", "SFX/Space") || TagContains("", "SF") {
+		t.Error("tag paths must respect case-insensitive segment boundaries")
+	}
+}
+
 func TestBookTypeFiltersAndCounts(t *testing.T) {
 	library := books()
 	library[0].BookTypeIDs = []string{"fiction", "scienceFiction"}

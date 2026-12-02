@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -29,7 +30,7 @@ func (a *App) filterPickers() []filterPicker {
 	return []filterPicker{
 		{catalog.ByAuthor, locales.CommonAuthor(), locales.FiltersSearchAuthors(), locales.FiltersSearchAuthorsLabel(), icons.User, a.counts.Authors, nil},
 		{catalog.BySeries, locales.CommonSeries(), locales.FiltersSearchSeries(), locales.FiltersSearchSeriesLabel(), icons.Layers, a.counts.Series, nil},
-		{catalog.ByTag, locales.CommonTag(), locales.FiltersSearchTags(), locales.FiltersSearchTagsLabel(), icons.Tag, a.counts.Tags, nil},
+		{catalog.ByTag, locales.CommonTag(), locales.FiltersSearchTags(), locales.FiltersSearchTagsLabel(), icons.Tag, a.counts.TagBranches, nil},
 		{catalog.ByPublisher, locales.CommonPublisher(), locales.FiltersSearchPublishers(), locales.FiltersSearchPublishersLabel(), icons.Building, a.counts.Publishers, nil},
 		{catalog.ByLanguage, locales.CommonLanguage(), locales.FiltersSearchLanguages(), locales.FiltersSearchLanguagesLabel(), icons.Globe, a.counts.Languages, nil},
 		a.bookTypePicker(),
@@ -40,21 +41,32 @@ func (a *App) filterPickers() []filterPicker {
 // searchable picker of its values, so long lists stay out of the sidebar.
 func (a *App) filterBar(c *ui.Context) {
 	q := a.query
+	pickers := a.filterPickers()
 	ui.Row(c).Padding(0, theme.Space32, theme.Space12, theme.Space32).Gap(theme.Space8).AlignItems(ui.Center).Wrap().Children(func() {
-		for _, p := range a.filterPickers() {
+		for _, p := range pickers {
 			if len(p.items) == 0 {
 				continue
 			}
 			a.filterChip(c.Key(int(p.kind)), p)
 		}
-		// Filters with no chip, as a format chosen in the sidebar.
-		if k := q.Filter.Kind; k == catalog.ByFormat {
-			widgets.Tag(c.Key("filter"), locales.FiltersChipValue(filterKindName(k), q.Filter.Value), true, func() { a.setQuery(a.query.Shelf, catalog.Filter{}) })
+		for _, facet := range q.Facets {
+			name, value := filterKindName(facet.Kind), facet.Value
+			for _, picker := range pickers {
+				if picker.kind == facet.Kind {
+					name, value = picker.name, picker.valueLabel(facet.Value)
+					break
+				}
+			}
+			label := locales.FiltersChipValue(name, value)
+			widgets.Tag(c.Key(facet), label, true, func() { a.toggleFacet(facet) }).Tooltip(label)
 		}
 		if q.Search != "" {
-			widgets.Tag(c.Key("search"), locales.FiltersSearchTag(q.Search), true, func() { a.query.Search = "" })
+			widgets.Tag(c.Key("search"), locales.FiltersSearchTag(q.Search), true, func() {
+				a.query.Search = ""
+				a.clearLibrarySelection()
+			})
 		}
-		if q.Filter.Kind == catalog.NoFilter && q.Search == "" {
+		if len(q.Facets) == 0 && q.Search == "" {
 			return
 		}
 		clear := ui.ButtonBase(c).Padding(theme.Space2, theme.Space4).Radius(theme.RadiusXS).Label(locales.FiltersClearAll())
@@ -71,14 +83,9 @@ func (a *App) filterBar(c *ui.Context) {
 }
 
 func (a *App) filterChip(c *ui.Context, p filterPicker) {
-	f := a.query.Filter
-	active := f.Kind == p.kind
+	active := slices.ContainsFunc(a.query.Facets, func(f catalog.Filter) bool { return f.Kind == p.kind })
 	open := &a.pickerOpen[p.kind]
-	label := p.name
-	if active {
-		label = locales.FiltersChipValue(p.name, p.valueLabel(f.Value))
-	}
-	chip := ui.ButtonBase(c).Height(28).MaxWidth(280).Radius(theme.RadiusFull).Padding(0, theme.Space6, 0, theme.Space10).Gap(theme.Space4).AlignItems(ui.Center).Label(label)
+	chip := ui.ButtonBase(c).Height(28).Radius(theme.RadiusFull).Padding(0, theme.Space6, 0, theme.Space10).Gap(theme.Space4).AlignItems(ui.Center).Label(p.name)
 	bg, fg, border := ui.Transparent, pal().TextSecondary, pal().BorderSubtle
 	switch {
 	case active:
@@ -88,70 +95,168 @@ func (a *App) filterChip(c *ui.Context, p filterPicker) {
 	}
 	chip.Background(bg).Border(1, border).TextColor(fg)
 	if chip.Clicked() {
-		*open = !*open
+		show := !*open
+		clear(a.pickerOpen[:])
+		*open = show
 		a.pickerQuery = ""
 	}
 	chip.Children(func() {
 		ui.Icon(c, p.icon).FontSize(14)
-		ui.Text(c, label).FontSize(12).FontWeight(500).SingleLine().Shrink(1)
-		if active {
-			x := ui.ButtonBase(c).Size(18, 18).Radius(theme.RadiusFull).Center().Label(locales.FiltersClearChip(p.name))
-			if x.Hovered() {
-				x.Background(fg.Alpha(0.15))
-			}
-			x.OnClick(func() { a.setQuery(a.query.Shelf, catalog.Filter{}) }).Children(func() { ui.Icon(c, icons.X).FontSize(11) })
-		} else {
-			ui.Icon(c, icons.ChevronDown).FontSize(12).TextColor(pal().IconMuted)
-		}
+		ui.Text(c, p.name).FontSize(12).FontWeight(500).SingleLine()
+		ui.Icon(c, icons.ChevronDown).FontSize(12).TextColor(pal().IconMuted)
 	})
 	ui.PopoverBase(c, chip, open, func(panel ui.Element) {
 		panel.Width(300).Padding(theme.Space6).Gap(theme.Space4).Radius(theme.RadiusLG).Background(pal().SurfaceRaised).Border(1, pal().Border).
 			Shadow(0, 2, 6, 0, ui.RGBA(26, 23, 18, 0.08)).Shadow(0, 24, 48, -8, ui.RGBA(26, 23, 18, 0.18)).AlignItems(ui.Stretch).Children(func() {
-			if len(p.items) > 8 {
-				ui.SearchField(c, &a.pickerQuery).Placeholder(p.placeholder).Label(p.label).AutoFocus()
-			}
-			needle := strings.ToLower(strings.TrimSpace(a.pickerQuery))
-			ui.Scroll(c).MaxHeight(340).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
-				n := 0
-				for _, it := range p.items {
-					label := p.valueLabel(it.Value)
-					if needle != "" && !strings.Contains(strings.ToLower(label), needle) && !strings.Contains(strings.ToLower(it.Value), needle) {
-						continue
-					}
-					if n == pickerLimit {
-						ui.Text(c, locales.FiltersTypeToFindMore()).FontSize(12).TextColor(pal().TextTertiary).Padding(theme.Space6, theme.Space8)
-						break
-					}
-					n++
-					value := it.Value
-					sel := f == catalog.Filter{Kind: p.kind, Value: value}
-					a.pickerRow(c.Key(value), label, it.N, sel, func() {
-						*open = false
-						a.setQuery(a.query.Shelf, catalog.Filter{Kind: p.kind, Value: value})
-					})
+			if p.kind == catalog.ByTag || len(p.items) > 8 {
+				field := ui.SearchField(c, &a.pickerQuery).Placeholder(p.placeholder).Label(p.label).AutoFocus()
+				if p.kind == catalog.ByTag {
+					field.OnSubmit(func() { a.selectTypedTag(p.items) })
 				}
-				if n == 0 {
-					ui.Text(c, locales.FiltersNoMatches()).FontSize(12).TextColor(pal().TextTertiary).Padding(theme.Space12, theme.Space8)
+			}
+			if p.kind == catalog.ByTag {
+				mode := 0
+				if a.query.MatchAnyTag {
+					mode = 1
+				}
+				ui.Segmented(c, &mode, locales.FiltersTagMatchAll(), locales.FiltersTagMatchAny()).Label(locales.FiltersTagMatchLabel())
+				a.setTagMatchMode(mode == 1)
+			}
+			ui.Scroll(c).MaxHeight(340).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
+				a.filterPickerRows(c, p)
+			})
+			ui.Row(c).Justify(ui.End).Children(func() {
+				if widgets.Button(c, widgets.Secondary, nil, locales.FiltersPickerDone()).Clicked() {
+					*open = false
 				}
 			})
 		})
 	})
 }
 
-func (a *App) pickerRow(c *ui.Context, label string, count int, selected bool, onClick func()) {
-	row := ui.ButtonBase(c).Height(30).Radius(theme.RadiusSM).Padding(0, theme.Space8).Gap(theme.Space8).AlignItems(ui.Center).Label(locales.FiltersPickerRowLabel(label, count))
-	if selected {
-		row.Background(pal().AccentSubtle)
-	} else if row.Hovered() {
-		row.Background(pal().Hover)
+func (a *App) filterPickerRows(c *ui.Context, p filterPicker) {
+	needle := strings.ToLower(strings.TrimSpace(a.pickerQuery))
+	if p.kind == catalog.ByTag && needle == "" {
+		a.tagPickerTree(c)
+		return
 	}
-	row.OnClick(onClick).Children(func() {
-		t := ui.Text(c, label).Grow(1).Shrink(1).SingleLine().FontSize(13).TextColor(pal().Text)
-		if selected {
-			t.FontWeight(500).TextColor(pal().TextAccent)
+	n := 0
+	for _, item := range p.items {
+		label := p.valueLabel(item.Value)
+		if needle != "" && !strings.Contains(strings.ToLower(label), needle) && !strings.Contains(strings.ToLower(item.Value), needle) {
+			continue
 		}
-		ui.Textf(c, "%s", groupDigits(count)).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
+		if n == pickerLimit {
+			pickerLimitHint(c)
+			break
+		}
+		n++
+		a.pickerRow(c.Key(item.Value), catalog.Filter{Kind: p.kind, Value: item.Value}, label, item.N, false, false, 0)
+	}
+	if n == 0 {
+		ui.Text(c, locales.FiltersNoMatches()).FontSize(12).TextColor(pal().TextTertiary).Padding(theme.Space12, theme.Space8)
+	}
+}
+
+func (a *App) tagPickerTree(c *ui.Context) {
+	n := 0
+	var draw func(parent string, depth int) bool
+	draw = func(parent string, depth int) bool {
+		for _, item := range a.counts.TagChildren(parent) {
+			if n == pickerLimit {
+				return false
+			}
+			n++
+			label := item.Value
+			if path := catalog.TagParent(item.Value); path != "" {
+				label = item.Value[len(path)+1:]
+			}
+			key := strings.ToLower(item.Value)
+			hasChildren := len(a.counts.TagChildren(key)) > 0
+			tag := catalog.Filter{Kind: catalog.ByTag, Value: item.Value}
+			a.pickerRow(c.Key(item.Value), tag, label, item.N, true, hasChildren, depth)
+			if hasChildren && a.tagPickerExpanded[key] && !draw(key, depth+1) {
+				return false
+			}
+		}
+		return true
+	}
+	if !draw("", 0) {
+		pickerLimitHint(c)
+	}
+}
+
+func pickerLimitHint(c *ui.Context) {
+	ui.Text(c, locales.FiltersTypeToFindMore()).FontSize(12).TextColor(pal().TextTertiary).Padding(theme.Space6, theme.Space8)
+}
+
+func (a *App) selectTypedTag(items []catalog.Count) {
+	input := strings.TrimSpace(a.pickerQuery)
+	if input == "" {
+		return
+	}
+	for _, tag := range items {
+		if catalog.TagContains(tag.Value, input) && catalog.TagContains(input, tag.Value) {
+			f := catalog.Filter{Kind: catalog.ByTag, Value: tag.Value}
+			if a.facetIndex(f) < 0 && !a.inheritedTag(f) {
+				a.toggleFacet(f)
+			}
+			return
+		}
+	}
+}
+
+func (a *App) inheritedTag(f catalog.Filter) bool {
+	return f.Kind == catalog.ByTag && slices.ContainsFunc(a.query.Facets, func(selected catalog.Filter) bool {
+		return selected.Kind == catalog.ByTag && catalog.TagContains(selected.Value, f.Value)
 	})
+}
+
+func (a *App) pickerRow(c *ui.Context, f catalog.Filter, label string, count int, tree, branch bool, indent int) {
+	selected := a.facetIndex(f) >= 0
+	inherited := !selected && a.inheritedTag(f)
+	row := ui.Row(c).Height(30).Radius(theme.RadiusSM).Padding(0, theme.Space8, 0, theme.Space8+float32(min(indent, 6))*theme.Space12).Gap(theme.Space4).AlignItems(ui.Center)
+	if selected || inherited {
+		row.Background(pal().AccentSubtle)
+	}
+	row.Children(func() {
+		if tree {
+			if branch {
+				a.tagBranchButton(c, f.Value)
+			} else {
+				ui.Box(c).Width(24)
+			}
+		}
+		checked := selected || inherited
+		accessLabel := label
+		if f.Kind == catalog.ByTag {
+			accessLabel = f.Value
+		}
+		toggle := ui.Checkbox(c, &checked, label).Grow(1).MinWidth(0).ClipX().
+			Label(locales.FiltersPickerRowLabel(accessLabel, count)).Disabled(inherited)
+		if inherited {
+			toggle.Tooltip(locales.FiltersTagInherited())
+		}
+		if toggle.Changed() {
+			a.toggleFacet(f)
+		}
+		ui.Text(c, groupDigits(count)).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
+	})
+}
+
+func (a *App) tagBranchButton(c *ui.Context, tag string) {
+	key := strings.ToLower(tag)
+	expanded := a.tagPickerExpanded[key]
+	icon, label := icons.ChevronRight, locales.FiltersTagExpand(tag)
+	if expanded {
+		icon, label = icons.ChevronDown, locales.FiltersTagCollapse(tag)
+	}
+	if widgets.IconButton(c.Key("expand"), icon, label, false).Size(24, 24).Clicked() {
+		if a.tagPickerExpanded == nil {
+			a.tagPickerExpanded = map[string]bool{}
+		}
+		a.tagPickerExpanded[key] = !expanded
+	}
 }
 
 func (p filterPicker) valueLabel(v string) string {

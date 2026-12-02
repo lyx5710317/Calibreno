@@ -163,7 +163,7 @@ func convertLibraryBook(ctx context.Context, engine bookconvert.Engine, home str
 		if err != nil {
 			return bookconvert.Result{}, err
 		}
-		options.Workspace, err = conversionWorkspace(home, file)
+		options.Workspace, err = conversionRequestWorkspace(home, file, options)
 		if err != nil {
 			return bookconvert.Result{}, err
 		}

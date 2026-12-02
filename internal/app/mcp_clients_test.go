@@ -23,11 +23,13 @@ func TestMCPClientPresets(t *testing.T) {
 	qoder := object{"type": "streamable-http", "url": endpoint, "headers": headers}
 	presets := map[string]struct {
 		fields object
-		cmd    string
+		text   string
 	}{
-		"Claude Code":    {cmd: `claude mcp add --transport http calibreno http://127.0.0.1:9876/mcp --header "Authorization: Bearer test-token"`},
+		"Claude Code":    {text: `claude mcp add --transport http calibreno http://127.0.0.1:9876/mcp --header "Authorization: Bearer test-token"`},
 		"Claude Desktop": {fields: object{"command": exe, "args": []any{"mcp"}}},
+		"Codex":          {text: "[mcp_servers.calibreno]\nurl = \"http://127.0.0.1:9876/mcp\"\nhttp_headers = { Authorization = \"Bearer test-token\" }"},
 		"Cursor":         {fields: http},
+		"ZCode":          {fields: object{"type": "http", "url": endpoint, "headers": headers}},
 		"TRAE":           {fields: http},
 		"TraeWork":       {fields: http},
 		"Qoder":          {fields: qoder},
@@ -35,7 +37,8 @@ func TestMCPClientPresets(t *testing.T) {
 		"Kimi Code CLI":  {fields: http},
 		"Qwen Code":      {fields: object{"httpUrl": endpoint, "headers": headers}},
 		"CodeBuddy IDE":  {fields: object{"transportType": "streamable-http", "url": endpoint, "headers": headers, "disabled": false}},
-		"CodeBuddy CLI":  {cmd: `codebuddy mcp add --scope user --transport http --header "Authorization: Bearer test-token" -- calibreno http://127.0.0.1:9876/mcp`},
+		"CodeBuddy CLI":  {text: `codebuddy mcp add --scope user --transport http --header "Authorization: Bearer test-token" -- calibreno http://127.0.0.1:9876/mcp`},
+		"WorkBuddy":      {fields: object{"command": exe, "args": []any{"mcp"}}},
 		"Cherry Studio":  {fields: object{"type": "streamableHttp", "url": endpoint, "headers": headers}},
 	}
 	for _, snippet := range a.mcpSnippets() {
@@ -49,9 +52,9 @@ func TestMCPClientPresets(t *testing.T) {
 			if snippet.Hint == nil || snippet.Hint() == "" {
 				t.Error("missing setup instructions")
 			}
-			if want.cmd != "" {
-				if snippet.Text != want.cmd {
-					t.Errorf("command = %q, want %q", snippet.Text, want.cmd)
+			if want.text != "" {
+				if snippet.Text != want.text {
+					t.Errorf("setup text = %q, want %q", snippet.Text, want.text)
 				}
 				return
 			}

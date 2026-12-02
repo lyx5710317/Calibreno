@@ -22,6 +22,7 @@ type conversionDialogState struct {
 	layout          int
 	pdfLayout       int
 	pdfLanguage     int
+	pdfAI           bool
 	ocr             bool
 	pages           string
 	isBook          bool
@@ -31,13 +32,17 @@ type conversionDialogState struct {
 }
 
 type conversionDialogCallbacks struct {
-	busy       bool
-	progress   string
-	targets    func(source string) []string
-	submit     func()
-	preview    func()
-	review     func()
-	cancelWork func()
+	busy        bool
+	progress    string
+	targets     func(source string) []string
+	submit      func()
+	preview     func()
+	review      func()
+	cancelWork  func()
+	pdfAIModel  string
+	pdfAISaving bool
+	configureAI func()
+	refreshPDF  func()
 }
 
 func (s *conversionDialogState) selectedSource() string {
@@ -85,7 +90,10 @@ func conversionDialog(c *ui.Context, s *conversionDialogState, cb conversionDial
 	source, target := s.selectedSource(), s.selectedTarget(cb.targets)
 	switch {
 	case source == "PDF" && target != "":
-		height += 134
+		height += 198
+		if s.pdfAI && cb.pdfAIModel == "" {
+			height += 32
+		}
 		if _, err := s.selectedPages(); err != nil {
 			height += 24
 		}
@@ -116,14 +124,15 @@ func conversionDialog(c *ui.Context, s *conversionDialogState, cb conversionDial
 		})
 	}, func() {
 		target := s.selectedTarget(cb.targets)
+		blocked := s.selectedSource() == "PDF" && s.pdfAI && (cb.pdfAIModel == "" || cb.pdfAISaving)
 		if s.selectedSource() == "PDF" && target != "" {
 			pages, err := s.selectedPages()
 			if widgets.Button(c, widgets.Secondary, nil, locales.ConversionPreviewPages()).
-				Disabled(cb.busy || cb.preview == nil || err != nil || len(pages) == 0).Clicked() {
+				Disabled(cb.busy || blocked || cb.preview == nil || err != nil || len(pages) == 0).Clicked() {
 				cb.preview()
 			}
 			if s.reviewAvailable && cb.review != nil &&
-				widgets.Button(c, widgets.Secondary, nil, locales.ConversionReviewPages()).Disabled(cb.busy).Clicked() {
+				widgets.Button(c, widgets.Secondary, nil, locales.ConversionReviewPages()).Disabled(cb.busy || blocked).Clicked() {
 				cb.review()
 			}
 		}
@@ -136,7 +145,7 @@ func conversionDialog(c *ui.Context, s *conversionDialogState, cb conversionDial
 			s.open = false
 		}
 		if widgets.Button(c, widgets.Primary, icons.Replace, locales.ConversionSubmit()).
-			Disabled(cb.busy || cb.submit == nil || target == "").Clicked() {
+			Disabled(cb.busy || blocked || cb.submit == nil || target == "").Clicked() {
 			cb.submit()
 		}
 	})
@@ -153,12 +162,15 @@ func conversionOptions(c *ui.Context, s *conversionDialogState, cb conversionDia
 				if conversionFormatSelect(c, &s.source, s.sources, locales.ConversionSourceFormat(), cb.busy) {
 					s.target = 0
 					s.err = ""
+					if s.selectedSource() == "PDF" && cb.refreshPDF != nil {
+						cb.refreshPDF()
+					}
 				}
 			})
 			targets := cb.targets(s.selectedSource())
 			if len(targets) > 0 {
 				widgets.Field(c, locales.ConversionTargetFormat(), "", func() {
-					if conversionFormatSelect(c, &s.target, targets, locales.ConversionTargetFormat(), cb.busy) {
+					if conversionFormatSelect(c, &s.target, conversionTargetLabels(targets), locales.ConversionTargetFormat(), cb.busy) {
 						s.err = ""
 					}
 				})
@@ -170,7 +182,7 @@ func conversionOptions(c *ui.Context, s *conversionDialogState, cb conversionDia
 		} else {
 			switch s.selectedSource() {
 			case "PDF":
-				conversionPDFOptions(c, s, cb.busy)
+				conversionPDFOptions(c, s, cb)
 			case "EPUB":
 				if target == "EPUB" {
 					widgets.Field(c, locales.ConversionLayout(), "", func() {
@@ -197,14 +209,50 @@ func conversionOptions(c *ui.Context, s *conversionDialogState, cb conversionDia
 	})
 }
 
-func conversionPDFOptions(c *ui.Context, s *conversionDialogState, busy bool) {
+func conversionPDFOptions(c *ui.Context, s *conversionDialogState, cb conversionDialogCallbacks) {
+	busy := cb.busy
+	refresh := func() {
+		s.err = ""
+		if cb.refreshPDF != nil {
+			cb.refreshPDF()
+		}
+	}
+	ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
+		widgets.Field(c, locales.ConversionPdfMethod(), "", func() {
+			method := 0
+			if s.pdfAI {
+				method = 1
+			}
+			methods := []string{locales.ConversionPdfLocal(), locales.ConversionPdfAI()}
+			if conversionSelect(c, &method, methods, locales.ConversionPdfMethod(), busy) {
+				s.pdfAI = method == 1
+				refresh()
+			}
+		})
+		if s.pdfAI && cb.pdfAIModel != "" {
+			ui.Text(c, locales.ConversionPdfAIModel(cb.pdfAIModel)).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(pal().TextSecondary)
+		}
+	})
+	if s.pdfAI {
+		if cb.pdfAIModel == "" {
+			if widgets.Button(c, widgets.Secondary, nil, locales.ConversionPdfAIConfigure()).Disabled(busy || cb.configureAI == nil).Clicked() {
+				cb.configureAI()
+			}
+		} else {
+			ui.Text(c, locales.ConversionPdfAIUpload()).FontSize(12).TextColor(pal().TextSecondary)
+		}
+	}
 	ui.Row(c).Gap(theme.Space16).AlignItems(ui.Start).Children(func() {
 		widgets.Field(c, locales.ConversionPDFLayout(), "", func() {
-			conversionSelect(c, &s.pdfLayout, conversionDirections(), locales.ConversionPDFLayout(), busy)
+			if conversionSelect(c, &s.pdfLayout, conversionDirections(), locales.ConversionPDFLayout(), busy) {
+				refresh()
+			}
 		})
 		widgets.Field(c, locales.ConversionPDFLanguage(), "", func() {
 			languages := []string{locales.ConversionLanguageAuto(), locales.ConversionLanguageTraditional(), locales.ConversionLanguageJapanese()}
-			conversionSelect(c, &s.pdfLanguage, languages, locales.ConversionPDFLanguage(), busy)
+			if conversionSelect(c, &s.pdfLanguage, languages, locales.ConversionPDFLanguage(), busy) {
+				refresh()
+			}
 		})
 	})
 	ui.Row(c).Gap(theme.Space16).AlignItems(ui.Start).Children(func() {
@@ -216,9 +264,21 @@ func conversionPDFOptions(c *ui.Context, s *conversionDialogState, busy bool) {
 			}
 		})
 		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Padding(theme.Space24, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+			ocr := s.ocr
 			ui.Checkbox(c, &s.ocr, locales.ConversionOCR()).Disabled(busy)
+			if s.ocr != ocr {
+				refresh()
+			}
 		})
 	})
+}
+
+func conversionTargetLabels(formats []string) []string {
+	if i := slices.Index(formats, "MD"); i >= 0 {
+		formats = slices.Clone(formats)
+		formats[i] = "Markdown"
+	}
+	return formats
 }
 
 func conversionDestination(c *ui.Context, s *conversionDialogState, target string, busy bool) {

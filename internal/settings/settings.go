@@ -61,6 +61,9 @@ type Settings struct {
 	AppUpdates AppUpdates `json:"appUpdates,omitzero"`
 	// MCP is serving the library to the user's agents.
 	MCP MCP `json:"mcp,omitzero"`
+	// PDFAI holds the optional PDF recognition service. KeyID refers to the
+	// system credential store and is never the API key itself.
+	PDFAI PDFAI `json:"pdfAI,omitzero"`
 	// Wireless is letting readers connect as they connect to calibre,
 	// to be sent books.
 	Wireless Wireless `json:"wireless,omitzero"`
@@ -73,6 +76,12 @@ type Settings struct {
 	BOOXAddress string `json:"booxAddress,omitempty"`
 
 	path string
+}
+
+type PDFAI struct {
+	BaseURL string `json:"baseUrl"`
+	Model   string `json:"model"`
+	KeyID   string `json:"keyId,omitempty"`
 }
 
 // BookView identifies a layout for a collection of books.

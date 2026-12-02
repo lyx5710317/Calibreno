@@ -27,6 +27,7 @@ const (
 	sectionGeneral settingsSection = iota
 	sectionLibrary
 	sectionOPDS
+	sectionPDFAI
 	sectionMCP
 	sectionTransfer
 )
@@ -42,6 +43,7 @@ var sections = []struct {
 	{sectionGeneral, "General", locales.SettingsSectionGeneral, icons.Sliders},
 	{sectionLibrary, "Library", locales.CommonLibrary, icons.Library},
 	{sectionOPDS, "OPDS", locales.SettingsSectionOPDS, icons.Rss},
+	{sectionPDFAI, "PDFAI", locales.SettingsSectionPdfAI, icons.Key},
 	{sectionMCP, "MCP", locales.SettingsSectionMCP, icons.Bot},
 	{sectionTransfer, "Transfer", locales.SettingsSectionTransfer, icons.Send},
 }
@@ -52,6 +54,9 @@ const settingsWidth = 920
 
 // openSettings opens the Settings window at section.
 func (a *App) openSettings(s settingsSection) {
+	if s == sectionPDFAI && (!a.settingsOpen || a.section != s) {
+		a.resetPDFAIEdit()
+	}
 	a.settingsOpen, a.section = true, s
 }
 
@@ -77,6 +82,8 @@ func (a *App) settingsDialog(c *ui.Context) {
 				a.libraryPane(c)
 			case sectionOPDS:
 				a.opdsPane(c)
+			case sectionPDFAI:
+				a.pdfAIPane(c)
 			case sectionMCP:
 				a.mcpPane(c)
 			case sectionTransfer:

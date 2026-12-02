@@ -438,7 +438,7 @@ func (idx *libIndex) match(uuid, title string, authors []string) (int64, bool) {
 // visible are the reader's books the page's query selects.
 func (v *deviceView) visible() []*calibre.Book {
 	k := shownKey{v.query, v.version}
-	if k != v.shownKey || v.shown == nil {
+	if !k.equal(v.shownKey) || v.shown == nil {
 		v.shown = catalog.Apply(v.books, v.query, v.at)
 		v.shownKey = k
 	}

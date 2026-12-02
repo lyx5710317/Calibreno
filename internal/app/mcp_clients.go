@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 
 	"dalibre/cmd/dalibre/locales"
@@ -26,12 +27,15 @@ func (a *App) mcpSnippets() []mcpSnippet {
 		return string(data)
 	}
 	headers := map[string]string{"Authorization": bearer}
+	stdioConfig := config(object{"command": exe, "args": []string{"mcp"}})
 	httpConfig := config(object{"url": endpoint, "headers": headers})
 	qoderConfig := config(object{"type": "streamable-http", "url": endpoint, "headers": headers})
 	return []mcpSnippet{
 		{"Claude Code", `claude mcp add --transport http calibreno ` + endpoint + ` --header "Authorization: ` + bearer + `"`, locales.McpHintClaudeCode},
-		{"Claude Desktop", config(object{"command": exe, "args": []string{"mcp"}}), locales.McpHintClaudeDesktop},
+		{"Claude Desktop", stdioConfig, locales.McpHintClaudeDesktop},
+		{"Codex", fmt.Sprintf("[mcp_servers.calibreno]\nurl = %q\nhttp_headers = { Authorization = %q }", endpoint, bearer), locales.McpHintCodex},
 		{"Cursor", httpConfig, locales.McpHintCursor},
+		{"ZCode", config(object{"type": "http", "url": endpoint, "headers": headers}), locales.McpHintZCode},
 		{"TRAE", httpConfig, locales.McpHintTrae},
 		{"TraeWork", httpConfig, locales.McpHintTraeWork},
 		{"Qoder", qoderConfig, locales.McpHintQoder},
@@ -40,6 +44,7 @@ func (a *App) mcpSnippets() []mcpSnippet {
 		{"Qwen Code", config(object{"httpUrl": endpoint, "headers": headers}), locales.McpHintQwenCode},
 		{"CodeBuddy IDE", config(object{"transportType": "streamable-http", "url": endpoint, "headers": headers, "disabled": false}), locales.McpHintCodeBuddyIDE},
 		{"CodeBuddy CLI", `codebuddy mcp add --scope user --transport http --header "Authorization: ` + bearer + `" -- calibreno ` + endpoint, locales.McpHintCodeBuddy},
+		{"WorkBuddy", stdioConfig, locales.McpHintWorkBuddy},
 		{"Cherry Studio", config(object{"type": "streamableHttp", "url": endpoint, "headers": headers}), locales.McpHintCherryStudio},
 	}
 }
