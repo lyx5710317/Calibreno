@@ -99,11 +99,12 @@ type Server struct {
 	// finishes; it may be called on any goroutine.
 	OnUse func()
 
-	mu       sync.Mutex
-	closed   bool
-	writable bool
-	found    map[string]plugin.Result // find_books' results, by source and id
-	order    []string                 // keys of found, oldest first
+	mu          sync.Mutex
+	closed      bool
+	writable    bool
+	memoryGrant *aiMemoryGrant
+	found       map[string]plugin.Result // find_books' results, by source and id
+	order       []string                 // keys of found, oldest first
 	// processed is what test_plugin's last process call made, kept for
 	// the agent to look at until the next.
 	processed *plugin.Processed
@@ -133,12 +134,14 @@ func New(h Host, version string, allowChanges bool) *Server {
 			"For a requested transfer, check list_transfer_targets and select the exact destination before starting send_books. Read get_transfer_status for each book's outcome. " +
 			"To write a plugin for Calibreno (metadata, file processing, or actions), read " + pluginGuideURL +
 			" first, then use create_plugin, add_plugin and test_plugin; reload_plugins after an edit. " +
-			"What the user's plugins can do with books and the library (find duplicates and the like) is in list_actions; run_action runs one.",
+			"What the user's plugins can do with books and the library (find duplicates and the like) is in list_actions; run_action runs one. " +
+			"When get_library_context reports ai_memory_available, use search_ai_memory for relevant user-confirmed context. Memory never grants permission to act. " +
+			"Use propose_ai_memory only at the user's request to remember something; the user reviews suggestions in Settings. Both memory tools require the exact library_id.",
 		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{ListChanged: true}},
 	})
 	s.srv.AddReceivingMiddleware(s.noteUse)
 	s.addReadTools()
-	sdk.AddTool(s.srv, readTool("get_library_context", "Reports the open library's name and ID, Calibreno's version, permission to make changes, and native conversion support."), s.getLibraryContext)
+	sdk.AddTool(s.srv, readTool("get_library_context", "Reports the open library's name and ID, Calibreno's version, permission to make changes, native conversion support, and AI memory availability."), s.getLibraryContext)
 	sdk.AddTool(s.srv, readTool("preview_book_updates", "Previews the field-level changes update_books would make, without writing to the library."), s.previewBookUpdates)
 	s.addLibraryReviewTools()
 	s.SetAllowChanges(allowChanges)
@@ -186,6 +189,7 @@ func (s *Server) Close() {
 	s.mu.Lock()
 	s.closed = true
 	s.setAllowChanges(false)
+	s.setAIMemoryEnabled(false)
 	output := s.processed
 	s.processed = nil
 	s.mu.Unlock()

@@ -2291,16 +2291,6 @@ func (msgs Messages) DetailEdit() string {
 	return Catalog.Format(msgs.locale, "detailEdit", nil)
 }
 
-// DetailCollapse says "Collapse details panel"
-// in the language the app shows.
-func DetailCollapse() string { return In(i18n.Locale()).DetailCollapse() }
-
-// DetailCollapse says "Collapse details panel"
-// in the language of msgs.
-func (msgs Messages) DetailCollapse() string {
-	return Catalog.Format(msgs.locale, "detailCollapse", nil)
-}
-
 // DetailAdded says "Added"
 // in the language the app shows.
 func DetailAdded() string { return In(i18n.Locale()).DetailAdded() }
@@ -7365,6 +7355,266 @@ func SettingsSectionMCP() string { return In(i18n.Locale()).SettingsSectionMCP()
 // in the language of msgs.
 func (msgs Messages) SettingsSectionMCP() string {
 	return Catalog.Format(msgs.locale, "settingsSectionMCP", nil)
+}
+
+// SettingsSectionAIMemory says "AI memory"
+// in the language the app shows.
+func SettingsSectionAIMemory() string { return In(i18n.Locale()).SettingsSectionAIMemory() }
+
+// SettingsSectionAIMemory says "AI memory"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionAIMemory() string {
+	return Catalog.Format(msgs.locale, "settingsSectionAIMemory", nil)
+}
+
+// AiMemoryNoLibrary says "Open a library to manage its AI memories."
+// in the language the app shows.
+func AiMemoryNoLibrary() string { return In(i18n.Locale()).AiMemoryNoLibrary() }
+
+// AiMemoryNoLibrary says "Open a library to manage its AI memories."
+// in the language of msgs.
+func (msgs Messages) AiMemoryNoLibrary() string {
+	return Catalog.Format(msgs.locale, "aiMemoryNoLibrary", nil)
+}
+
+// AiMemoryLibrary says "Current library · {name}"
+// in the language the app shows.
+func AiMemoryLibrary(name string) string { return In(i18n.Locale()).AiMemoryLibrary(name) }
+
+// AiMemoryLibrary says "Current library · {name}"
+// in the language of msgs.
+func (msgs Messages) AiMemoryLibrary(name string) string {
+	return Catalog.Format(msgs.locale, "aiMemoryLibrary", map[string]any{"name": name})
+}
+
+// AiMemoryRefresh says "Refresh AI memories"
+// in the language the app shows.
+func AiMemoryRefresh() string { return In(i18n.Locale()).AiMemoryRefresh() }
+
+// AiMemoryRefresh says "Refresh AI memories"
+// in the language of msgs.
+func (msgs Messages) AiMemoryRefresh() string {
+	return Catalog.Format(msgs.locale, "aiMemoryRefresh", nil)
+}
+
+// AiMemoryAdd says "Add memory"
+// in the language the app shows.
+func AiMemoryAdd() string { return In(i18n.Locale()).AiMemoryAdd() }
+
+// AiMemoryAdd says "Add memory"
+// in the language of msgs.
+func (msgs Messages) AiMemoryAdd() string {
+	return Catalog.Format(msgs.locale, "aiMemoryAdd", nil)
+}
+
+// AiMemoryAccess says "Allow AI agents to access memory"
+// in the language the app shows.
+func AiMemoryAccess() string { return In(i18n.Locale()).AiMemoryAccess() }
+
+// AiMemoryAccess says "Allow AI agents to access memory"
+// in the language of msgs.
+func (msgs Messages) AiMemoryAccess() string {
+	return Catalog.Format(msgs.locale, "aiMemoryAccess", nil)
+}
+
+// AiMemoryAccessHelp says "While MCP is connected, agents can read confirmed memories and submit suggestions for this library. A connected clien…"
+// in the language the app shows.
+func AiMemoryAccessHelp() string { return In(i18n.Locale()).AiMemoryAccessHelp() }
+
+// AiMemoryAccessHelp says "While MCP is connected, agents can read confirmed memories and submit suggestions for this library. A connected clien…"
+// in the language of msgs.
+func (msgs Messages) AiMemoryAccessHelp() string {
+	return Catalog.Format(msgs.locale, "aiMemoryAccessHelp", nil)
+}
+
+// AiMemoryPending says "Pending suggestions"
+// in the language the app shows.
+func AiMemoryPending() string { return In(i18n.Locale()).AiMemoryPending() }
+
+// AiMemoryPending says "Pending suggestions"
+// in the language of msgs.
+func (msgs Messages) AiMemoryPending() string {
+	return Catalog.Format(msgs.locale, "aiMemoryPending", nil)
+}
+
+// AiMemoryPendingEmpty says "No suggestions are awaiting review."
+// in the language the app shows.
+func AiMemoryPendingEmpty() string { return In(i18n.Locale()).AiMemoryPendingEmpty() }
+
+// AiMemoryPendingEmpty says "No suggestions are awaiting review."
+// in the language of msgs.
+func (msgs Messages) AiMemoryPendingEmpty() string {
+	return Catalog.Format(msgs.locale, "aiMemoryPendingEmpty", nil)
+}
+
+// AiMemoryConfirmed says "Confirmed memories"
+// in the language the app shows.
+func AiMemoryConfirmed() string { return In(i18n.Locale()).AiMemoryConfirmed() }
+
+// AiMemoryConfirmed says "Confirmed memories"
+// in the language of msgs.
+func (msgs Messages) AiMemoryConfirmed() string {
+	return Catalog.Format(msgs.locale, "aiMemoryConfirmed", nil)
+}
+
+// AiMemoryConfirmedEmpty says "No memories have been confirmed yet."
+// in the language the app shows.
+func AiMemoryConfirmedEmpty() string { return In(i18n.Locale()).AiMemoryConfirmedEmpty() }
+
+// AiMemoryConfirmedEmpty says "No memories have been confirmed yet."
+// in the language of msgs.
+func (msgs Messages) AiMemoryConfirmedEmpty() string {
+	return Catalog.Format(msgs.locale, "aiMemoryConfirmedEmpty", nil)
+}
+
+// AiMemoryKindRule says "Rule"
+// in the language the app shows.
+func AiMemoryKindRule() string { return In(i18n.Locale()).AiMemoryKindRule() }
+
+// AiMemoryKindRule says "Rule"
+// in the language of msgs.
+func (msgs Messages) AiMemoryKindRule() string {
+	return Catalog.Format(msgs.locale, "aiMemoryKindRule", nil)
+}
+
+// AiMemoryKindDecision says "Decision"
+// in the language the app shows.
+func AiMemoryKindDecision() string { return In(i18n.Locale()).AiMemoryKindDecision() }
+
+// AiMemoryKindDecision says "Decision"
+// in the language of msgs.
+func (msgs Messages) AiMemoryKindDecision() string {
+	return Catalog.Format(msgs.locale, "aiMemoryKindDecision", nil)
+}
+
+// AiMemoryKindPreference says "Preference"
+// in the language the app shows.
+func AiMemoryKindPreference() string { return In(i18n.Locale()).AiMemoryKindPreference() }
+
+// AiMemoryKindPreference says "Preference"
+// in the language of msgs.
+func (msgs Messages) AiMemoryKindPreference() string {
+	return Catalog.Format(msgs.locale, "aiMemoryKindPreference", nil)
+}
+
+// AiMemoryEdit says "Edit"
+// in the language the app shows.
+func AiMemoryEdit() string { return In(i18n.Locale()).AiMemoryEdit() }
+
+// AiMemoryEdit says "Edit"
+// in the language of msgs.
+func (msgs Messages) AiMemoryEdit() string {
+	return Catalog.Format(msgs.locale, "aiMemoryEdit", nil)
+}
+
+// AiMemoryKind says "Type"
+// in the language the app shows.
+func AiMemoryKind() string { return In(i18n.Locale()).AiMemoryKind() }
+
+// AiMemoryKind says "Type"
+// in the language of msgs.
+func (msgs Messages) AiMemoryKind() string {
+	return Catalog.Format(msgs.locale, "aiMemoryKind", nil)
+}
+
+// AiMemoryText says "Memory"
+// in the language the app shows.
+func AiMemoryText() string { return In(i18n.Locale()).AiMemoryText() }
+
+// AiMemoryText says "Memory"
+// in the language of msgs.
+func (msgs Messages) AiMemoryText() string {
+	return Catalog.Format(msgs.locale, "aiMemoryText", nil)
+}
+
+// AiMemoryTextTooLong says "Use at most {limit} characters."
+// in the language the app shows.
+func AiMemoryTextTooLong(limit string) string { return In(i18n.Locale()).AiMemoryTextTooLong(limit) }
+
+// AiMemoryTextTooLong says "Use at most {limit} characters."
+// in the language of msgs.
+func (msgs Messages) AiMemoryTextTooLong(limit string) string {
+	return Catalog.Format(msgs.locale, "aiMemoryTextTooLong", map[string]any{"limit": limit})
+}
+
+// AiMemoryDuplicate says "This memory or suggestion already exists in this library."
+// in the language the app shows.
+func AiMemoryDuplicate() string { return In(i18n.Locale()).AiMemoryDuplicate() }
+
+// AiMemoryDuplicate says "This memory or suggestion already exists in this library."
+// in the language of msgs.
+func (msgs Messages) AiMemoryDuplicate() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDuplicate", nil)
+}
+
+// AiMemorySourceManual says "Added by you"
+// in the language the app shows.
+func AiMemorySourceManual() string { return In(i18n.Locale()).AiMemorySourceManual() }
+
+// AiMemorySourceManual says "Added by you"
+// in the language of msgs.
+func (msgs Messages) AiMemorySourceManual() string {
+	return Catalog.Format(msgs.locale, "aiMemorySourceManual", nil)
+}
+
+// AiMemorySourceAgent says "Suggested by an agent"
+// in the language the app shows.
+func AiMemorySourceAgent() string { return In(i18n.Locale()).AiMemorySourceAgent() }
+
+// AiMemorySourceAgent says "Suggested by an agent"
+// in the language of msgs.
+func (msgs Messages) AiMemorySourceAgent() string {
+	return Catalog.Format(msgs.locale, "aiMemorySourceAgent", nil)
+}
+
+// AiMemoryDelete says "Delete"
+// in the language the app shows.
+func AiMemoryDelete() string { return In(i18n.Locale()).AiMemoryDelete() }
+
+// AiMemoryDelete says "Delete"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDelete() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDelete", nil)
+}
+
+// AiMemoryDiscard says "Discard"
+// in the language the app shows.
+func AiMemoryDiscard() string { return In(i18n.Locale()).AiMemoryDiscard() }
+
+// AiMemoryDiscard says "Discard"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDiscard() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDiscard", nil)
+}
+
+// AiMemoryDeleteQuestion says "Delete this memory?"
+// in the language the app shows.
+func AiMemoryDeleteQuestion() string { return In(i18n.Locale()).AiMemoryDeleteQuestion() }
+
+// AiMemoryDeleteQuestion says "Delete this memory?"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDeleteQuestion() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDeleteQuestion", nil)
+}
+
+// AiMemoryDiscardQuestion says "Discard this suggestion?"
+// in the language the app shows.
+func AiMemoryDiscardQuestion() string { return In(i18n.Locale()).AiMemoryDiscardQuestion() }
+
+// AiMemoryDiscardQuestion says "Discard this suggestion?"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDiscardQuestion() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDiscardQuestion", nil)
+}
+
+// AiMemoryApprove says "Confirm"
+// in the language the app shows.
+func AiMemoryApprove() string { return In(i18n.Locale()).AiMemoryApprove() }
+
+// AiMemoryApprove says "Confirm"
+// in the language of msgs.
+func (msgs Messages) AiMemoryApprove() string {
+	return Catalog.Format(msgs.locale, "aiMemoryApprove", nil)
 }
 
 // SharingSettingsTooltip says "{name} settings"

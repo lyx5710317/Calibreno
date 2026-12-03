@@ -42,6 +42,7 @@ func (a *App) applyMCP() {
 	port := cfg.ServerPort()
 	if cur := a.mcpSrv; cfg.On && cur != nil && cur.server != nil && cur.port == port {
 		cur.mcp.SetAllowChanges(cfg.AllowsChanges())
+		cur.mcp.SetAIMemoryEnabled(a.aiMemoryGrant.Load() != nil)
 		cur.mcp.SetToken(cfg.Token)
 		return
 	}
@@ -59,6 +60,7 @@ func (a *App) applyMCP() {
 		return
 	}
 	s := mcp.New(mcpHost{a}, a.au.version, cfg.AllowsChanges())
+	s.SetAIMemoryEnabled(a.aiMemoryGrant.Load() != nil)
 	s.SetToken(cfg.Token)
 	s.OnUse = func() { a.post(func() {}) } // the status shows who calls what
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}

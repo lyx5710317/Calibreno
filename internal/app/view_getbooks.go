@@ -113,9 +113,7 @@ func (a *App) getBooksToolbar(c *ui.Context) {
 				a.openCatalogSheet(strings.TrimPrefix(one.Manifest.ID, catalogPrefix))
 			}
 		}
-		if widgets.IconButton(c, icons.PanelRight, locales.GetBooksDetailsTooltip(), !a.settings.HideDetail).Clicked() {
-			a.setDetailPanelHidden(!a.settings.HideDetail)
-		}
+		a.detailToggleButton(c, locales.GetBooksDetailsTooltip())
 		a.sharingButton(c)
 		a.agentsButton(c)
 		a.pluginsButton(c)

@@ -56,7 +56,7 @@ type Call struct {
 	Agent string
 	Tool  string
 	// Args are the arguments as received, cut to 4 KB; ArgsTruncated when
-	// they were cut, and so aren't valid JSON.
+	// they were cut, and so aren't valid JSON. AI memory arguments are private.
 	Args          json.RawMessage
 	ArgsTruncated bool
 	Start         time.Time
@@ -163,10 +163,12 @@ func isWrite(tool string, args json.RawMessage) bool {
 func (s *Server) begin(ci clientInfo, tool string, args json.RawMessage) *Call {
 	now := time.Now()
 	c := &Call{Agent: ci.Name, Tool: tool, Start: now, Write: isWrite(tool, args), Count: -1}
-	if len(args) > maxArgs {
-		c.Args, c.ArgsTruncated = slices.Clone(args[:maxArgs]), true
-	} else {
-		c.Args = slices.Clone(args)
+	if !privateMemoryCall(tool) {
+		if len(args) > maxArgs {
+			c.Args, c.ArgsTruncated = slices.Clone(args[:maxArgs]), true
+		} else {
+			c.Args = slices.Clone(args)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -201,13 +203,18 @@ func (s *Server) end(c *Call, res sdk.Result, err error) {
 	now := time.Now()
 	msg := ""
 	if err != nil {
-		msg = err.Error()
+		msg = "failed"
+		if !privateMemoryCall(c.Tool) {
+			msg = err.Error()
+		}
 	} else if r, ok := res.(*sdk.CallToolResult); ok && r.IsError {
 		msg = "failed"
-		for _, ct := range r.Content {
-			if t, ok := ct.(*sdk.TextContent); ok {
-				msg = t.Text
-				break
+		if !privateMemoryCall(c.Tool) {
+			for _, ct := range r.Content {
+				if t, ok := ct.(*sdk.TextContent); ok {
+					msg = t.Text
+					break
+				}
 			}
 		}
 	}
@@ -218,6 +225,10 @@ func (s *Server) end(c *Call, res sdk.Result, err error) {
 		a.InFlight--
 		a.Last = now
 	}
+}
+
+func privateMemoryCall(tool string) bool {
+	return tool == searchAIMemoryTool || tool == proposeAIMemoryTool
 }
 
 type recorderKey struct{}

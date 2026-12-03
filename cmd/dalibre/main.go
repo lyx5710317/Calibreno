@@ -70,6 +70,7 @@ func main() {
 	})
 	err := mygo.App.Run()
 	a.ShutdownMCP()
+	a.ShutdownAIMemory()
 	a.ShutdownMCPTransfer()
 	a.ShutdownConversion()
 	a.ShutdownUSBTransfer()

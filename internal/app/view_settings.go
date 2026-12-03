@@ -30,6 +30,7 @@ const (
 	sectionPDFAI
 	sectionMCP
 	sectionTransfer
+	sectionAIMemory
 )
 
 // sections lists the Settings sections. id is the stable key; the title
@@ -46,6 +47,7 @@ var sections = []struct {
 	{sectionPDFAI, "PDFAI", locales.SettingsSectionPdfAI, icons.Key},
 	{sectionMCP, "MCP", locales.SettingsSectionMCP, icons.Bot},
 	{sectionTransfer, "Transfer", locales.SettingsSectionTransfer, icons.Send},
+	{sectionAIMemory, "AIMemory", locales.SettingsSectionAIMemory, icons.Bookmark},
 }
 
 // settingsWidth is the Settings window's width: Plugins' list and plugin
@@ -58,6 +60,9 @@ func (a *App) openSettings(s settingsSection) {
 		a.resetPDFAIEdit()
 	}
 	a.settingsOpen, a.section = true, s
+	if s == sectionAIMemory {
+		a.reloadAIMemory()
+	}
 }
 
 func (a *App) settingsDialog(c *ui.Context) {
@@ -88,10 +93,12 @@ func (a *App) settingsDialog(c *ui.Context) {
 				a.mcpPane(c)
 			case sectionTransfer:
 				a.transferSettingsPane(c)
+			case sectionAIMemory:
+				a.aiMemoryPane(c)
 			}
 		})
 	}, func() {
-		if a.section == sectionTransfer && a.transferTab != transferKindle {
+		if a.section == sectionAIMemory || a.section == sectionTransfer && a.transferTab != transferKindle {
 			ui.Spacer(c)
 		} else {
 			ui.Text(c, locales.SettingsChangesApplyNote()).FontSize(12).TextColor(pal().TextTertiary).Grow(1)
@@ -161,7 +168,11 @@ func (a *App) generalPane(c *ui.Context) {
 			heading(c, locales.SettingsShowDetailsTitle(), locales.SettingsShowDetailsBody())
 			on := !a.settings.HideDetail
 			ui.Switch(c, &on).Label(locales.SettingsShowDetailsTitle())
-			a.setDetailPanelHidden(!on)
+			if on == a.settings.HideDetail {
+				a.settings.HideDetail = !on
+				a.detailPanelOverride = nil
+				a.saveSettings()
+			}
 		})
 		a.updatesGroup(c)
 	})

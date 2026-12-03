@@ -63,6 +63,9 @@ type Settings struct {
 	AppUpdates AppUpdates `json:"appUpdates,omitzero"`
 	// MCP is serving the library to the user's agents.
 	MCP MCP `json:"mcp,omitzero"`
+	// AIMemoryLibraries contains the library UUIDs whose AI memories the user
+	// has chosen to share with agents.
+	AIMemoryLibraries map[string]bool `json:"aiMemoryLibraries,omitempty"`
 	// PDFAI holds the optional PDF recognition service. KeyID refers to the
 	// system credential store and is never the API key itself.
 	PDFAI PDFAI `json:"pdfAI,omitzero"`

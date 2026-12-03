@@ -22,7 +22,7 @@ import (
 // it on and something is selected to show in it. With nothing selected
 // it is away, not an empty panel.
 func (a *App) detailShown() bool {
-	if a.settings.HideDetail || a.page == pageBatch {
+	if !a.detailPanelEnabled() || a.page == pageBatch {
 		return false
 	}
 	if v := a.deviceView(); v != nil {
@@ -38,12 +38,22 @@ func (a *App) detailPanel(c *ui.Context) {
 	a.detailPanelOf(c, a.page, a.current(), a.selectedIDs())
 }
 
-func (a *App) setDetailPanelHidden(hidden bool) {
-	if hidden == a.settings.HideDetail {
-		return
+func (a *App) detailPanelEnabled() bool {
+	if a.detailPanelOverride != nil {
+		return *a.detailPanelOverride
 	}
-	a.settings.HideDetail = hidden
-	a.saveSettings()
+	return !a.settings.HideDetail
+}
+
+func (a *App) toggleDetailPanel() {
+	on := !a.detailPanelEnabled()
+	a.detailPanelOverride = &on
+}
+
+func (a *App) detailToggleButton(c *ui.Context, label string) {
+	if widgets.IconButton(c, icons.PanelRight, label, a.detailPanelEnabled()).Clicked() {
+		a.toggleDetailPanel()
+	}
 }
 
 func (a *App) detailPanelOf(c *ui.Context, pg page, b *calibre.Book, ids []int64) {
@@ -66,11 +76,6 @@ func (a *App) detailPanelOf(c *ui.Context, pg page, b *calibre.Book, ids []int64
 		case len(ids) > 1:
 			a.multiDetail(c, ids)
 		case b != nil:
-			ui.Row(c).Height(theme.ControlS).Padding(0, theme.Space24).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				if widgets.IconButton(c, icons.ChevronRight, locales.DetailCollapse(), false).Size(theme.ControlS, theme.ControlS).Clicked() {
-					a.setDetailPanelHidden(true)
-				}
-			})
 			ui.Scroll(c).Grow(1).Padding(theme.Space24).Gap(theme.Space24).AlignItems(ui.Stretch).Children(func() { a.bookDetail(c, b) })
 		default:
 			ui.Column(c).Grow(1).Center().Gap(theme.Space8).Padding(theme.Space32).Children(func() {

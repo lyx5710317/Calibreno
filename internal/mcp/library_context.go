@@ -11,13 +11,14 @@ import (
 )
 
 type libraryContext struct {
-	Version       string            `json:"version"`
-	LibraryOpen   bool              `json:"library_open"`
-	LibraryID     string            `json:"library_id,omitempty"`
-	LibraryName   string            `json:"library_name,omitempty"`
-	AllowsChanges bool              `json:"allows_changes"`
-	ImportBatches bool              `json:"import_batches"`
-	Conversion    ConversionOptions `json:"conversion"`
+	Version           string            `json:"version"`
+	LibraryOpen       bool              `json:"library_open"`
+	LibraryID         string            `json:"library_id,omitempty"`
+	LibraryName       string            `json:"library_name,omitempty"`
+	AllowsChanges     bool              `json:"allows_changes"`
+	ImportBatches     bool              `json:"import_batches"`
+	AIMemoryAvailable bool              `json:"ai_memory_available,omitempty"`
+	Conversion        ConversionOptions `json:"conversion"`
 }
 
 func (s *Server) getLibraryContext(ctx context.Context, _ *sdk.CallToolRequest, _ noIn) (*sdk.CallToolResult, libraryContext, error) {
@@ -27,6 +28,8 @@ func (s *Server) getLibraryContext(ctx context.Context, _ *sdk.CallToolRequest, 
 		out.LibraryOpen = true
 		out.LibraryID = lib.UUID()
 		out.LibraryName = filepath.Base(lib.Root)
+		grant := s.currentAIMemoryGrant()
+		out.AIMemoryAvailable = out.LibraryID != "" && grant != nil && grant.library == lib && s.checkMemoryScope(ctx, grant) == nil
 	}
 	if converter, ok := s.host.(Converter); ok {
 		var err error

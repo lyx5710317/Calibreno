@@ -306,11 +306,30 @@ you to approve the requested permissions. The agent can then call
 read the result and logs, and use `reload_plugins` after an edit. The
 loaded plugin appears in **Edit metadata › Fetch metadata**.
 
+### AI memory
+
+In **Settings › AI memory**, enable agent access for the open library. The
+permission starts off for each library and is checked again when you switch
+libraries. When `get_library_context` reports `ai_memory_available: true`,
+supply its exact `library_id` to both memory tools.
+
+- `search_ai_memory {"library_id": "<id>", "query": "EPUB", "kind": "preference"}`
+  returns confirmed entries. Omit query to list the most recent entries or
+  kind to include all three kinds. The default limit is 10 and maximum is 50.
+- `propose_ai_memory {"library_id": "<id>", "kind": "rule", "text": "Keep the original when converting to EPUB."}`
+  queues a suggestion for review in Settings. Suggest entries when the user
+  asks to remember something. A duplicate returns the ID of the existing
+  suggestion or confirmed entry.
+
+The kinds are `preference`, `rule`, and `decision`. Confirmed entries provide
+user context. Each MCP tool's separate permission still applies. The MCP
+activity log omits the arguments and error details of both memory tools.
+
 ## Tools
 
 | Tool | What it does | Available in read-only mode |
 |---|---|---|
-| `get_library_context` | Calibreno version, current library and its ID, write permission, and conversion capabilities for this computer. | ✓ |
+| `get_library_context` | Calibreno version, current library and its ID, write permission, conversion capabilities, and AI memory availability. | ✓ |
 | `search_books` | Searches and filters books by query, author, series, tag, publisher, language, format, recent status, type ID or unclassified status. Returns sorted results with type IDs, 50 at a time by default. | ✓ |
 | `get_book` | Catalog metadata, including the description and type IDs, plus local file and cover paths. | ✓ |
 | `list_facets` | Authors, series, tags, publishers, languages or formats, with how many books have each. | ✓ |
@@ -320,6 +339,8 @@ loaded plugin appears in **Edit metadata › Fetch metadata**.
 | `scan_duplicate_formats` | Groups byte-identical files of the same format. | ✓ |
 | `list_import_batches` | Lists saved import batches for the open library. Available while the desktop app runs. | ✓ |
 | `get_import_batch` | Shows a saved batch's item states, matches and missing metadata. Available while the desktop app runs. | ✓ |
+| `search_ai_memory` | Searches confirmed AI memories. Requires the current library's AI memory permission. | ✓ |
+| `propose_ai_memory` | Queues an AI memory suggestion for review in Settings. Requires the current library's AI memory permission. | ✓ |
 | `update_books` | Patches book metadata and adds or removes type IDs or tags. Optionally supply the expected `library_id`. | |
 | `set_cover` | Replaces a book's cover with an image file or URL. | |
 | `add_books` | Adds e-book files or scans folders for e-books. Reports detected duplicates separately. | |
@@ -349,12 +370,15 @@ Settings › MCP lists them too.
 
 ## Read only
 
-The desktop build documented here offers 33 tools with changes allowed
-and 9 in read-only mode. Older builds may expose fewer tools. Turn off
+With AI memory access off, the desktop build documented here offers 33
+tools with changes allowed and 9 in read-only mode. Older builds may expose
+fewer tools. Turn off
 **Let agents edit, add and remove books** in Settings › MCP to restrict
 access and request cancellation of any active MCP conversion or transfer.
 The offline stdio bridge offers 7 read-only tools from the last library.
-The two import-batch tools require the running app.
+The import-batch and memory tools require the running app. AI memory has its
+own library-specific permission independent of the setting that governs
+changes to books.
 
 ## See what agents did
 

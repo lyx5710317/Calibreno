@@ -138,9 +138,7 @@ func (a *App) deviceToolbar(c *ui.Context, v *deviceView) {
 			ui.Text(c, groupDigits(len(v.visible()))).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
 		})
 		a.queryControls(c, &v.query, func() {}, func() { v.curID = 0 })
-		if widgets.IconButton(c, icons.PanelRight, locales.MainDetailsTooltip(), !a.settings.HideDetail).Clicked() {
-			a.setDetailPanelHidden(!a.settings.HideDetail)
-		}
+		a.detailToggleButton(c, locales.MainDetailsTooltip())
 		ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
 		busy := a.dev.busy != "" || a.busy != ""
 		if widgets.Button(c, widgets.Secondary, icons.Eject, locales.DeviceEject()).Tooltip(locales.DeviceEjectTooltip(v.info.Name)).Disabled(busy).Clicked() {

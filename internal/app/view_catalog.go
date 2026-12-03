@@ -107,9 +107,7 @@ func (a *App) catalogToolbar(c *ui.Context) {
 		if widgets.IconButton(c, icons.Settings, locales.CatalogSettingsTooltip(), false).Clicked() {
 			a.openSettings(sectionOPDS)
 		}
-		if widgets.IconButton(c, icons.PanelRight, locales.GetBooksDetailsTooltip(), !a.settings.HideDetail).Clicked() {
-			a.setDetailPanelHidden(!a.settings.HideDetail)
-		}
+		a.detailToggleButton(c, locales.GetBooksDetailsTooltip())
 		a.sharingButton(c)
 		a.agentsButton(c)
 		a.pluginsButton(c)

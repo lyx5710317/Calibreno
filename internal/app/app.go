@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"dalibre/cmd/dalibre/locales"
+	"dalibre/internal/aimemory"
 	"dalibre/internal/app/icons"
 	"dalibre/internal/batch"
 	"dalibre/internal/bookconvert"
@@ -48,7 +49,10 @@ type App struct {
 
 	kindleConverter kindleconvert.Converter
 
-	settings *settings.Settings
+	settings      *settings.Settings
+	aiMemory      *aimemory.Store
+	aiMemoryView  aiMemoryView
+	aiMemoryGrant atomic.Pointer[string] // current library authorized for MCP
 
 	lib     *calibre.Library
 	libID   string // lib's id, as in its book links
@@ -99,6 +103,8 @@ type App struct {
 	// tableLayout is the column layout table was last given.
 	tableLayout ui.TableLayout
 	sectionsOn  map[string]bool
+	// detailPanelOverride is the window's temporary visibility choice, if any.
+	detailPanelOverride *bool
 	// savingSettings is set while saveSettingsSoon waits to save.
 	savingSettings bool
 
@@ -280,6 +286,7 @@ func New(settingsPath string) *App {
 		sectionsOn:       map[string]bool{"formats": true},
 		covers:           newCoverCache(),
 		settings:         settings.Load(settingsPath),
+		aiMemory:         aimemory.NewStore(batchPath),
 		batchStore:       batch.NewStore(batchPath),
 		gb:               newGetBooks(),
 		readingTransfers: newReadingTransfers(),
@@ -458,6 +465,7 @@ func (a *App) openLibrary(root string) {
 	a.loadGen++
 	a.loading, a.loadingRoot, a.loadErr, a.loadErrDetail = true, root, nil, nil
 	a.libraryOpenWaiting = true
+	a.syncAIMemoryLibrary()
 	a.startLibraryOpen()
 }
 
@@ -475,6 +483,7 @@ func (a *App) startLibraryOpen() {
 				}
 				a.loading, a.linkWait = false, bookRef{}
 				a.inboxLinkWait = false
+				a.syncAIMemoryLibrary()
 				a.loadErr = func() string { return locales.AppCouldntOpenLibrary(filepath.Base(root)) }
 				a.loadErrDetail = func() string { return locales.AppLibraryGone(abbreviateHome(root)) }
 				if a.lib != nil {
@@ -505,6 +514,7 @@ func (a *App) startLibraryOpen() {
 				return
 			}
 			a.loading = false
+			defer a.syncAIMemoryLibrary()
 			if err != nil {
 				a.linkWait = bookRef{}
 				a.inboxLinkWait = false
@@ -571,6 +581,7 @@ func (a *App) cancelOpen() {
 	a.libraryOpenWaiting = false
 	a.loading, a.linkWait = false, bookRef{}
 	a.inboxLinkWait = false
+	a.syncAIMemoryLibrary()
 }
 
 func (a *App) createLibrary(root string) {
