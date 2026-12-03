@@ -207,7 +207,7 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 	if err != nil {
 		return nil, downloadOut{}, err
 	}
-	lib, err := s.changeable()
+	lib, epoch, err := s.beginChange()
 	if err != nil {
 		return nil, downloadOut{}, err
 	}
@@ -245,17 +245,11 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 	if !slices.Contains(have, format) {
 		return nil, downloadOut{}, fmt.Errorf("%q comes as %s", r.Title, strings.Join(have, ", "))
 	}
-	if err := ctx.Err(); err != nil {
+	beforeImport := func() error { return s.checkChange(ctx, lib, epoch) }
+	if err := beforeImport(); err != nil {
 		return nil, downloadOut{}, err
 	}
-	current, err := s.changeable()
-	if err != nil {
-		return nil, downloadOut{}, err
-	}
-	if current != lib {
-		return nil, downloadOut{}, errors.New("the open library changed during download")
-	}
-	id, err := src.Download(ctx, lib, p, r, format)
+	id, err := src.Download(ctx, lib, p, r, format, beforeImport)
 	if err != nil {
 		return nil, downloadOut{}, err
 	}

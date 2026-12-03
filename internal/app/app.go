@@ -462,6 +462,8 @@ func (a *App) openLibrary(root string) {
 	if a.duplicateScan != nil {
 		a.duplicateScan.cancel()
 	}
+	// A link can switch libraries even while the confirmation dialog is open.
+	a.deleteIDs, a.deleteOpen = nil, false
 	a.loadGen++
 	a.loading, a.loadingRoot, a.loadErr, a.loadErrDetail = true, root, nil, nil
 	a.libraryOpenWaiting = true
@@ -841,20 +843,21 @@ func splitHandoffFolders(paths []string) (ordinary, inboxes []string) {
 // removeBooks moves the books to the Recycle Bin.
 func (a *App) removeBooks(ids []int64) {
 	lib := a.lib
-	if lib == nil || len(ids) == 0 {
+	if lib == nil || a.loading || len(ids) == 0 {
 		return
 	}
 	a.run(func() {
 		err := lib.RemoveBooks(ids, a.trash)
 		a.post(func() {
-			a.chosen.Clear()
-			a.curID = 0
+			if a.lib != lib {
+				return
+			}
+			a.clearLibrarySelection()
 			a.reload(func() {
 				if err != nil {
 					a.toastError(err)
 				}
-				// The books gone: none when the database refused, all when
-				// only a folder couldn't be moved.
+				// Report only the books absent from the refreshed library.
 				gone := 0
 				for _, id := range ids {
 					if a.byID[id] == nil {
@@ -872,10 +875,13 @@ func (a *App) removeBooks(ids []int64) {
 // addFormat asks for a file and adds it to the book.
 func (a *App) addFormat(id int64) {
 	lib := a.lib
+	if lib == nil || a.loading {
+		return
+	}
 	hooks, after := a.importPlugins(), a.hookPlugins()
 	a.run(func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: locales.AppAddFormatTitle(), Filters: ebookFilter()})
-		if err != nil || len(paths) == 0 || lib == nil {
+		if err != nil || len(paths) == 0 {
 			return
 		}
 		file, done, warned := processImport(context.Background(), hooks, paths[0])
@@ -885,6 +891,9 @@ func (a *App) addFormat(id int64) {
 			afterAdd(context.Background(), lib, after, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), false)
 		}
 		a.post(func() {
+			if a.lib != lib {
+				return
+			}
 			for _, e := range warned {
 				a.toastError(e)
 			}
@@ -901,6 +910,9 @@ func (a *App) addFormat(id int64) {
 
 func (a *App) removeFormat(id int64, format string) {
 	lib := a.lib
+	if lib == nil || a.loading {
+		return
+	}
 	after := a.hookPlugins()
 	a.run(func() {
 		err := lib.RemoveFormat(id, format)
@@ -908,6 +920,9 @@ func (a *App) removeFormat(id int64, format string) {
 			runHooks(context.Background(), lib, after, plugin.HookPostDelete, id, format)
 		}
 		a.post(func() {
+			if a.lib != lib {
+				return
+			}
 			if err != nil {
 				a.toastError(err)
 				return

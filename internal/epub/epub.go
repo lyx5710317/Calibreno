@@ -70,6 +70,9 @@ type entry struct {
 // ErrNotEPUB means the file is not a zip with an OPF package.
 var ErrNotEPUB = errors.New("epub: not an EPUB")
 
+// ErrSourceChanged means the file no longer matches the editor's saved copy.
+var ErrSourceChanged = errors.New("the ebook file changed while it was open for editing")
+
 // Open opens the book at file: an EPUB or KEPUB zip, an AZW3, or a .txt
 // file.
 func Open(file string) (*Book, error) {
@@ -333,7 +336,7 @@ func (b *Book) save() (int64, error) {
 			return 0, err
 		}
 	}
-	if err := replaceFile(b.path, out.Bytes()); err != nil {
+	if err := replaceFile(b.path, out.Bytes(), b.raw); err != nil {
 		return 0, err
 	}
 	// The saved file is the new original: unchanged entries copy from it.
@@ -349,7 +352,17 @@ func (b *Book) save() (int64, error) {
 	return int64(out.Len()), nil
 }
 
-func replaceFile(name string, data []byte) error {
+func replaceFile(name string, data, original []byte) error {
+	info, err := os.Stat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrSourceChanged
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != int64(len(original)) {
+		return ErrSourceChanged
+	}
 	f, err := os.CreateTemp(filepath.Dir(name), ".dalibre-part-*")
 	if err != nil {
 		return err
@@ -359,11 +372,7 @@ func replaceFile(name string, data []byte) error {
 	if _, err := f.Write(data); err != nil {
 		return err
 	}
-	if info, err := os.Stat(name); err == nil {
-		if err := f.Chmod(info.Mode().Perm()); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	if err := f.Chmod(info.Mode().Perm()); err != nil {
 		return err
 	}
 	if err := f.Sync(); err != nil {
@@ -372,7 +381,55 @@ func replaceFile(name string, data []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	if err := verifyOriginalFile(name, original, info); err != nil {
+		return err
+	}
 	return os.Rename(f.Name(), name)
+}
+
+// Compare the current file in chunks so a save does not need an extra copy of
+// the entire ebook. Check that the path still names the file we read.
+func verifyOriginalFile(name string, original []byte, info os.FileInfo) error {
+	file, err := os.Open(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrSourceChanged
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, opened) || opened.Size() != info.Size() || !opened.ModTime().Equal(info.ModTime()) {
+		return ErrSourceChanged
+	}
+	var buffer [64 << 10]byte
+	for len(original) > 0 {
+		part := buffer[:min(len(original), len(buffer))]
+		if _, err := io.ReadFull(file, part); err != nil {
+			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				return ErrSourceChanged
+			}
+			return err
+		}
+		if !bytes.Equal(part, original[:len(part)]) {
+			return ErrSourceChanged
+		}
+		original = original[len(part):]
+	}
+	current, err := os.Stat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrSourceChanged
+	}
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(opened, current) || current.Size() != opened.Size() || !current.ModTime().Equal(opened.ModTime()) {
+		return ErrSourceChanged
+	}
+	return nil
 }
 
 // ---- The package: container.xml, the OPF, the table of contents.

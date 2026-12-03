@@ -56,12 +56,36 @@ func (s *Server) library() (*calibre.Library, error) {
 	return nil, errNoLibrary
 }
 
-// writable is the open library, when changes are allowed.
+// changeable is the open library, when changes are allowed.
 func (s *Server) changeable() (*calibre.Library, error) {
-	if !s.allowsChanges() {
-		return nil, errReadOnly
+	lib, _, err := s.beginChange()
+	return lib, err
+}
+
+func (s *Server) beginChange() (*calibre.Library, uint64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.writable || s.closed {
+		return nil, 0, errReadOnly
 	}
-	return s.library()
+	lib, err := s.library()
+	return lib, s.writeEpoch, err
+}
+
+// checkChange revalidates a queued edit after its file or metadata preparation.
+func (s *Server) checkChange(ctx context.Context, lib *calibre.Library, epoch uint64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || !s.writable || s.writeEpoch != epoch {
+		return errReadOnly
+	}
+	if s.host.Library() != lib {
+		return errReviewLibraryChanged
+	}
+	return nil
 }
 
 // ---- Results
@@ -272,18 +296,21 @@ func (s *Server) searchBooks(ctx context.Context, _ *sdk.CallToolRequest, in sea
 	if c := calibre.LanguageCode(lang); c != "" {
 		lang = c
 	}
+	q := catalog.Query{Search: in.Query, Sort: key, Descending: key == catalog.SortDateAdded}
 	for _, f := range []catalog.Filter{
 		{Kind: catalog.ByAuthor, Value: in.Author}, {Kind: catalog.BySeries, Value: in.Series},
-		{Kind: catalog.ByTag, Value: in.Tag}, {Kind: catalog.ByPublisher, Value: in.Publisher},
+		{Kind: catalog.ByPublisher, Value: in.Publisher},
 		{Kind: catalog.ByLanguage, Value: lang}, {Kind: catalog.ByFormat, Value: in.Format},
 	} {
 		if f.Value != "" {
-			books = catalog.Apply(books, catalog.Query{Filter: f}, now)
+			q.Facets = append(q.Facets, f)
 		}
 	}
-	q := catalog.Query{Search: in.Query, Sort: key, Descending: key == catalog.SortDateAdded}
+	if in.Tag != "" {
+		q.Filter = catalog.Filter{Kind: catalog.ByTag, Value: in.Tag}
+	}
 	if in.BookTypeID != "" || in.Uncategorized {
-		q.Filter = catalog.Filter{Kind: catalog.ByBookType, Value: in.BookTypeID}
+		q.Facets = append(q.Facets, catalog.Filter{Kind: catalog.ByBookType, Value: in.BookTypeID})
 	}
 	if in.Desc != nil {
 		q.Descending = *in.Desc
@@ -698,7 +725,7 @@ func (s *Server) addWriteTools() {
 }
 
 func (s *Server) updateBooks(ctx context.Context, _ *sdk.CallToolRequest, in updateIn) (*sdk.CallToolResult, updateOut, error) {
-	lib, err := s.changeable()
+	lib, epoch, err := s.beginChange()
 	if err != nil {
 		return nil, updateOut{}, err
 	}
@@ -731,6 +758,9 @@ func (s *Server) updateBooks(ctx context.Context, _ *sdk.CallToolRequest, in upd
 				in.Patch.apply(&m)
 				metadata = &m
 			}
+			if err := s.checkChange(ctx, lib, epoch); err != nil {
+				return err
+			}
 			if hasBookTypePatch {
 				err = lib.UpdateMetadataChangingBookTypes(b, metadata, in.Patch.AddBookTypeIDs, in.Patch.RemoveBookTypeIDs)
 			} else {
@@ -762,7 +792,7 @@ func (s *Server) updateBooks(ctx context.Context, _ *sdk.CallToolRequest, in upd
 }
 
 func (s *Server) setCover(ctx context.Context, _ *sdk.CallToolRequest, in coverIn) (*sdk.CallToolResult, coverOut, error) {
-	lib, err := s.changeable()
+	lib, epoch, err := s.beginChange()
 	if err != nil {
 		return nil, coverOut{}, err
 	}
@@ -782,6 +812,9 @@ func (s *Server) setCover(ctx context.Context, _ *sdk.CallToolRequest, in coverI
 		return nil, coverOut{}, errors.New("give path or url")
 	}
 	if err != nil {
+		return nil, coverOut{}, err
+	}
+	if err := s.checkChange(ctx, lib, epoch); err != nil {
 		return nil, coverOut{}, err
 	}
 	if err := lib.SetCover(in.ID, img); err != nil {
@@ -858,11 +891,8 @@ func checkFile(lib *calibre.Library, path string) error {
 	if !isEbook(real) {
 		return fmt.Errorf("%s isn't an e-book Calibreno knows (%s)", filepath.Base(path), strings.ToUpper(strings.Join(ebookExts, " ")))
 	}
-	if fi.Size() > MaxFileSize {
-		return fmt.Errorf("%s is over %d GB", filepath.Base(path), MaxFileSize>>30)
-	}
-	if fi.Size() == 0 {
-		return fmt.Errorf("%s is empty", filepath.Base(path))
+	if err := checkImportSize(filepath.Base(path), fi.Size()); err != nil {
+		return err
 	}
 	root, err := filepath.EvalSymlinks(lib.Root)
 	if err != nil {
@@ -874,28 +904,48 @@ func checkFile(lib *calibre.Library, path string) error {
 	return nil
 }
 
+func checkImportSize(name string, size int64) error {
+	if size == 0 {
+		return fmt.Errorf("%s is empty", name)
+	}
+	if size > MaxFileSize {
+		return fmt.Errorf("%s is over %d GB", name, MaxFileSize>>30)
+	}
+	return nil
+}
+
 func (s *Server) addBooks(ctx context.Context, _ *sdk.CallToolRequest, in addBooksIn) (*sdk.CallToolResult, addBooksOut, error) {
-	lib, err := s.changeable()
+	lib, epoch, err := s.beginChange()
 	if err != nil {
 		return nil, addBooksOut{}, err
 	}
 	out := addBooksOut{Added: []Added{}}
 	var files []string
 	for _, p := range in.Paths {
+		if err := ctx.Err(); err != nil {
+			return nil, out, err
+		}
 		if fi, err := os.Stat(p); err == nil && fi.IsDir() && filepath.IsAbs(p) {
-			filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
+			err := filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
 				if err == nil && !d.IsDir() && isEbook(path) {
 					files = append(files, path)
 				}
 				return nil
 			})
+			if err != nil {
+				return nil, out, err
+			}
 			continue
 		}
 		files = append(files, p)
 	}
 	dups, _ := lib.Duplicates() // without it, every file is added
 	for _, f := range files {
-		if err := ctx.Err(); err != nil {
+		if err := s.checkChange(ctx, lib, epoch); err != nil {
+			out.Failed = append(out.Failed, Failure{File: f, Error: err.Error()})
 			break
 		}
 		if err := checkFile(lib, f); err != nil {
@@ -911,6 +961,11 @@ func (s *Server) addBooks(ctx context.Context, _ *sdk.CallToolRequest, in addBoo
 				out.Duplicates = append(out.Duplicates, Held{File: f, ID: d.Book.ID, Title: d.Book.Title, HasFormat: d.HasFormat, SameFile: d.SameFile})
 				continue
 			}
+		}
+		if err := s.checkChange(ctx, lib, epoch); err != nil {
+			done()
+			out.Failed = append(out.Failed, Failure{File: f, Error: err.Error()})
+			break
 		}
 		id, err := lib.Add(p)
 		done()
@@ -940,7 +995,7 @@ func (s *Server) addBooks(ctx context.Context, _ *sdk.CallToolRequest, in addBoo
 }
 
 func (s *Server) removeBooks(ctx context.Context, _ *sdk.CallToolRequest, in idsIn) (*sdk.CallToolResult, removeOut, error) {
-	lib, err := s.changeable()
+	lib, epoch, err := s.beginChange()
 	if err != nil {
 		return nil, removeOut{}, err
 	}
@@ -955,18 +1010,19 @@ func (s *Server) removeBooks(ctx context.Context, _ *sdk.CallToolRequest, in ids
 		}
 		refs = append(refs, ref(b))
 	}
-	err = lib.RemoveBooks(in.IDs, s.host.Trash())
+	if err := s.checkChange(ctx, lib, epoch); err != nil {
+		return nil, removeOut{}, err
+	}
+	if err := lib.RemoveBooks(in.IDs, s.host.Trash()); err != nil {
+		return nil, removeOut{}, err
+	}
 	s.host.Changed()
 	s.noteBooks(ctx, len(refs), refs...)
-	if err != nil {
-		// The books are gone from the library; some folders stayed.
-		return nil, removeOut{}, fmt.Errorf("removed, but: %w", err)
-	}
 	return nil, removeOut{Removed: in.IDs}, nil
 }
 
 func (s *Server) addFormat(ctx context.Context, _ *sdk.CallToolRequest, in addFormatIn) (*sdk.CallToolResult, formatOut, error) {
-	lib, err := s.changeable()
+	lib, epoch, err := s.beginChange()
 	if err != nil {
 		return nil, formatOut{}, err
 	}
@@ -980,6 +1036,9 @@ func (s *Server) addFormat(ctx context.Context, _ *sdk.CallToolRequest, in addFo
 	}
 	file, done, warned := s.processImport(ctx, in.Path)
 	defer done()
+	if err := s.checkChange(ctx, lib, epoch); err != nil {
+		return nil, formatOut{}, err
+	}
 	if err := lib.AddFormat(in.ID, file); err != nil {
 		return nil, formatOut{}, err
 	}
@@ -1001,7 +1060,7 @@ func (s *Server) addFormat(ctx context.Context, _ *sdk.CallToolRequest, in addFo
 }
 
 func (s *Server) removeFormat(ctx context.Context, _ *sdk.CallToolRequest, in removeFormatIn) (*sdk.CallToolResult, formatOut, error) {
-	lib, err := s.changeable()
+	lib, epoch, err := s.beginChange()
 	if err != nil {
 		return nil, formatOut{}, err
 	}
@@ -1013,6 +1072,9 @@ func (s *Server) removeFormat(ctx context.Context, _ *sdk.CallToolRequest, in re
 	format := strings.ToUpper(strings.TrimPrefix(strings.TrimSpace(in.Format), "."))
 	if !slices.Contains(b.Formats, format) {
 		return nil, formatOut{}, fmt.Errorf("book %d has no %s", in.ID, format)
+	}
+	if err := s.checkChange(ctx, lib, epoch); err != nil {
+		return nil, formatOut{}, err
 	}
 	if err := lib.RemoveFormat(in.ID, format); err != nil {
 		return nil, formatOut{}, err

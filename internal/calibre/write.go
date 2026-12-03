@@ -806,8 +806,8 @@ func (l *Library) SetCover(id int64, img []byte) error {
 	return err
 }
 
-// TrashDir is where removed books go when no trash function is given,
-// inside the library, so that a removal can be undone by hand.
+// TrashDir holds removed books before they go to the system trash and
+// keeps them recoverable if the system trash is unavailable.
 const TrashDir = ".dalibre-trash"
 
 // hasTable reports whether the library's database has table name.
@@ -817,10 +817,17 @@ func hasTable(db queryRower, name string) (bool, error) {
 	return n > 0, err
 }
 
-// RemoveBooks deletes books from the database, then hands each book's
-// folder to trash, as the system's Recycle Bin; with a nil trash the
-// folders move to the library's TrashDir.
-func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error {
+// RemoveBooks moves book folders to the library trash before committing
+// their database deletion. After commit, it can hand them to the system trash.
+func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) (err error) {
+	if len(ids) == 0 {
+		return nil
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	type moved struct{ from, to string }
 	var dirs []moved
 	stamp := time.Now().Format("20060102-150405")
@@ -829,6 +836,15 @@ func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error 
 		return err
 	}
 	defer tx.Rollback()
+	defer func() {
+		if err == nil {
+			return
+		}
+		for i := len(dirs) - 1; i >= 0; i-- {
+			d := dirs[i]
+			err = errors.Join(err, root.Rename(d.to, d.from))
+		}
+	}()
 	for _, id := range ids {
 		var path string
 		if err := tx.QueryRow(`SELECT path FROM books WHERE id = ?`, id).Scan(&path); err != nil {
@@ -839,7 +855,7 @@ func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error 
 		}
 		// Tables newer calibres added, which older libraries don't have:
 		// books_pages_link came with calibre 8.
-		for _, table := range []string{"books_pages_link", "metadata_dirtied", "annotations_dirtied"} {
+		for _, table := range []string{"books_pages_link", "book_storage", "metadata_dirtied", "annotations_dirtied"} {
 			if ok, err := hasTable(tx, table); err != nil {
 				return err
 			} else if !ok {
@@ -849,12 +865,38 @@ func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error 
 				return err
 			}
 		}
-		if path != "" {
-			dirs = append(dirs, moved{
-				from: filepath.Join(l.Root, filepath.FromSlash(path)),
-				to:   filepath.Join(l.Root, TrashDir, fmt.Sprintf("%s-%d", stamp, id)),
-			})
+		if path == "" {
+			continue
 		}
+		from := filepath.FromSlash(path)
+		if !filepath.IsLocal(from) || filepath.Clean(from) == "." || strings.EqualFold(from, TrashDir) {
+			return ErrLibraryFileOutside
+		}
+		info, err := root.Lstat(from)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+			return fmt.Errorf("book path is not a directory: %s", path)
+		}
+		if err := root.MkdirAll(TrashDir, 0o755); err != nil {
+			return err
+		}
+		trashInfo, err := root.Lstat(TrashDir)
+		if err != nil {
+			return err
+		}
+		if !trashInfo.IsDir() {
+			return fmt.Errorf("library trash is not a directory: %s", TrashDir)
+		}
+		to := filepath.Join(TrashDir, fmt.Sprintf("%s-%d-%s", stamp, id, newUUID()))
+		if err := root.Rename(from, to); err != nil {
+			return err
+		}
+		dirs = append(dirs, moved{from, to})
 	}
 	if err := removeUnused(tx); err != nil {
 		return err
@@ -862,30 +904,14 @@ func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error 
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	var errs []error
 	for _, d := range dirs {
-		if _, err := os.Stat(d.from); err != nil {
-			continue
-		}
 		if trash != nil {
-			if err := trash(d.from); err != nil {
-				errs = append(errs, err)
-			} else {
-				removeIfEmpty(filepath.Dir(d.from), l.Root)
-			}
-			continue
+			// If system trash fails, the staged folder remains recoverable.
+			_ = trash(filepath.Join(l.Root, d.to))
 		}
-		if err := os.MkdirAll(filepath.Dir(d.to), 0o755); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if err := os.Rename(d.from, d.to); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		removeIfEmpty(filepath.Dir(d.from), l.Root)
+		removeIfEmpty(filepath.Dir(filepath.Join(l.Root, d.from)), l.Root)
 	}
-	return errors.Join(errs...)
+	return nil
 }
 
 func firstOr(s []string, def string) string {

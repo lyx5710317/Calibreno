@@ -34,6 +34,48 @@ func TestExportCancellationKeepsExistingFile(t *testing.T) {
 	}
 }
 
+func TestNumberedExportNeverUsesAnExistingDestination(t *testing.T) {
+	for _, policy := range []Policy{Replace, Skip} {
+		dir := t.TempDir()
+		src := filepath.Join(t.TempDir(), "book.epub")
+		for _, file := range []string{src, filepath.Join(dir, "Dune.epub"), filepath.Join(dir, "Dune (2).epub")} {
+			if err := os.WriteFile(file, []byte(file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		format := calibre.FormatFile{Format: "EPUB", Path: src}
+		books := []Book{book(1, "Dune", nil, "", 0, format), book(2, "Dune", nil, "", 0, format)}
+		items, _ := Plan(dir, books, Options{Template: "{title}", Formats: []string{"EPUB"}, Policy: policy})
+		if len(items) != 2 || items[1].Path != "Dune (3).epub" {
+			t.Fatalf("policy %d selected occupied destination: %+v", policy, items)
+		}
+		if _, err := Run(t.Context(), dir, items, nil); err != nil {
+			t.Fatal(err)
+		}
+		existing := filepath.Join(dir, "Dune (2).epub")
+		if data, err := os.ReadFile(existing); err != nil || string(data) != existing {
+			t.Fatalf("policy %d overwrote %s: %q, %v", policy, existing, data, err)
+		}
+	}
+}
+
+func TestExportPreservesFileCreatedAfterPreview(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "book.epub")
+	item := Item{Path: "book.epub", Format: "EPUB", Note: New, data: func() []byte {
+		if err := os.WriteFile(dst, []byte("existing"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return []byte("new data")
+	}}
+	if count, err := Run(t.Context(), dir, []Item{item}, nil); count != 0 || !errors.Is(err, os.ErrExist) {
+		t.Fatalf("export = %d, %v", count, err)
+	}
+	if data, err := os.ReadFile(dst); err != nil || string(data) != "existing" {
+		t.Fatalf("late destination = %q, %v", data, err)
+	}
+}
+
 func book(id int64, title string, authors []string, series string, index float64, files ...calibre.FormatFile) Book {
 	return Book{
 		Book:    &calibre.Book{ID: id, Title: title, Authors: authors, Series: series, SeriesIndex: index},

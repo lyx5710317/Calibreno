@@ -64,6 +64,9 @@ type Device struct {
 	st   device.Storage
 	info device.Info
 
+	// File mutations and cache rebuilds are serialized. Book snapshots stay
+	// available during a transfer under the shorter state lock.
+	work    sync.Mutex
 	mu      sync.Mutex
 	entries []entry // as metadata.calibre lists them, after a scan
 	books   []device.Book
@@ -139,6 +142,8 @@ func (d *Device) takes(lpath string) bool {
 // has keep its metadata, the new ones are read; the entries whose file is
 // gone are dropped.
 func (d *Device) Refresh(ctx context.Context) error {
+	d.work.Lock()
+	defer d.work.Unlock()
 	cached, err := readCache(d.st)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		// A broken cache is calibre's to mend too: start afresh, as it does.
@@ -147,12 +152,6 @@ func (d *Device) Refresh(ctx context.Context) error {
 	files, err := d.scan(ctx)
 	if err != nil {
 		return err
-	}
-	byPath := map[string]entry{}
-	for _, e := range cached {
-		if lp := e.str("lpath"); lp != "" {
-			byPath[lp] = e
-		}
 	}
 	changed := false
 	var entries []entry
@@ -317,13 +316,15 @@ func (d *Device) localFile(lpath string) (string, func()) {
 // records them in metadata.calibre with their metadata and a thumbnail of
 // their cover. A book already at that place is replaced.
 func (d *Device) Send(ctx context.Context, uploads []device.Upload, progress func(done int)) ([]device.Book, error) {
+	d.work.Lock()
+	defer d.work.Unlock()
 	prefix := 0
 	if p := d.st.LocalPath("."); p != "" {
 		prefix = len(strings.TrimSuffix(filepath.ToSlash(p), "/")) + 1
 	}
 	var sent []device.Book
 	var errs []error
-	batch := map[string]string{} // uuid by lpath, of the books sent so far
+	batch := map[string]device.Book{} // by case-folded lpath
 	for i, up := range uploads {
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, err)
@@ -334,7 +335,7 @@ func (d *Device) Send(ctx context.Context, uploads []device.Upload, progress fun
 			errs = append(errs, &SendError{Title: up.Book.Title, Err: err})
 		} else {
 			sent = append(sent, b)
-			batch[b.LPath] = b.UUID
+			batch[strings.ToLower(b.LPath)] = b
 		}
 		if progress != nil {
 			progress(i + 1)
@@ -383,29 +384,32 @@ func (e *SendError) Unwrap() error { return e.Err }
 // freePath is lp, or, when another book (by uuid) is there or was sent
 // there in this batch, lp numbered as "Title - Author (2).azw3", so that
 // sending a book never replaces a different one.
-func (d *Device) freePath(lp, uuid string, batch map[string]string) string {
+func (d *Device) freePath(lp, uuid string, batch map[string]device.Book) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	taken := func(p string) bool {
-		if u, ok := batch[p]; ok {
-			return u != uuid
+	available := func(p string) (string, bool) {
+		if b, ok := batch[strings.ToLower(p)]; ok {
+			return b.LPath, b.UUID == uuid
 		}
-		at := slices.IndexFunc(d.entries, func(e entry) bool { return e.str("lpath") == p })
-		return at >= 0 && d.entries[at].str("uuid") != uuid
+		at := slices.IndexFunc(d.entries, func(e entry) bool { return strings.EqualFold(e.str("lpath"), p) })
+		if at < 0 {
+			return p, true
+		}
+		return d.entries[at].str("lpath"), d.entries[at].str("uuid") == uuid
 	}
-	if !taken(lp) {
-		return lp
+	if name, ok := available(lp); ok {
+		return name
 	}
 	ext := path.Ext(lp)
 	base := strings.TrimSuffix(lp, ext)
 	for n := 2; ; n++ {
-		if p := fmt.Sprintf("%s (%d)%s", base, n, ext); !taken(p) {
-			return p
+		if name, ok := available(fmt.Sprintf("%s (%d)%s", base, n, ext)); ok {
+			return name
 		}
 	}
 }
 
-func (d *Device) sendOne(ctx context.Context, up device.Upload, prefix int, batch map[string]string) (device.Book, error) {
+func (d *Device) sendOne(ctx context.Context, up device.Upload, prefix int, batch map[string]device.Book) (device.Book, error) {
 	ext := strings.ToLower(filepath.Ext(up.File))
 	b := up.Book
 	if !d.takes("x" + ext) {
@@ -434,7 +438,7 @@ func (d *Device) sendOne(ctx context.Context, up device.Upload, prefix int, batc
 	defer src.Close()
 	// Written beside the book and moved over it once whole, so a copy that
 	// fails leaves the book that was there. The dot keeps scans off it.
-	part := path.Join(path.Dir(b.LPath), ".dalibre-"+path.Base(b.LPath)+".part")
+	part := path.Join(path.Dir(b.LPath), ".calibreno-"+newUUID()+".part")
 	dst, err := d.st.Create(part)
 	if err != nil {
 		return b, err
@@ -490,6 +494,8 @@ func (r readerCtx) Read(p []byte) (int, error) {
 // keeps beside them, and the folders left empty, as calibre does; then
 // their entries in metadata.calibre.
 func (d *Device) Delete(ctx context.Context, lpaths []string) error {
+	d.work.Lock()
+	defer d.work.Unlock()
 	var errs []error
 	gone := map[string]bool{}
 	for _, lp := range lpaths {

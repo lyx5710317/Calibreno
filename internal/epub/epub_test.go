@@ -3,6 +3,7 @@ package epub
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -185,6 +186,46 @@ func TestText(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(p); string(data) != "four" {
 		t.Errorf("file = %q", data)
+	}
+}
+
+func TestSaveEditsRejectsChangedSource(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Notes.txt")
+	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("external"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	edits := map[string][]byte{"Notes.txt": []byte("edited draft")}
+	if _, err := b.SaveEdits(edits); !errors.Is(err, ErrSourceChanged) {
+		t.Fatalf("save after external modification: %v", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "external" {
+		t.Fatalf("externally edited file = %q, %v", data, err)
+	}
+	if data, err := b.Read("Notes.txt"); err != nil || string(data) != "original" || b.Changed() {
+		t.Fatalf("saved editor copy = %q, changed=%t, %v", data, b.Changed(), err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SaveEdits(edits); !errors.Is(err, ErrSourceChanged) {
+		t.Fatalf("save after external removal: %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("save recreated removed file: %v", err)
 	}
 }
 

@@ -255,7 +255,7 @@ func (h mcpHost) MetadataSources(ctx context.Context) []*plugin.Plugin {
 }
 
 // Download adds r to the library as Get books' downloadBook does.
-func (h mcpHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string) (int64, error) {
+func (h mcpHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string, beforeImport func() error) (int64, error) {
 	if p == nil || p.Native() == nil {
 		return 0, errors.New(locales.PluginsStatusDownloadUnsupported())
 	}
@@ -274,11 +274,8 @@ func (h mcpHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.P
 	cover, _ := p.Cover(ctx, r) // the file's own cover comes first; a missing one is no failure
 	file, done, _ := h.ProcessImport(ctx, file)
 	defer done()
-	if err := ctx.Err(); err != nil {
+	if err := beforeImport(); err != nil {
 		return 0, err
-	}
-	if h.Library() != lib {
-		return 0, errors.New("the open library changed during download")
 	}
 	id, err := lib.ImportWith(file, resultMetadata(r), cover)
 	if err != nil {

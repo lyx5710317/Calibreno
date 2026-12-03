@@ -16,6 +16,17 @@ func TestMarketplaceRepository(t *testing.T) {
 	}
 }
 
+func TestNewerVersionPrereleases(t *testing.T) {
+	versions := []string{"1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.10", "1.0.0-beta.10000000000000000000", "1.0.0-beta.alpha", "1.0.0"}
+	for i := range versions {
+		for j := range versions {
+			if got := NewerVersion(versions[i], versions[j]); got != (i > j) {
+				t.Errorf("NewerVersion(%q, %q) = %v", versions[i], versions[j], got)
+			}
+		}
+	}
+}
+
 func TestParseMarketplaceOmitsBookSources(t *testing.T) {
 	index, err := ParseMarketplace([]byte(`{
 		"categories":[{"id":"sources","title":"Book sources"},{"id":"metadata","title":"Metadata"}],

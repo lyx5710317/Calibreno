@@ -238,3 +238,82 @@ func TestBlockedFormatRemovalLeavesDatabaseEntry(t *testing.T) {
 		t.Fatalf("database format lost: %+v, %v", after, err)
 	}
 }
+
+func TestRemoveBooksRollsBackPreviouslyMovedFolders(t *testing.T) {
+	lib := newTestLibrary(t)
+	first, err := lib.AddBook(NewBook{File: writeTemp(t, "first.epub", "first")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := lib.AddBook(NewBook{File: writeTemp(t, "second.epub", "second")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := lib.Book(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	details, err := lib.Details(book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The second path exists but cannot be moved as a book folder.
+	const blocked = "blocked-book-folder"
+	if err := os.WriteFile(filepath.Join(lib.Root, blocked), []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.db.Exec(`UPDATE books SET path = ? WHERE id = ?`, blocked, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.RemoveBooks([]int64{first, second}, nil); err == nil {
+		t.Fatal("expected the folder move to fail")
+	}
+	if contents, err := os.ReadFile(details.Files[0].Path); err != nil || string(contents) != "first" {
+		t.Fatalf("first book was not restored: %q, %v", contents, err)
+	}
+	if books, err := lib.Books(); err != nil || len(books) != 2 {
+		t.Fatalf("library records changed: %+v, %v", books, err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(lib.Root, TrashDir)); err != nil || len(entries) != 0 {
+		t.Fatalf("partially moved books left in library trash: %v, %v", entries, err)
+	}
+}
+
+func TestRemoveBooksKeepsRecoverableCopyWhenSystemTrashFails(t *testing.T) {
+	lib := newTestLibrary(t)
+	id, err := lib.AddBook(NewBook{File: writeTemp(t, "book.epub", "original")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := lib.Book(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	details, err := lib.Details(book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.db.Exec(`INSERT INTO book_storage(book, format, user_type, user, timestamp) VALUES (?, 'EPUB', 'viewer', 'test', 0)`, id); err != nil {
+		t.Fatal(err)
+	}
+	var staged string
+	if err := lib.RemoveBooks([]int64{id}, func(path string) error {
+		staged = path
+		return errors.New("system trash unavailable")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(staged) != filepath.Join(lib.Root, TrashDir) {
+		t.Fatalf("unexpected trash path: %q", staged)
+	}
+	if contents, err := os.ReadFile(filepath.Join(staged, filepath.Base(details.Files[0].Path))); err != nil || string(contents) != "original" {
+		t.Fatalf("trash lost the book: %q, %v", contents, err)
+	}
+	if _, err := lib.Book(id); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("deleted book still in catalogue: %v", err)
+	}
+	var count int
+	if err := lib.db.QueryRow(`SELECT count(*) FROM book_storage`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("stale Calibre book storage rows: %d, %v", count, err)
+	}
+}

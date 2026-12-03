@@ -3,6 +3,9 @@ package usbms
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -259,7 +262,9 @@ func TestSendKeepsOtherBookAtSamePath(t *testing.T) {
 	if sent[0].LPath != want[0] || sent[1].LPath != want[1] {
 		t.Fatalf("lpaths = %q, %q; want %q", sent[0].LPath, sent[1].LPath, want)
 	}
-	again, err := d.Send(context.Background(), []device.Upload{up("u1")}, nil)
+	resend := up("u1")
+	resend.Book.Title = "SAME"
+	again, err := d.Send(context.Background(), []device.Upload{resend}, nil)
 	if err != nil || len(again) != 1 || again[0].LPath != want[0] {
 		t.Fatalf("resend = %v, %v", again, err)
 	}
@@ -270,6 +275,65 @@ func TestSendKeepsOtherBookAtSamePath(t *testing.T) {
 	for _, e := range ents {
 		if strings.HasSuffix(e.Name(), ".part") {
 			t.Errorf("partial file left: %s", e.Name())
+		}
+	}
+}
+
+type failedCacheRename struct{ device.Storage }
+
+func (failedCacheRename) Rename(string, string) error { return fs.ErrPermission }
+
+func TestCacheWritePreservesPreviousFileOnPublishFailure(t *testing.T) {
+	v, root := newVolume(t)
+	const original = `[{"title":"Original record"}]`
+	file := filepath.Join(root, cacheFile)
+	if err := os.WriteFile(file, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCache(failedCacheRename{v}, []entry{}); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("expected publish failure, got %v", err)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil || string(data) != original {
+		t.Fatalf("old cache replaced: %q, %v", data, err)
+	}
+}
+
+func TestConcurrentSendsKeepDifferentBooks(t *testing.T) {
+	v, root := newVolume(t)
+	d, err := Open(context.Background(), v, testConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const total = 5
+	start := make(chan struct{})
+	results := make(chan error, total)
+	for i := range total {
+		id := fmt.Sprintf("book-%d", i)
+		file := filepath.Join(t.TempDir(), id+".txt")
+		if err := os.WriteFile(file, []byte(id), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			<-start
+			_, err := d.Send(context.Background(), []device.Upload{{File: file, Book: device.Book{UUID: id, Title: "Same title"}}}, nil)
+			results <- err
+		}()
+	}
+	close(start)
+	for range total {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	books := d.Books()
+	if len(books) != total {
+		t.Fatalf("reader kept %d books, want %d", len(books), total)
+	}
+	for _, book := range books {
+		data, err := os.ReadFile(filepath.Join(root, book.LPath))
+		if err != nil || string(data) != book.UUID {
+			t.Fatalf("wrong contents for %s: %q, %v", book.UUID, data, err)
 		}
 	}
 }

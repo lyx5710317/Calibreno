@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -66,15 +67,21 @@ func writeCache(st device.Storage, es []entry) error {
 }
 
 func writeFile(st device.Storage, name string, data []byte) error {
-	w, err := st.Create(name)
+	// Keep the previous cache intact until the replacement is complete.
+	tmp := ".calibreno-" + newUUID() + ".part"
+	w, err := st.Create(tmp)
 	if err != nil {
 		return err
 	}
-	if _, err := w.Write(data); err != nil {
-		w.Close()
+	defer st.Remove(tmp)
+	n, err := w.Write(data)
+	if n != len(data) && err == nil {
+		err = io.ErrShortWrite
+	}
+	if err := errors.Join(err, w.Close()); err != nil {
 		return err
 	}
-	return w.Close()
+	return st.Rename(tmp, name)
 }
 
 // undefinedDate is how calibre writes a date it doesn't know.

@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -130,6 +131,27 @@ func TestServerRoundTrip(t *testing.T) {
 	f, err = Fetch(ctx, get, missingPage)
 	if err != nil || len(f.Entries) != 0 {
 		t.Fatalf("out-of-range page: feed=%+v, err=%v", f, err)
+	}
+}
+
+func TestSearchTemplateEscapesPathAndQueryTerms(t *testing.T) {
+	const terms = "三体 + Books/2026"
+	address := FillTemplate("https://example.test/search/{searchTerms}?q={searchTerms}", terms)
+	u, err := url.Parse(address)
+	if err != nil || u.Path != "/search/"+terms || u.Query().Get("q") != terms || !strings.Contains(u.EscapedPath(), "Books%2F2026") {
+		t.Fatalf("incorrect URL for search terms: %q, %v", address, err)
+	}
+}
+
+func TestEntryResultPrefersCompleteBookOverPreviewOfSameFormat(t *testing.T) {
+	r, ok := EntryResult(Entry{Title: "Book", Links: []Link{
+		{Rel: RelAcquisition + "/sample", Type: "application/epub+zip", Href: "https://example.test/sample.epub"},
+		{Rel: RelAcquisition + "/open-access", Type: "application/epub+zip", Href: "https://example.test/book.epub", Length: 2048},
+		{Rel: RelAcquisition + "/preview", Type: "application/pdf", Href: "https://example.test/preview.pdf"},
+	}})
+	if !ok || len(r.Formats) != 2 || r.Formats[0].URL != "https://example.test/book.epub" ||
+		r.Formats[0].Size != 2048 || r.Formats[1].URL != "https://example.test/preview.pdf" || r.ID != r.Formats[0].URL {
+		t.Fatalf("unexpected result formats: %+v", r)
 	}
 }
 

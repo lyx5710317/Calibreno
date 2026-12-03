@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"mime"
 	"net/url"
 	"path"
@@ -148,7 +149,7 @@ func SearchTemplate(ctx context.Context, get plugin.Getter, root *Feed) string {
 			Template string `xml:"template,attr"`
 		} `xml:"Url"`
 	}
-	dec := xml.NewDecoder(resp.Body)
+	dec := xml.NewDecoder(io.LimitReader(resp.Body, MaxFeed))
 	dec.Strict = false
 	dec.CharsetReader = charsetReader
 	if dec.Decode(&d) != nil {
@@ -178,6 +179,7 @@ func SearchTemplate(ctx context.Context, get plugin.Getter, root *Feed) string {
 // parameters it doesn't know are left empty; the first page is asked for.
 func FillTemplate(t, terms string) string {
 	var b strings.Builder
+	inQuery := false
 	for {
 		i := strings.IndexByte(t, '{')
 		if i < 0 {
@@ -189,14 +191,20 @@ func FillTemplate(t, terms string) string {
 			b.WriteString(t)
 			return b.String()
 		}
-		b.WriteString(t[:i])
+		literal := t[:i]
+		b.WriteString(literal)
+		inQuery = inQuery || strings.Contains(literal, "?")
 		name := strings.TrimSuffix(t[i+1:i+j], "?")
 		if k := strings.LastIndexByte(name, ':'); k >= 0 {
 			name = name[k+1:]
 		}
 		switch name {
 		case "searchTerms":
-			b.WriteString(url.QueryEscape(terms))
+			if inQuery {
+				b.WriteString(url.QueryEscape(terms))
+			} else {
+				b.WriteString(url.PathEscape(terms))
+			}
 		case "startPage":
 			b.WriteString("1")
 		case "startIndex":
@@ -277,14 +285,26 @@ func EntryResult(e Entry) (plugin.Result, bool) {
 			r.Identifiers["isbn"] = strings.ReplaceAll(isbn, "-", "")
 		}
 	}
-	seen := map[string]bool{}
+	type acquisition struct {
+		index   int
+		preview bool
+	}
+	acquisitions := map[string]acquisition{}
 	for _, l := range e.Links {
 		switch {
 		case isAcquisition(l.Rel):
 			f := formatOf(l)
-			if f != "" && !seen[f] {
-				seen[f] = true
-				r.Formats = append(r.Formats, plugin.Format{Format: f, URL: l.Href, Size: l.Length})
+			if f == "" {
+				continue
+			}
+			preview := l.Rel == RelAcquisition+"/sample" || l.Rel == RelAcquisition+"/preview"
+			format := plugin.Format{Format: f, URL: l.Href, Size: l.Length}
+			if prior, seen := acquisitions[f]; !seen {
+				acquisitions[f] = acquisition{index: len(r.Formats), preview: preview}
+				r.Formats = append(r.Formats, format)
+			} else if prior.preview && !preview {
+				acquisitions[f] = acquisition{index: prior.index}
+				r.Formats[prior.index] = format
 			}
 		case l.Rel == RelImage:
 			r.Cover = l.Href

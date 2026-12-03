@@ -422,7 +422,7 @@ func values(cs []catalog.Count) []string {
 // ---- Delete
 
 func (a *App) askDelete(ids []int64) {
-	if len(ids) == 0 {
+	if a.lib == nil || a.loading || len(ids) == 0 {
 		return
 	}
 	a.deleteIDs, a.deleteOpen = ids, true

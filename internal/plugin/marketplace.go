@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -173,8 +174,28 @@ func NewerVersion(a, b string) bool {
 			return pa.n[i] > pb.n[i]
 		}
 	}
-	// 1.0.0 is newer than 1.0.0-beta.
-	return pa.pre == "" && pb.pre != "" || pa.pre != "" && pb.pre != "" && pa.pre > pb.pre
+	if pa.pre == "" || pb.pre == "" {
+		return pa.pre == "" && pb.pre != ""
+	}
+	aParts, bParts := strings.Split(pa.pre, "."), strings.Split(pb.pre, ".")
+	for i := range min(len(aParts), len(bParts)) {
+		a, b := aParts[i], bParts[i]
+		aNumber := a != "" && strings.Trim(a, "0123456789") == ""
+		bNumber := b != "" && strings.Trim(b, "0123456789") == ""
+		if aNumber != bNumber {
+			return bNumber
+		}
+		if aNumber {
+			a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+			if order := cmp.Compare(len(a), len(b)); order != 0 {
+				return order > 0
+			}
+		}
+		if a != b {
+			return a > b
+		}
+	}
+	return len(aParts) > len(bParts)
 }
 
 type version struct {

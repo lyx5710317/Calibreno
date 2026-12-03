@@ -102,13 +102,16 @@ func (h *testHost) Trash() func(string) error { return nil }
 
 func (h *testHost) BookSources(context.Context) []*plugin.Plugin     { return h.sources }
 func (h *testHost) MetadataSources(context.Context) []*plugin.Plugin { return nil }
-func (h *testHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string) (int64, error) {
+func (h *testHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string, beforeImport func() error) (int64, error) {
 	dir := os.TempDir()
 	file, err := p.Download(ctx, r, format, dir, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer os.Remove(file)
+	if err := beforeImport(); err != nil {
+		return 0, err
+	}
 	return lib.ImportWith(file, calibre.Metadata{Title: r.Title, Authors: r.Authors}, nil)
 }
 
@@ -363,7 +366,9 @@ func TestCheckFile(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, size int) string {
 		p := filepath.Join(dir, name)
-		os.WriteFile(p, make([]byte, size), 0o644)
+		if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		return p
 	}
 	books, _ := lib.Books()
@@ -397,11 +402,11 @@ func TestCheckFile(t *testing.T) {
 			t.Errorf("symlink into the library: %v", err)
 		}
 	})
-	big := filepath.Join(dir, "big.epub")
-	f, _ := os.Create(big)
-	f.Truncate(MaxFileSize + 1) // sparse
-	f.Close()
-	if err := checkFile(lib, big); err == nil || !strings.Contains(err.Error(), "over") {
+	// Truncating a file to this size can allocate gigabytes on Windows.
+	if err := checkImportSize("limit.epub", MaxFileSize); err != nil {
+		t.Errorf("file at size limit: %v", err)
+	}
+	if err := checkImportSize("big.epub", MaxFileSize+1); err == nil || !strings.Contains(err.Error(), "over") {
 		t.Errorf("big file: %v", err)
 	}
 }
@@ -473,9 +478,34 @@ func (h *switchingSourceHost) BookSources(context.Context) []*plugin.Plugin {
 	return h.sources
 }
 
-func (h *switchingSourceHost) Download(context.Context, *calibre.Library, *plugin.Plugin, plugin.Result, string) (int64, error) {
+func (h *switchingSourceHost) Download(context.Context, *calibre.Library, *plugin.Plugin, plugin.Result, string, func() error) (int64, error) {
 	h.downloaded = true
 	return 1, nil
+}
+
+func TestSourceWriteGrantDoesNotSurvivePermissionToggle(t *testing.T) {
+	lib := testLibrary(t)
+	h := &testHost{lib: lib}
+	s := New(h, "test", true)
+	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		s.SetAllowChanges(false)
+		s.SetAllowChanges(true)
+		w.Header().Set("Content-Type", "application/epub+zip")
+		_, _ = w.Write([]byte("an epub"))
+	}))
+	defer files.Close()
+	m := &plugin.Manifest{ID: "test.books", Name: "Books", Capabilities: plugin.Capabilities{BookSource: &plugin.BookSource{}},
+		Permissions: plugin.Permissions{Hosts: []string{"*"}, LocalNetwork: true}}
+	h.sources = []*plugin.Plugin{plugin.NewNative(m, oneBook{files.URL + "/book.epub"}, plugin.Options{})}
+	if _, _, err := s.findBooks(t.Context(), nil, findIn{Query: "middlemarch"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.downloadBook(t.Context(), nil, downloadIn{Source: m.ID, ID: "1"}); !errors.Is(err, errReadOnly) {
+		t.Fatalf("download crossed a permission toggle: %v", err)
+	}
+	if books, err := lib.Books(); err != nil || len(books) != 3 {
+		t.Fatalf("download was imported: %d books, %v", len(books), err)
+	}
 }
 
 func TestSourceDownloadRejectsLibrarySwitchDuringPreparation(t *testing.T) {
@@ -524,6 +554,28 @@ func TestImportEventKeepsOriginalLibraryAfterSwitch(t *testing.T) {
 	}
 	if h.lib != h.next || h.addedTo != original {
 		t.Fatal("the import event was not addressed to the library that received the book")
+	}
+}
+
+func TestCoverWriteGrantDoesNotSurvivePermissionToggle(t *testing.T) {
+	lib := testLibrary(t)
+	s := New(&testHost{lib: lib}, "test", true)
+	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		s.SetAllowChanges(false)
+		s.SetAllowChanges(true)
+		_, _ = w.Write([]byte{0xff, 0xd8, 0xff, 0xe0, 0, 0})
+	}))
+	defer files.Close()
+	books, err := lib.Books()
+	if err != nil || len(books) == 0 {
+		t.Fatalf("test library: %v, %v", books, err)
+	}
+	book := books[0]
+	if _, _, err := s.setCover(t.Context(), nil, coverIn{ID: book.ID, URL: files.URL}); !errors.Is(err, errReadOnly) {
+		t.Fatalf("cover download crossed a permission toggle: %v", err)
+	}
+	if _, err := os.Stat(lib.CoverPath(book)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cover was written: %v", err)
 	}
 }
 

@@ -75,6 +75,14 @@ func TestOpenBookLink(t *testing.T) {
 
 	// A legacy link opens another known library and chooses its book.
 	a.tagPickerExpanded = map[string]bool{"fantasy": true}
+	oldBook := findBook(t, a, "The Dark Forest")
+	if oldBook.ID != picnic.ID {
+		t.Fatal("the test books must share an ID across the two libraries")
+	}
+	a.askDelete([]int64{oldBook.ID})
+	if !a.deleteOpen {
+		t.Fatal("delete confirmation did not open in the original library")
+	}
 	link := bookRef{library: otherID, book: picnic.ID}.String()
 	a.openLink(strings.Replace(link, LinkScheme, LegacyLinkScheme, 1))
 	if a.lib == nil || a.lib.Root != other || a.byID[a.curID] == nil || a.byID[a.curID].Title != "Roadside Picnic" {
@@ -82,6 +90,9 @@ func TestOpenBookLink(t *testing.T) {
 	}
 	if len(a.tagPickerExpanded) != 0 {
 		t.Fatal("old tag branches stayed expanded after opening another library")
+	}
+	if a.deleteOpen || len(a.deleteIDs) != 0 {
+		t.Fatal("old library's delete confirmation remained open after switching libraries")
 	}
 	if a.linkWait != (bookRef{}) {
 		t.Errorf("link still waiting: %+v", a.linkWait)

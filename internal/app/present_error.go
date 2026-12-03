@@ -44,7 +44,7 @@ func presentError(err error) string {
 		return raw
 	}
 	switch {
-	case errors.Is(err, calibre.ErrBookChanged):
+	case errors.Is(err, calibre.ErrBookChanged) || errors.Is(err, epub.ErrSourceChanged):
 		return locales.BatchChanged()
 	case errors.Is(err, calibre.ErrNotLibrary):
 		return locales.ErrorNotLibrary()

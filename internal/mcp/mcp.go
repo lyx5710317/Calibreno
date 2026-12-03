@@ -48,8 +48,9 @@ type Sources interface {
 	BookSources(ctx context.Context) []*plugin.Plugin
 	MetadataSources(ctx context.Context) []*plugin.Plugin
 	// Download adds result r of source p to lib as format, as Get
-	// books does, and returns the new book.
-	Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string) (int64, error)
+	// books does, and returns the new book. Call beforeImport after
+	// preparing the file, immediately before writing to the library.
+	Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string, beforeImport func() error) (int64, error)
 }
 
 // Processor is what a Host with file type plugins gives too: what they
@@ -102,6 +103,7 @@ type Server struct {
 	mu          sync.Mutex
 	closed      bool
 	writable    bool
+	writeEpoch  uint64 // Changes on every write-permission toggle.
 	memoryGrant *aiMemoryGrant
 	found       map[string]sourceResult // find_books' results, by source and id
 	order       []string                // keys of found, oldest first
@@ -208,6 +210,7 @@ func (s *Server) setAllowChanges(on bool) {
 		return
 	}
 	s.writable = on
+	s.writeEpoch++
 	if on {
 		s.addWriteTools()
 		if _, ok := s.host.(Sources); ok {

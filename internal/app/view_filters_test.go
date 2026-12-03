@@ -80,12 +80,14 @@ func TestMultipleLibraryFiltersAndTagBranches(t *testing.T) {
 
 	click(locales.CommonAuthor())
 	liu := locales.FiltersPickerRowLabel("Liu Cixin", 2)
-	if _, ok := view.AccessByRole(ui.RoleRadio, liu); !ok {
-		t.Fatal("author options must be single-choice radios")
+	row, ok := view.AccessByRole(ui.RoleButton, liu)
+	if _, radio := view.AccessByRole(ui.RoleRadio, liu); !ok || radio || row.Bounds.W < 250 {
+		t.Fatalf("author option must be a full-width button: button=%t, radio=%t, bounds=%v", ok, radio, row.Bounds)
 	}
-	click(liu)
+	view.ClickAt(row.Bounds.X+row.Bounds.W-4, row.Bounds.Y+row.Bounds.H/2)
+	view.Frame()
 	books("The Dark Forest")
-	if _, ok := view.AccessByRole(ui.RoleRadio, liu); ok {
+	if _, ok := view.AccessByRole(ui.RoleButton, liu); ok {
 		t.Fatal("choosing an author did not close the picker")
 	}
 	click(locales.CommonAuthor())
@@ -161,16 +163,17 @@ func TestBookStatusFilterUsesSingleSelectionAndKeepsOtherFilters(t *testing.T) {
 		count        int
 		role         ui.Role
 	}{
-		{locales.CommonSeries(), series, 1, ui.RoleRadio},
-		{locales.CommonPublisher(), publisher, 1, ui.RoleRadio},
-		{locales.CommonLanguage(), languageName("eng"), len(samples), ui.RoleRadio},
+		{locales.CommonSeries(), series, 1, ui.RoleButton},
+		{locales.CommonPublisher(), publisher, 1, ui.RoleButton},
+		{locales.CommonLanguage(), languageName("eng"), len(samples), ui.RoleButton},
 		{locales.CommonTag(), "Classics", 2, ui.RoleCheckBox},
 		{locales.BookTypesTitle(), locales.BookTypesUncategorized(), len(samples), ui.RoleCheckBox},
 	} {
 		click(choice.facet)
 		label := locales.FiltersPickerRowLabel(choice.value, choice.count)
 		_, roleOK := view.AccessByRole(choice.role, label)
-		if !roleOK || view.HasText(locales.FiltersPickerDone()) != (choice.role == ui.RoleCheckBox) {
+		_, radio := view.AccessByRole(ui.RoleRadio, label)
+		if !roleOK || radio || view.HasText(locales.FiltersPickerDone()) != (choice.role == ui.RoleCheckBox) {
 			t.Fatalf("invalid choice type for %q in picker %q", label, choice.facet)
 		}
 		view.Key(0, ui.KeyEscape)

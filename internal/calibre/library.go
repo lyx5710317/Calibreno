@@ -108,13 +108,26 @@ func Create(root string) (*Library, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if !created {
+			db.Close()
+		}
+	}()
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schemaSQL); err != nil {
-		db.Close()
+	// Publish the initial schema and UUID together, with a single commit
+	// instead of flushing the database after each schema statement.
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("create schema: %w", err)
 	}
-	if _, err := db.Exec(`INSERT INTO library_id(uuid) VALUES(?)`, newUUID()); err != nil {
-		db.Close()
+	if _, err := tx.Exec(`INSERT INTO library_id(uuid) VALUES(?)`, newUUID()); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	created = true

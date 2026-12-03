@@ -189,15 +189,36 @@ func (a *App) filterPickerRows(c *ui.Context, p filterPicker) {
 		}
 		n++
 		f := catalog.Filter{Kind: p.kind, Value: item.Value}
-		if p.multiple() {
-			a.pickerRow(c.Key(item.Value), f, label, item.N, false, false, 0)
-		} else {
-			a.pickerRadioRow(c.Key(item.Value), f, &selected, label, item.N)
+		row := c.Key(item.Value)
+		switch {
+		case p.multiple():
+			a.pickerRow(row, f, label, item.N, false, false, 0)
+		case p.kind == catalog.ByBookStatus:
+			a.pickerRadioRow(row, f, &selected, label, item.N)
+		default:
+			a.pickerChoiceRow(row, f, selected == item.Value, label, item.N)
 		}
 	}
 	if n == 0 {
 		ui.Text(c, locales.FiltersNoMatches()).FontSize(12).TextColor(pal().TextTertiary).Padding(theme.Space12, theme.Space8)
 	}
+}
+
+func (a *App) pickerChoiceRow(c *ui.Context, f catalog.Filter, selected bool, label string, count int) {
+	row := ui.ButtonBase(c).Height(30).Radius(theme.RadiusSM).Padding(0, theme.Space8).Gap(theme.Space4).AlignItems(ui.Center).
+		Label(locales.FiltersPickerRowLabel(label, count)).Selected(selected)
+	if selected {
+		row.Background(pal().AccentSubtle)
+	} else if row.Hovered() {
+		row.Background(pal().Hover)
+	}
+	row.OnClick(func() {
+		a.selectSingleFacet(f)
+		a.pickerOpen[f.Kind] = false
+	}).Children(func() {
+		ui.Text(c, label).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+		ui.Text(c, groupDigits(count)).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
+	})
 }
 
 func (a *App) pickerRadioRow(c *ui.Context, f catalog.Filter, selected *string, label string, count int) {
