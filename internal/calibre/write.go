@@ -344,6 +344,9 @@ func (l *Library) UpdateMetadataChecked(old *Book, m Metadata) error {
 }
 
 func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus) error {
+	if old == nil || old.ID <= 0 {
+		return ErrBookChanged
+	}
 	m.normalize()
 	id := old.ID
 	tx, err := l.db.Begin()
@@ -351,8 +354,19 @@ func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookT
 		return err
 	}
 	defer tx.Rollback()
+	oldPath := old.Path
 	if check {
 		if err := checkBookVersion(tx, old); err != nil {
+			return err
+		}
+	} else {
+		// Another unchecked edit may have renamed the folder after Book loaded
+		// it. Move from the current folder using the same write lock.
+		err := tx.QueryRow(`SELECT path FROM books WHERE id = ? AND IFNULL(uuid, '') = ?`, id, old.UUID).Scan(&oldPath)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrBookChanged
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -373,7 +387,7 @@ func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookT
 	if err := removeUnused(tx); err != nil {
 		return err
 	}
-	undo, oldParent, err := l.relocate(tx, id, old.Path, m.Title, m.Authors[0])
+	undo, oldParent, err := l.relocate(tx, id, oldPath, m.Title, m.Authors[0])
 	if err != nil {
 		return err
 	}
@@ -562,43 +576,74 @@ func (l *Library) AddBook(nb NewBook) (int64, error) {
 
 // AddFormat adds or replaces one format of a book.
 func (l *Library) AddFormat(id int64, file string) error {
-	b, err := l.Book(id)
+	format := strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), "."))
+	if format == "" {
+		return fmt.Errorf("%s has no extension", file)
+	}
+	// Stage potentially large inputs without holding the database write lock.
+	tmp, size, err := copyToTemp(file, l.Root)
 	if err != nil {
 		return err
 	}
-	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(file), "."))
-	name := BookFileName(b.Title, firstOr(b.Authors, "Unknown"), l.keepNames.Load())
-	if err := os.MkdirAll(l.Dir(b), 0o755); err != nil {
-		return err
-	}
-	dst := filepath.Join(l.Dir(b), name+"."+ext)
-	tmp := dst + ".part"
-	size, err := copyFile(file, tmp)
-	if err != nil {
-		os.Remove(tmp)
-		return err
-	}
+	defer os.Remove(tmp)
 	tx, err := l.db.Begin()
 	if err != nil {
-		os.Remove(tmp)
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`INSERT INTO data(book, format, uncompressed_size, name) VALUES(?, ?, ?, ?)
+	dst, name, tracked, err := l.bookFormatTarget(tx, id, format, true)
+	if err != nil {
+		return err
+	}
+	result, err := tx.Exec(`INSERT INTO data(book, format, uncompressed_size, name) VALUES(?, ?, ?, ?)
 		ON CONFLICT(book, format) DO UPDATE SET uncompressed_size = excluded.uncompressed_size, name = excluded.name`,
-		id, strings.ToUpper(ext), size, name); err != nil {
-		os.Remove(tmp)
+		id, format, size, name)
+	if err := checkFormatChange(result, err); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE books SET last_modified = ? WHERE id = ?`, formatTime(time.Now()), id); err != nil {
-		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, dst); err != nil {
-		os.Remove(tmp)
+	var backup string
+	if tracked {
+		backup, err = parkFormat(dst)
+		if err != nil {
+			return err
+		}
+	} else if _, err := os.Lstat(dst); err == nil {
+		return ErrBookChanged
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return tx.Commit()
+	if err := moveStagedFormat(tmp, dst); err != nil {
+		return errors.Join(err, restoreFormat(backup, dst))
+	}
+	if err := tx.Commit(); err != nil {
+		if backup == "" {
+			return errors.Join(err, os.Remove(dst))
+		}
+		return errors.Join(err, restoreFormat(backup, dst))
+	}
+	if backup != "" {
+		// The format is committed. Failed cleanup only leaves a temporary copy.
+		_ = os.Remove(backup)
+	}
+	return nil
+}
+
+func moveStagedFormat(source, target string) error {
+	err := os.Rename(source, target)
+	if err == nil {
+		return nil
+	}
+	// A book folder can use a different filesystem from the library root.
+	// Stage a local copy before retrying the rename there.
+	local, _, copyErr := copyToTemp(source, filepath.Dir(target))
+	if copyErr != nil {
+		return errors.Join(err, copyErr)
+	}
+	defer os.Remove(local)
+	return os.Rename(local, target)
 }
 
 // FormatRewritten records that a format's file was written in place, as
@@ -609,7 +654,8 @@ func (l *Library) FormatRewritten(id int64, format string, size int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE data SET uncompressed_size = ? WHERE book = ? AND format = ?`, size, id, strings.ToUpper(format)); err != nil {
+	result, err := tx.Exec(`UPDATE data SET uncompressed_size = ? WHERE book = ? AND format = ?`, size, id, strings.ToUpper(format))
+	if err := checkFormatChange(result, err); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE books SET last_modified = ? WHERE id = ?`, formatTime(time.Now()), id); err != nil {
@@ -620,22 +666,127 @@ func (l *Library) FormatRewritten(id int64, format string, size int64) error {
 
 // RemoveFormat deletes one format of a book, file and record.
 func (l *Library) RemoveFormat(id int64, format string) error {
-	b, err := l.Book(id)
+	format = strings.ToUpper(format)
+	tx, err := l.db.Begin()
 	if err != nil {
 		return err
 	}
-	var name string
-	if err := l.db.QueryRow(`SELECT name FROM data WHERE book = ? AND format = ?`, id, format).Scan(&name); err != nil {
+	defer tx.Rollback()
+	dst, _, _, err := l.bookFormatTarget(tx, id, format, false)
+	if err != nil {
 		return err
 	}
-	if _, err := l.db.Exec(`DELETE FROM data WHERE book = ? AND format = ?`, id, format); err != nil {
+	result, err := tx.Exec(`DELETE FROM data WHERE book = ? AND format = ?`, id, format)
+	if err := checkFormatChange(result, err); err != nil {
 		return err
 	}
-	err = os.Remove(filepath.Join(l.Dir(b), name+"."+strings.ToLower(format)))
+	if _, err := tx.Exec(`UPDATE books SET last_modified = ? WHERE id = ?`, formatTime(time.Now()), id); err != nil {
+		return err
+	}
+	backup, err := parkFormat(dst)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return errors.Join(err, restoreFormat(backup, dst))
+	}
+	if backup != "" {
+		_ = os.Remove(backup)
+	}
+	return nil
+}
+
+func checkFormatChange(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if matched != 1 {
+		return ErrBookChanged
+	}
+	return nil
+}
+
+// bookFormatTarget reads the path and format name under the write lock, so
+// concurrent changes to the book's metadata cannot leave a stale destination.
+func (l *Library) bookFormatTarget(tx *sql.Tx, id int64, format string, add bool) (path, name string, tracked bool, err error) {
+	var relative, title, author string
+	var stored sql.NullString
+	err = tx.QueryRow(`SELECT b.path, b.title, coalesce((
+		SELECT a.name FROM books_authors_link l JOIN authors a ON a.id = l.author
+		WHERE l.book = b.id ORDER BY l.id LIMIT 1
+	), 'Unknown'), f.name FROM books b
+	LEFT JOIN data f ON f.book = b.id AND f.format = ? WHERE b.id = ?`, format, id).
+		Scan(&relative, &title, &author, &stored)
+	if err != nil {
+		return "", "", false, err
+	}
+	name = stored.String
+	if !stored.Valid {
+		if !add {
+			return "", "", false, sql.ErrNoRows
+		}
+		name = BookFileName(title, AuthorName(author), l.keepNames.Load())
+	}
+	relative = filepath.FromSlash(relative)
+	filename := name + "." + strings.ToLower(format)
+	if name == "" || format == "" || !filepath.IsLocal(relative) || filepath.Clean(relative) == "." ||
+		filepath.Base(filename) != filename || !filepath.IsLocal(filename) {
+		return "", "", false, ErrLibraryFileOutside
+	}
+	dir := filepath.Join(l.Root, relative)
+	if add {
+		root, err := os.OpenRoot(l.Root)
+		if err != nil {
+			return "", "", false, err
+		}
+		defer root.Close()
+		if err := root.MkdirAll(relative, 0o755); err != nil {
+			return "", "", false, err
+		}
+	}
+	if _, err := l.ResolveLibraryDirectory(dir); err != nil && (add || !errors.Is(err, os.ErrNotExist)) {
+		return "", "", false, err
+	}
+	return filepath.Join(dir, filename), name, stored.Valid, nil
+}
+
+// parkFormat retains the original file until its database change is committed.
+func parkFormat(path string) (string, error) {
+	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		err = nil
+		return "", nil
 	}
-	return err
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+		return "", fmt.Errorf("format path is not a regular file: %s", path)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".calibreno-format-*")
+	if err != nil {
+		return "", err
+	}
+	backup := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		os.Remove(backup)
+		return "", err
+	}
+	if err := os.Rename(path, backup); err != nil {
+		os.Remove(backup)
+		return "", err
+	}
+	return backup, nil
+}
+
+func restoreFormat(backup, path string) error {
+	if backup == "" {
+		return nil
+	}
+	return os.Rename(backup, path)
 }
 
 // SetCover replaces the book's cover with an image in any format

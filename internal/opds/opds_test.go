@@ -3,10 +3,12 @@ package opds
 import (
 	"context"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -122,6 +124,12 @@ func TestServerRoundTrip(t *testing.T) {
 	resp.Body.Close()
 	if string(body) != "epub of The Left Hand of Darkness" {
 		t.Errorf("file %q", body)
+	}
+
+	missingPage := srv.URL + "/opds/all?page=" + strconv.Itoa(math.MaxInt)
+	f, err = Fetch(ctx, get, missingPage)
+	if err != nil || len(f.Entries) != 0 {
+		t.Fatalf("out-of-range page: feed=%+v, err=%v", f, err)
 	}
 }
 

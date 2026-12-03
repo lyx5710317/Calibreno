@@ -149,6 +149,47 @@ func TestMOBI(t *testing.T) {
 	}
 }
 
+func TestMOBIMalformedMetadataFallsBack(t *testing.T) {
+	for _, tc := range []struct {
+		name, title string
+		change      func([]byte, int)
+	}{
+		{"reversed record offsets", "book", func(data []byte, first int) {
+			binary.BigEndian.PutUint32(data[86:], uint32(first-1))
+		}},
+		{"oversized EXTH offset", "Foundation", func(data []byte, first int) {
+			binary.BigEndian.PutUint32(data[first+20:], 0xffffffff)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := buildMOBI(t)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.change(data, int(binary.BigEndian.Uint32(data[78:])))
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			meta, err := Read(path)
+			if err == nil || meta.Title != tc.title {
+				t.Fatalf("metadata = %+v, err = %v", meta, err)
+			}
+		})
+	}
+}
+
+func TestMOBICoverRecordHasBoundedSize(t *testing.T) {
+	path := buildMOBI(t)
+	if err := os.Truncate(path, 40<<20); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := Read(path)
+	if err != nil || meta.Title != "Foundation (Updated)" || len(meta.Cover) != 0 {
+		t.Fatalf("metadata = %+v, err = %v", meta, err)
+	}
+}
+
 func TestPDFUsesFileName(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "Thinking, Fast and Slow - Daniel Kahneman.pdf")
 	os.WriteFile(p, []byte("%PDF-1.4"), 0o644)

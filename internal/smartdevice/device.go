@@ -540,6 +540,9 @@ func (d *Device) sendBook(b Book, i, total int) error {
 	if err != nil {
 		return err
 	}
+	if !st.Mode().IsRegular() {
+		return &os.PathError{Op: "read", Path: b.Path, Err: errors.New("not a regular file")}
+	}
 	length := st.Size()
 	lpath := LPath(b)
 	d.state.Lock()
@@ -574,29 +577,24 @@ func (d *Device) sendBook(b Book, i, total int) error {
 			lpath = ok.LPath
 		}
 	}
-	// Then the file, as it is; the reader knows its length.
+	// Send exactly the advertised length. Bytes appended to the file would
+	// otherwise be interpreted as the reader's next protocol message.
 	buf := make([]byte, 64<<10)
-	var n int64
-	for {
-		m, rerr := f.Read(buf)
-		if m > 0 {
-			d.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-			if _, err := d.conn.Write(buf[:m]); err != nil {
-				d.close()
-				return ErrGone
-			}
-			n += int64(m)
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil || n > length {
+	for remaining := length; remaining > 0; {
+		chunk := buf[:min(remaining, int64(len(buf)))]
+		if _, err := io.ReadFull(f, chunk); err != nil {
 			// The reader still waits for the rest; nothing can follow.
 			d.close()
-			return fmt.Errorf("smartdevice: reading %s: %v", b.Path, rerr)
+			return fmt.Errorf("smartdevice: reading %s: %v", b.Path, err)
 		}
+		d.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+		if _, err := d.conn.Write(chunk); err != nil {
+			d.close()
+			return ErrGone
+		}
+		remaining -= int64(len(chunk))
 	}
-	if n != length {
+	if current, err := f.Stat(); err != nil || current.Size() != length || !current.ModTime().Equal(st.ModTime()) {
 		d.close()
 		return fmt.Errorf("smartdevice: %s changed while it was sent", b.Path)
 	}
@@ -641,8 +639,17 @@ func thumbnail(file string) any {
 	if file == "" {
 		return nil
 	}
-	img, err := os.ReadFile(file)
+	const maxCoverBytes = 32 << 20
+	f, err := os.Open(file)
 	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() || info.Size() > maxCoverBytes {
+		return nil
+	}
+	img, err := io.ReadAll(io.LimitReader(f, maxCoverBytes+1))
+	if err != nil || len(img) > maxCoverBytes {
 		return nil
 	}
 	jpg := usbms.Thumbnail(img, thumbnailHeight)

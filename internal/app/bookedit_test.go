@@ -269,6 +269,29 @@ func TestBookEditorSave(t *testing.T) {
 	}
 }
 
+func TestBookEditorRevertAfterSaveFailure(t *testing.T) {
+	_, ed := newTestEditor(t)
+	name := "OEBPS/Text/chapter_001.xhtml"
+	st := ed.state(name)
+	original := st.Buffer.String()
+	edited := strings.Replace(original, "universally", "generally", 1)
+	st.Buffer.Set(edited)
+	filename := ed.bk.Path()
+	if err := os.Rename(filename, filename+".original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filename, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if ed.save() || !ed.dirty() || st.Buffer.String() != edited {
+		t.Fatal("failed save did not keep the edit pending")
+	}
+	ed.revert()
+	if ed.dirty() || st.Buffer.String() != original {
+		t.Fatal("revert did not restore the last saved text")
+	}
+}
+
 func TestBookEditorKeepsItsLibraryAfterSwitch(t *testing.T) {
 	a, ed := newTestEditor(t)
 	oldRoot := a.lib.Root

@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -197,6 +198,10 @@ func entryContents(e *entry) ([]byte, error) {
 func (b *Book) Set(name string, data []byte) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.set(name, data)
+}
+
+func (b *Book) set(name string, data []byte) error {
 	e := b.byName[name]
 	if e == nil {
 		return os.ErrNotExist
@@ -233,6 +238,38 @@ func (b *Book) Changed() bool {
 func (b *Book) Save() (int64, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.save()
+}
+
+// SaveEdits applies the edits and saves the book in one operation. If saving
+// fails, readers of the book continue to see the state from before this call.
+func (b *Book) SaveEdits(edits map[string][]byte) (size int64, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	previous := make(map[*entry]entry, len(edits))
+	spine, changed := slices.Clone(b.spine), b.changed
+	defer func() {
+		if err != nil {
+			for entry, value := range previous {
+				*entry = value
+			}
+			b.spine, b.changed = spine, changed
+		}
+	}()
+	for name, data := range edits {
+		e := b.byName[name]
+		if e == nil {
+			return 0, os.ErrNotExist
+		}
+		previous[e] = *e
+		if err := b.set(name, data); err != nil {
+			return 0, err
+		}
+	}
+	return b.save()
+}
+
+func (b *Book) save() (int64, error) {
 	var out bytes.Buffer
 	switch {
 	case b.k != nil:
@@ -288,16 +325,20 @@ func (b *Book) Save() (int64, error) {
 			return 0, err
 		}
 	}
+	var zr *zip.Reader
+	if b.zipped {
+		var err error
+		zr, err = zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+		if err != nil {
+			return 0, err
+		}
+	}
 	if err := replaceFile(b.path, out.Bytes()); err != nil {
 		return 0, err
 	}
 	// The saved file is the new original: unchanged entries copy from it.
 	b.raw = out.Bytes()
-	if b.zipped {
-		zr, err := zip.NewReader(bytes.NewReader(b.raw), int64(len(b.raw)))
-		if err != nil {
-			return 0, err
-		}
+	if zr != nil {
 		for _, f := range zr.File {
 			if e := b.byName[f.Name]; e != nil {
 				e.zf, e.edited = f, false

@@ -129,7 +129,7 @@ type App struct {
 	agentIcons map[string]ui.ImageSource
 	// pickerOpen is which filter's picker is open, by kind; pickerQuery
 	// narrows its list.
-	pickerOpen        [catalog.ByBookType + 1]bool
+	pickerOpen        [catalog.ByBookStatus + 1]bool
 	pickerQuery       string
 	tagPickerExpanded map[string]bool
 
@@ -554,7 +554,8 @@ func (a *App) startLibraryOpen() {
 			a.grid, a.table, a.tableLayout = ui.GridState{}, ui.ListState{}, ui.TableLayout{}
 			a.query.Filter, a.query.Search, a.query.Shelf = catalog.Filter{}, "", catalog.AllBooks
 			a.query.Facets, a.query.MatchAnyTag = nil, false
-			a.pickerOpen, a.pickerQuery = [catalog.ByBookType + 1]bool{}, ""
+			clear(a.pickerOpen[:])
+			a.pickerQuery = ""
 			a.tagPickerExpanded = nil
 			a.edit, a.editOpen, a.fetch.open = editState{}, false, false
 			a.weRead.duplicate, a.weRead.resend, a.weRead.manual = nil, weReadRequest{}, weReadRequest{}
@@ -717,24 +718,32 @@ func (a *App) adoptCur() {
 // query, the order or an edit moved it.
 func (a *App) syncCur(shown []*calibre.Book) {
 	a.adoptCur()
-	a.cur = slices.IndexFunc(shown, func(b *calibre.Book) bool { return b.ID == a.curID })
+	if a.curID == 0 {
+		a.cur = -1
+	} else if a.cur < 0 || a.cur >= len(shown) || shown[a.cur].ID != a.curID {
+		a.cur = slices.IndexFunc(shown, func(b *calibre.Book) bool { return b.ID == a.curID })
+	}
 	a.curAt, a.curList = a.cur, shown
 }
 
 // selectedIDs are the books chosen, or the current one.
 func (a *App) selectedIDs() []int64 {
-	var ids []int64
-	for _, b := range a.visible() {
-		if a.chosen.Has(b.ID) {
-			ids = append(ids, b.ID)
+	current := a.current()
+	if n := a.chosen.Len(); n > 0 && (n != 1 || current == nil || !a.chosen.Has(current.ID)) {
+		var ids []int64
+		for _, b := range a.visible() {
+			if a.chosen.Has(b.ID) {
+				ids = append(ids, b.ID)
+			}
+		}
+		if len(ids) != 0 {
+			return ids
 		}
 	}
-	if len(ids) == 0 {
-		if b := a.current(); b != nil {
-			ids = []int64{b.ID}
-		}
+	if current != nil {
+		return []int64{current.ID}
 	}
-	return ids
+	return nil
 }
 
 // detailsOf returns the book's comments and files, loading them once.

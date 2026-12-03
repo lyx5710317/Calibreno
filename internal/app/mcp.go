@@ -213,11 +213,7 @@ func (h mcpHost) BookSources(ctx context.Context) []*plugin.Plugin {
 
 // Added calls the hooks for a file an agent added, as adding books in the
 // window does.
-func (h mcpHost) Added(ctx context.Context, id int64, format string, newBook bool) {
-	h.addedTo(ctx, h.Library(), id, format, newBook)
-}
-
-func (h mcpHost) addedTo(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool) {
+func (h mcpHost) Added(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool) {
 	var after []*plugin.Plugin
 	if lib != nil && h.onMain(ctx, func() {
 		if h.a.lib == lib {
@@ -229,9 +225,13 @@ func (h mcpHost) addedTo(ctx context.Context, lib *calibre.Library, id int64, fo
 }
 
 // FormatRemoved calls the postdelete hooks for a format an agent removed.
-func (h mcpHost) FormatRemoved(ctx context.Context, id int64, format string) {
+func (h mcpHost) FormatRemoved(ctx context.Context, lib *calibre.Library, id int64, format string) {
 	var after []*plugin.Plugin
-	if lib := h.Library(); lib != nil && h.onMain(ctx, func() { after = h.a.hookPlugins() }) {
+	if lib != nil && h.onMain(ctx, func() {
+		if h.a.lib == lib {
+			after = h.a.hookPlugins()
+		}
+	}) && len(after) != 0 {
 		runHooks(ctx, lib, after, plugin.HookPostDelete, id, format)
 	}
 }
@@ -284,7 +284,7 @@ func (h mcpHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.P
 	if err != nil {
 		return 0, err
 	}
-	h.addedTo(ctx, lib, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), true)
+	h.Added(ctx, lib, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), true)
 	if h.Library() == lib {
 		h.Changed()
 	}

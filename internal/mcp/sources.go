@@ -16,6 +16,13 @@ import (
 
 var sourceTools = []string{"find_books", "download_book", "find_metadata"}
 
+// A catalog keeps its ID when edited, but the results belong to the
+// particular catalog configuration that returned them.
+type sourceResult struct {
+	source *plugin.Plugin
+	result plugin.Result
+}
+
 // sourceTimeout bounds one source's answer.
 const sourceTimeout = 30 * time.Second
 
@@ -182,7 +189,7 @@ func (s *Server) findBooks(ctx context.Context, _ *sdk.CallToolRequest, in findI
 			if _, ok := s.found[k]; !ok {
 				s.order = append(s.order, k)
 			}
-			s.found[k] = r
+			s.found[k] = sourceResult{source: ps[i], result: r}
 			out.Results = append(out.Results, found(id, r))
 		}
 	}
@@ -205,7 +212,7 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 		return nil, downloadOut{}, err
 	}
 	s.mu.Lock()
-	r, ok := s.found[in.Source+"\x00"+in.ID]
+	saved, ok := s.found[in.Source+"\x00"+in.ID]
 	s.mu.Unlock()
 	if !ok {
 		return nil, downloadOut{}, errors.New("no such result; find it with find_books first")
@@ -215,6 +222,10 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 		return nil, downloadOut{}, err
 	}
 	p := ps[0]
+	if p != saved.source {
+		return nil, downloadOut{}, errors.New("the source changed; find the book with find_books again")
+	}
+	r := saved.result
 	if full, err := p.Get(ctx, r); err == nil {
 		r = full
 	}

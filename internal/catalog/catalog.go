@@ -31,6 +31,7 @@ const (
 	ByPublisher
 	ByLanguage
 	ByBookType
+	ByBookStatus
 )
 
 // Filter narrows the books to those with a value.
@@ -144,6 +145,8 @@ func matchFilter(b *calibre.Book, f Filter) bool {
 			return len(b.BookTypeIDs) == 0
 		}
 		return slices.Contains(b.BookTypeIDs, f.Value)
+	case ByBookStatus:
+		return f.Value != "" && b.Status == calibre.BookStatus(f.Value)
 	}
 	return true
 }
@@ -203,6 +206,7 @@ type Counts struct {
 	Tags, Publishers, Languages []Count
 	TagBranches                 []Count
 	BookTypes                   []Count
+	BookStatuses                map[calibre.BookStatus]int
 	tagBranchChildren           map[string][]Count
 }
 
@@ -251,6 +255,12 @@ func Tally(books []*calibre.Book, now time.Time) Counts {
 		}
 		for _, id := range b.BookTypeIDs {
 			add("bookType", id)
+		}
+		if b.Status != "" {
+			if c.BookStatuses == nil {
+				c.BookStatuses = make(map[calibre.BookStatus]int)
+			}
+			c.BookStatuses[b.Status]++
 		}
 		add("publisher", b.Publisher)
 		for _, l := range b.Languages {

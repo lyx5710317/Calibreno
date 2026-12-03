@@ -72,9 +72,13 @@ function schedulePositionSave() {
     // Coalesce rapid scroll events while still saving periodically during a long gesture.
     saveTimer = setTimeout(() => {
         saveTimer = null
+        const scheduled = pendingPosition
         void writePosition().then(() => {
             if (pendingPosition) schedulePositionSave()
-        }).catch(err => console.warn('Could not save reading position', err))
+        }).catch(err => {
+            console.warn('Could not save reading position', err)
+            if (pendingPosition && pendingPosition !== scheduled) schedulePositionSave()
+        })
     }, 350)
 }
 
@@ -252,6 +256,9 @@ function finish() {
         view.renderer?.flushWheelPosition?.()
         clearTimeout(saveTimer)
         saveTimer = null
+        // If a background write failed, try the newest pending position once
+        // more before the window closes.
+        await saving?.catch(() => {})
         do {
             await writePosition()
         } while (pendingPosition)

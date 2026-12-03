@@ -82,6 +82,17 @@ func aiMemoryKindLabel(kind aimemory.Kind) string {
 	}
 }
 
+func aiMemoryPlaceholder(kind aimemory.Kind) string {
+	switch kind {
+	case aimemory.Rule:
+		return locales.AiMemoryRulePlaceholder()
+	case aimemory.Decision:
+		return locales.AiMemoryDecisionPlaceholder()
+	default:
+		return locales.AiMemoryPreferencePlaceholder()
+	}
+}
+
 func (a *App) aiMemoryEditor(c *ui.Context) {
 	view := &a.aiMemoryView
 	draft := view.draft
@@ -110,7 +121,8 @@ func (a *App) aiMemoryEditor(c *ui.Context) {
 			}
 		})
 		labeled(c, locales.AiMemoryText(), func() {
-			ui.TextArea(c, &draft.text).Lines(3, 6).Label(locales.AiMemoryText()).AutoFocus().Disabled(view.busy)
+			ui.TextArea(c, &draft.text).Lines(3, 6).Label(locales.AiMemoryText()).
+				Placeholder(aiMemoryPlaceholder(draft.kind)).AutoFocus().Disabled(view.busy)
 		})
 		content := strings.TrimSpace(draft.text)
 		tooLong := utf8.RuneCountInString(content) > aimemory.MaxTextRunes

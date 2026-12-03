@@ -10,6 +10,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/calibre"
 	"dalibre/internal/catalog"
 )
 
@@ -26,6 +27,10 @@ type filterPicker struct {
 	display     map[string]string
 }
 
+func (p filterPicker) multiple() bool {
+	return p.kind == catalog.ByTag || p.kind == catalog.ByBookType
+}
+
 func (a *App) filterPickers() []filterPicker {
 	return []filterPicker{
 		{catalog.ByAuthor, locales.CommonAuthor(), locales.FiltersSearchAuthors(), locales.FiltersSearchAuthorsLabel(), icons.User, a.counts.Authors, nil},
@@ -34,7 +39,33 @@ func (a *App) filterPickers() []filterPicker {
 		{catalog.ByPublisher, locales.CommonPublisher(), locales.FiltersSearchPublishers(), locales.FiltersSearchPublishersLabel(), icons.Building, a.counts.Publishers, nil},
 		{catalog.ByLanguage, locales.CommonLanguage(), locales.FiltersSearchLanguages(), locales.FiltersSearchLanguagesLabel(), icons.Globe, a.counts.Languages, nil},
 		a.bookTypePicker(),
+		a.bookStatusFilterPicker(),
 	}
+}
+
+func (a *App) bookStatusFilterPicker() filterPicker {
+	items := make([]catalog.Count, 1, len(bookStatusChoices)+1)
+	items[0].N = a.counts.All
+	for _, choice := range bookStatusChoices {
+		items = append(items, catalog.Count{Value: string(choice.value), N: a.counts.BookStatuses[choice.value]})
+	}
+	return filterPicker{kind: catalog.ByBookStatus, name: locales.CommonBookStatus(), icon: icons.Bookmark, items: items}
+}
+
+func bookStatusFilterLabel(value string) string {
+	status := calibre.BookStatus(value)
+	switch status {
+	case "":
+		return locales.FiltersAnyBookStatus()
+	case calibre.BookStatusRead:
+		return locales.FiltersBookStatusRead()
+	}
+	for _, choice := range bookStatusChoices {
+		if choice.value == status {
+			return choice.label()
+		}
+	}
+	return value
 }
 
 // filterBar is the row of filter chips over the books: each opens a
@@ -125,11 +156,13 @@ func (a *App) filterChip(c *ui.Context, p filterPicker) {
 			ui.Scroll(c).MaxHeight(340).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
 				a.filterPickerRows(c, p)
 			})
-			ui.Row(c).Justify(ui.End).Children(func() {
-				if widgets.Button(c, widgets.Secondary, nil, locales.FiltersPickerDone()).Clicked() {
-					*open = false
-				}
-			})
+			if p.multiple() {
+				ui.Row(c).Justify(ui.End).Children(func() {
+					if widgets.Button(c, widgets.Secondary, nil, locales.FiltersPickerDone()).Clicked() {
+						*open = false
+					}
+				})
+			}
 		})
 	})
 }
@@ -139,6 +172,10 @@ func (a *App) filterPickerRows(c *ui.Context, p filterPicker) {
 	if p.kind == catalog.ByTag && needle == "" {
 		a.tagPickerTree(c)
 		return
+	}
+	selected := ""
+	if i := slices.IndexFunc(a.query.Facets, func(f catalog.Filter) bool { return f.Kind == p.kind }); i >= 0 {
+		selected = a.query.Facets[i].Value
 	}
 	n := 0
 	for _, item := range p.items {
@@ -151,11 +188,31 @@ func (a *App) filterPickerRows(c *ui.Context, p filterPicker) {
 			break
 		}
 		n++
-		a.pickerRow(c.Key(item.Value), catalog.Filter{Kind: p.kind, Value: item.Value}, label, item.N, false, false, 0)
+		f := catalog.Filter{Kind: p.kind, Value: item.Value}
+		if p.multiple() {
+			a.pickerRow(c.Key(item.Value), f, label, item.N, false, false, 0)
+		} else {
+			a.pickerRadioRow(c.Key(item.Value), f, &selected, label, item.N)
+		}
 	}
 	if n == 0 {
 		ui.Text(c, locales.FiltersNoMatches()).FontSize(12).TextColor(pal().TextTertiary).Padding(theme.Space12, theme.Space8)
 	}
+}
+
+func (a *App) pickerRadioRow(c *ui.Context, f catalog.Filter, selected *string, label string, count int) {
+	row := ui.Row(c).Height(30).Radius(theme.RadiusSM).Padding(0, theme.Space8).Gap(theme.Space4).AlignItems(ui.Center)
+	if *selected == f.Value {
+		row.Background(pal().AccentSubtle)
+	}
+	row.Children(func() {
+		radio := ui.Radio(c, selected, f.Value, label).Grow(1).MinWidth(0).ClipX().Label(locales.FiltersPickerRowLabel(label, count))
+		if radio.Changed() || radio.Clicked() {
+			a.selectSingleFacet(catalog.Filter{Kind: f.Kind, Value: *selected})
+			a.pickerOpen[f.Kind] = false
+		}
+		ui.Text(c, groupDigits(count)).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
+	})
 }
 
 func (a *App) tagPickerTree(c *ui.Context) {
@@ -265,6 +322,9 @@ func (p filterPicker) valueLabel(v string) string {
 	}
 	if p.kind == catalog.ByLanguage {
 		return languageName(v)
+	}
+	if p.kind == catalog.ByBookStatus {
+		return bookStatusFilterLabel(v)
 	}
 	return v
 }

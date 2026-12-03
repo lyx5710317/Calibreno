@@ -152,3 +152,35 @@ func TestBookTypeFiltersAndCounts(t *testing.T) {
 		}
 	}
 }
+
+func TestBookStatusFiltersAndCounts(t *testing.T) {
+	library := books()
+	library[0].Status = calibre.BookStatusRead
+	library[0].Tags = []string{"SF/Space/First contact"}
+	library[1].Status = calibre.BookStatusReading
+	library[1].Tags = []string{"SF/Space"}
+	counts := Tally(library, now).BookStatuses
+	if len(counts) != 2 || counts[calibre.BookStatusRead] != 1 || counts[calibre.BookStatusReading] != 1 {
+		t.Fatalf("book statuses = %v", counts)
+	}
+	for _, tc := range []struct {
+		name string
+		q    Query
+		want []int64
+	}{
+		{"exact state", Query{Filter: Filter{ByBookStatus, "read"}}, []int64{1}},
+		{"case-sensitive", Query{Filter: Filter{ByBookStatus, "READ"}}, nil},
+		{"empty is not a state", Query{Filter: Filter{ByBookStatus, ""}}, nil},
+		{"independent of rating", Query{Facets: []Filter{{ByBookStatus, "reading"}}}, []int64{2}},
+		{"status with keyword and tag branch", Query{Search: "liu", Facets: []Filter{{ByTag, "sf/space"}, {ByBookStatus, "read"}}}, []int64{1}},
+		{"different keyword", Query{Search: "forest", Facets: []Filter{{ByTag, "sf/space"}, {ByBookStatus, "read"}}}, nil},
+		{"different tag branch", Query{Search: "liu", Facets: []Filter{{ByTag, "sf/other"}, {ByBookStatus, "read"}}}, nil},
+		{"multiple status facets", Query{Facets: []Filter{{ByBookStatus, "read"}, {ByBookStatus, "reading"}}}, []int64{2, 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ids(Apply(library, tc.q, now)); !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

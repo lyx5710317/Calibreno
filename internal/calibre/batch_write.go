@@ -45,8 +45,8 @@ func FileFingerprint(path string) (string, int64, error) {
 	return hex.EncodeToString(hash.Sum(nil)), size, nil
 }
 
-func copyBeside(source, target string) (path string, size int64, err error) {
-	temp, err := os.CreateTemp(filepath.Dir(target), ".calibreno-*")
+func copyToTemp(source, dir string) (path string, size int64, err error) {
+	temp, err := os.CreateTemp(dir, ".calibreno-*")
 	if err != nil {
 		return "", 0, err
 	}
@@ -158,7 +158,7 @@ func (l *Library) PutBatchFormat(book *Book, source, before, backup string) (err
 		saved, _, err := FileFingerprint(backup)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
-			tmp, _, err := copyBeside(dst, backup)
+			tmp, _, err := copyToTemp(dst, filepath.Dir(backup))
 			if err != nil {
 				return err
 			}
@@ -176,7 +176,7 @@ func (l *Library) PutBatchFormat(book *Book, source, before, backup string) (err
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	tmp, size, err := copyBeside(source, dst)
+	tmp, size, err := copyToTemp(source, filepath.Dir(dst))
 	if err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ func (l *Library) PutBatchFormat(book *Book, source, before, backup string) (err
 		if !exists {
 			return errors.Join(err, os.Remove(dst))
 		}
-		restore, _, copyErr := copyBeside(backup, dst)
+		restore, _, copyErr := copyToTemp(backup, filepath.Dir(dst))
 		if copyErr != nil {
 			return errors.Join(err, copyErr)
 		}

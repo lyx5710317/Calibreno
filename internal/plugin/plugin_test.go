@@ -496,6 +496,38 @@ func TestPackAndInstall(t *testing.T) {
 	if plugins, errs := Discover(root, nil); len(plugins) != 1 || len(errs) != 0 {
 		t.Fatalf("installed: %d plugins, %v", len(plugins), errs)
 	}
+
+	// A malformed update must leave the previous version installed.
+	broken := filepath.Join(t.TempDir(), "broken"+PackageExt)
+	f, err := os.Create(broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := zip.NewWriter(f)
+	for name, content := range map[string]string{
+		"plugin.json": strings.Replace(testManifest, `"1.0.0"`, `"2.0.0"`, 1),
+		"main.js":     `export function search(`,
+	} {
+		file, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(broken, root); err == nil {
+		t.Fatal("installed a plugin with an invalid entry point")
+	}
+	if installed, err := ReadManifest(filepath.Join(root, "test")); err != nil || installed.Version != "1.0.0" {
+		t.Fatalf("previous version was lost: %+v, %v", installed, err)
+	}
 	if err := Uninstall(root, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +537,7 @@ func TestPackAndInstall(t *testing.T) {
 
 	// A package writing outside its folder is refused.
 	evil := filepath.Join(t.TempDir(), "evil.zip")
-	f, _ := os.Create(evil)
+	f, _ = os.Create(evil)
 	zw := zip.NewWriter(f)
 	w, _ := zw.Create("plugin.json")
 	w.Write([]byte(testManifest))
@@ -547,6 +579,23 @@ func TestInstallFolder(t *testing.T) {
 	broken := write(t, testManifest, `this is not javascript`)
 	if _, err := Install(broken, root); err == nil {
 		t.Error("installed a plugin whose script doesn’t load")
+	}
+}
+
+func TestPublishPluginRestoresInterruptedUpdate(t *testing.T) {
+	root := t.TempDir()
+	backup := filepath.Join(root, ".old-test")
+	if err := os.Mkdir(backup, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(backup, "plugin.json"), []byte(testManifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishPlugin(t.Context(), filepath.Join(root, "missing-staging"), root, "test"); err == nil {
+		t.Fatal("published a missing plugin directory")
+	}
+	if _, err := ReadManifest(filepath.Join(root, "test")); err != nil {
+		t.Fatalf("the previous installation was lost: %v", err)
 	}
 }
 

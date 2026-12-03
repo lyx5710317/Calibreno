@@ -89,23 +89,35 @@ func Create(root string) (*Library, error) {
 		return nil, err
 	}
 	dbPath := filepath.Join(root, "metadata.db")
-	if _, err := os.Stat(dbPath); err == nil {
-		return nil, fmt.Errorf("%s already exists", dbPath)
+	// Reserve the database path before initializing it. Only this creator
+	// can change or clean up the file when initialization fails.
+	file, err := os.OpenFile(dbPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return nil, err
 	}
-	db, err := sql.Open(libraryDriver, dsn(dbPath))
+	created := false
+	defer func() {
+		if !created {
+			os.Remove(dbPath)
+		}
+	}()
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open(libraryDriver, dsn(dbPath)+"&mode=rw")
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(schemaSQL); err != nil {
 		db.Close()
-		os.Remove(dbPath)
 		return nil, fmt.Errorf("create schema: %w", err)
 	}
 	if _, err := db.Exec(`INSERT INTO library_id(uuid) VALUES(?)`, newUUID()); err != nil {
 		db.Close()
 		return nil, err
 	}
+	created = true
 	return &Library{Root: root, db: db}, nil
 }
 
@@ -209,6 +221,9 @@ func (l *Library) Books() ([]*Book, error) { return l.loadBooks(0) }
 
 // Book loads one book.
 func (l *Library) Book(id int64) (*Book, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("book %d: %w", id, sql.ErrNoRows)
+	}
 	books, err := l.loadBooks(id)
 	if err != nil {
 		return nil, err

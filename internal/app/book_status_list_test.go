@@ -103,7 +103,7 @@ func TestListBookStatusPicker(t *testing.T) {
 	if err := view.ChooseMenuItem(statusTitle); err != nil {
 		t.Fatal(err)
 	}
-	if view.HasText(statusTitle) {
+	if _, ok := view.AccessByRole(ui.RoleColumnHeader, statusTitle); ok {
 		t.Fatal("the book status column stayed visible after hiding it")
 	}
 }

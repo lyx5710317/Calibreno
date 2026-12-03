@@ -163,7 +163,8 @@ export async function writeEpub(output, sections, { title, author, language, sig
   signal?.throwIfAborted();
   const identifier = 'urn:uuid:' + randomUUID();
   const modified = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-  const name = escapeXml(title?.replace(new RegExp(invalidCharacters, 'gu'), '') || '电子书');
+  const cleanTitle = title?.replace(new RegExp(invalidCharacters, 'gu'), '');
+  const name = escapeXml(cleanTitle || '电子书');
   const creator = author?.replace(new RegExp(invalidCharacters, 'gu'), '');
   const lang = bookLanguage(language);
   const archive = new yazl.ZipFile();
@@ -174,7 +175,7 @@ export async function writeEpub(output, sections, { title, author, language, sig
   for (const [index, { text, label }] of sections.entries()) {
     signal?.throwIfAborted();
     const id = `section-${index + 1}`;
-    const heading = escapeXml(label || (index ? `第 ${index + 1} 节` : title || '正文'));
+    const heading = escapeXml(label || (index ? `第 ${index + 1} 节` : cleanTitle || '正文'));
     const content = text.trim().split(/\n[\t ]*\n+/u).map(part => `<p>${escapeXml(part).replaceAll('\n', '<br/>')}</p>`).join('');
     add(`OEBPS/${id}.xhtml`, `${xmlHeader}<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${lang}" lang="${lang}"><head><title>${heading}</title><link href="layout.css" rel="stylesheet" type="text/css"/></head><body>${content}</body></html>`);
     items.push(`<item id="${id}" href="${id}.xhtml" media-type="application/xhtml+xml"/>`);

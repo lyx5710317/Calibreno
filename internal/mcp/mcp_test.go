@@ -449,6 +449,14 @@ func TestSourceTools(t *testing.T) {
 	if err != nil || b.Title != "Middlemarch" || do.Format != "EPUB" {
 		t.Fatalf("downloaded %+v: %v", b, err)
 	}
+	h.sources[0] = plugin.NewNative(m, oneBook{files.URL + "/replacement.epub"}, plugin.Options{})
+	if msg := call(t, cs, "download_book", map[string]any{"source": "test.books", "id": "1"}, nil); !strings.Contains(msg, "source changed") {
+		t.Fatalf("download from cached result after catalog edit: %q", msg)
+	}
+	call(t, cs, "find_books", map[string]any{"query": "middlemarch"}, &fo)
+	if msg := call(t, cs, "download_book", map[string]any{"source": "test.books", "id": "1"}, &do); msg != "" {
+		t.Fatalf("download after refreshing search: %s", msg)
+	}
 	if msg := call(t, cs, "find_books", map[string]any{"query": "x", "source": "nope"}, nil); !strings.Contains(msg, `no source "nope"`) {
 		t.Errorf("unknown source: %q", msg)
 	}
@@ -478,10 +486,44 @@ func TestSourceDownloadRejectsLibrarySwitchDuringPreparation(t *testing.T) {
 		next:     testLibrary(t),
 	}
 	s := New(h, "test", true)
-	s.found["test.books\x001"] = plugin.Result{ID: "1", Title: "Middlemarch", Formats: []plugin.Format{{Format: "EPUB"}}}
+	s.found["test.books\x001"] = sourceResult{source: p, result: plugin.Result{ID: "1", Title: "Middlemarch", Formats: []plugin.Format{{Format: "EPUB"}}}}
 	_, _, err := s.downloadBook(context.Background(), nil, downloadIn{Source: "test.books", ID: "1"})
 	if err == nil || !strings.Contains(err.Error(), "open library changed") || h.downloaded {
 		t.Fatalf("download after library switch = %v, host download called = %v", err, h.downloaded)
+	}
+}
+
+type switchingImportHost struct {
+	testHost
+	next    *calibre.Library
+	addedTo *calibre.Library
+}
+
+func (h *switchingImportHost) ProcessImport(_ context.Context, file string) (string, func(), []error) {
+	// Switch after the import commits and before the event is dispatched.
+	return file, func() { h.lib = h.next }, nil
+}
+
+func (h *switchingImportHost) Added(_ context.Context, lib *calibre.Library, _ int64, _ string, _ bool) {
+	h.addedTo = lib
+}
+
+func (*switchingImportHost) FormatRemoved(context.Context, *calibre.Library, int64, string) {}
+
+func TestImportEventKeepsOriginalLibraryAfterSwitch(t *testing.T) {
+	original := testLibrary(t)
+	h := &switchingImportHost{testHost: testHost{lib: original}, next: testLibrary(t)}
+	s := New(h, "test", true)
+	path := filepath.Join(t.TempDir(), "New Book.epub")
+	if err := os.WriteFile(path, []byte("new book"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out, err := s.addBooks(t.Context(), nil, addBooksIn{Paths: []string{path}})
+	if err != nil || len(out.Added) != 1 {
+		t.Fatalf("import = %+v, %v", out, err)
+	}
+	if h.lib != h.next || h.addedTo != original {
+		t.Fatal("the import event was not addressed to the library that received the book")
 	}
 }
 

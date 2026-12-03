@@ -4,9 +4,11 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"time"
 )
@@ -389,12 +391,32 @@ func (s *Settings) Save() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	// Only the user may read it: it holds the MCP token.
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// A separate, private file for each write keeps concurrent app instances
+	// from truncating or publishing another writer's temporary file.
+	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".settings-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); closeErr != nil && err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	for attempt := 0; ; attempt++ {
+		err = os.Rename(tmp.Name(), s.path)
+		if runtime.GOOS != "windows" || !errors.Is(err, os.ErrPermission) || attempt == 4 {
+			return err
+		}
+		// Windows can refuse replacement while another reader or saver is
+		// finishing an operation on the destination.
+		time.Sleep(time.Duration(attempt+1) * 10 * time.Millisecond)
+	}
 }
 
 // Opened records root, whose library's id is id, as the library in use,

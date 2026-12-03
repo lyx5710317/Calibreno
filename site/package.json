@@ -7,7 +7,7 @@
     "build": "npm run sdk && astro build",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
-    "sdk": "mkdir -p public/sdk && cp ../sdk/dalibre.d.ts ../sdk/plugin.schema.json ../sdk/template/jsconfig.json public/sdk/"
+    "sdk": "node scripts/stage-sdk.mjs"
   },
   "dependencies": {
     "@lucide/astro": "^1.70.0",

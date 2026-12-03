@@ -243,6 +243,22 @@ func (a *App) toggleFacet(f catalog.Filter) {
 	a.showLibraryQuery()
 }
 
+func (a *App) selectSingleFacet(f catalog.Filter) {
+	previous := a.query.Facets
+	position := slices.IndexFunc(previous, func(other catalog.Filter) bool { return other.Kind == f.Kind })
+	remaining := slices.DeleteFunc(slices.Clone(previous), func(other catalog.Filter) bool { return other.Kind == f.Kind })
+	if f.Value != "" {
+		if position < 0 {
+			position = len(remaining)
+		}
+		remaining = slices.Insert(remaining, position, f)
+	}
+	if !slices.Equal(previous, remaining) {
+		a.query.Facets = remaining
+		a.showLibraryQuery()
+	}
+}
+
 func (a *App) setTagMatchMode(matchAny bool) {
 	if a.query.MatchAnyTag == matchAny {
 		return
@@ -591,6 +607,8 @@ func (a *App) viewTitle() string {
 			return languageName(f.Value)
 		case catalog.ByBookType:
 			return a.bookTypeLabel(f.Value)
+		case catalog.ByBookStatus:
+			return bookStatusFilterLabel(f.Value)
 		default:
 			return f.Value
 		}
@@ -679,6 +697,8 @@ func filterKindName(k catalog.FilterKind) string {
 		return locales.CommonLanguage()
 	case catalog.ByBookType:
 		return locales.BookTypesTitle()
+	case catalog.ByBookStatus:
+		return locales.CommonBookStatus()
 	}
 	return ""
 }

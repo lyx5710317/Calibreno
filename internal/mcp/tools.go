@@ -918,7 +918,7 @@ func (s *Server) addBooks(ctx context.Context, _ *sdk.CallToolRequest, in addBoo
 			out.Failed = append(out.Failed, Failure{File: f, Error: err.Error()})
 			continue
 		}
-		s.added(ctx, id, p.Format, true)
+		s.added(ctx, lib, id, p.Format, true)
 		if dups != nil {
 			dups.Added(id, p.Metadata)
 		}
@@ -983,7 +983,7 @@ func (s *Server) addFormat(ctx context.Context, _ *sdk.CallToolRequest, in addFo
 	if err := lib.AddFormat(in.ID, file); err != nil {
 		return nil, formatOut{}, err
 	}
-	s.added(ctx, in.ID, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), false)
+	s.added(ctx, lib, in.ID, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), false)
 	s.host.Changed()
 	format := strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), "."))
 	out := formatOut{ID: in.ID, Format: format, Formats: []string{}, Warnings: warned}
@@ -1018,7 +1018,7 @@ func (s *Server) removeFormat(ctx context.Context, _ *sdk.CallToolRequest, in re
 		return nil, formatOut{}, err
 	}
 	if ev, ok := s.host.(Events); ok {
-		ev.FormatRemoved(ctx, in.ID, format)
+		ev.FormatRemoved(ctx, lib, in.ID, format)
 	}
 	s.host.Changed()
 	out := formatOut{ID: in.ID, Format: format, Formats: []string{}}

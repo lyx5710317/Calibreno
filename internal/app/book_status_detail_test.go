@@ -29,14 +29,13 @@ func TestDetailBookStatusPicker(t *testing.T) {
 	}
 	buttonLabel := func(value string) string { return locales.GetBooksLabelValue(locales.CommonBookStatus(), value) }
 	heading, headingOK := view.Find(locales.DetailOverlineDetails())
-	statusLabel, statusOK := view.Find(locales.CommonBookStatus())
 	seriesValue, seriesOK := view.Find(series + " · 1")
-	if !headingOK || !statusOK || !seriesOK || !(heading.Y < statusLabel.Y && statusLabel.Y < seriesValue.Y) {
-		t.Fatalf("book status is not the first row under details: heading %v, status %v, series %v", heading, statusLabel, seriesValue)
-	}
 	button, ok := view.AccessByRole(ui.RoleMenuButton, buttonLabel(locales.BookStatusChoose()))
 	if !ok {
 		t.Fatal("unset book is missing its status chooser")
+	}
+	if !headingOK || !seriesOK || !(heading.Y < button.Bounds.Y && button.Bounds.Y < seriesValue.Y) {
+		t.Fatalf("book status is not the first row under details: heading %v, status %v, series %v", heading, button.Bounds, seriesValue)
 	}
 	if button.Bounds.X != seriesValue.X {
 		t.Fatalf("status picker and series value do not align: status %v, series %v", button.Bounds, seriesValue)

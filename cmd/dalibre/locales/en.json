@@ -499,6 +499,8 @@
   "filtersTagExpand": "Expand {tag}",
   "filtersTagCollapse": "Collapse {tag}",
   "filtersTagInherited": "Included by a selected parent tag",
+  "filtersBookStatusRead": "Read",
+  "filtersAnyBookStatus": "Any book status",
   "filtersPickerDone": "Done",
   "filtersPickerRowLabel": "{label}, {count, plural, one {# book} other {# books}}",
   "@filtersPickerRowLabel": {
@@ -909,6 +911,9 @@
   "aiMemoryEdit": "Edit",
   "aiMemoryKind": "Type",
   "aiMemoryText": "Memory",
+  "aiMemoryRulePlaceholder": "Describe what to do and when.\nWhen converting a book to EPUB, keep the original file.\nWhen books may be duplicates, check the ISBN and edition before deciding whether to merge them.",
+  "aiMemoryPreferencePlaceholder": "Describe which option you prefer when there is a choice.\nWhen organizing Chinese-language books, prefer titles in Simplified Chinese.\nWhen a book is available in several formats, open the EPUB first.",
+  "aiMemoryDecisionPlaceholder": "Record an agreed practice and where it applies.\nThis library uses ISBNs to distinguish editions with the same title.\nGeographic tags in this library have three levels (region/continent/country).",
   "aiMemoryTextTooLong": "Use at most {limit} characters.",
   "aiMemoryDuplicate": "This memory or suggestion already exists in this library.",
   "aiMemorySourceManual": "Added by you",

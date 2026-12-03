@@ -4285,6 +4285,26 @@ func (msgs Messages) FiltersTagInherited() string {
 	return Catalog.Format(msgs.locale, "filtersTagInherited", nil)
 }
 
+// FiltersBookStatusRead says "Read"
+// in the language the app shows.
+func FiltersBookStatusRead() string { return In(i18n.Locale()).FiltersBookStatusRead() }
+
+// FiltersBookStatusRead says "Read"
+// in the language of msgs.
+func (msgs Messages) FiltersBookStatusRead() string {
+	return Catalog.Format(msgs.locale, "filtersBookStatusRead", nil)
+}
+
+// FiltersAnyBookStatus says "Any book status"
+// in the language the app shows.
+func FiltersAnyBookStatus() string { return In(i18n.Locale()).FiltersAnyBookStatus() }
+
+// FiltersAnyBookStatus says "Any book status"
+// in the language of msgs.
+func (msgs Messages) FiltersAnyBookStatus() string {
+	return Catalog.Format(msgs.locale, "filtersAnyBookStatus", nil)
+}
+
 // FiltersPickerDone says "Done"
 // in the language the app shows.
 func FiltersPickerDone() string { return In(i18n.Locale()).FiltersPickerDone() }
@@ -7525,6 +7545,36 @@ func AiMemoryText() string { return In(i18n.Locale()).AiMemoryText() }
 // in the language of msgs.
 func (msgs Messages) AiMemoryText() string {
 	return Catalog.Format(msgs.locale, "aiMemoryText", nil)
+}
+
+// AiMemoryRulePlaceholder says "Describe what to do and when.\nWhen converting a book to EPUB, keep the original file.\nWhen books may be duplicates, c…"
+// in the language the app shows.
+func AiMemoryRulePlaceholder() string { return In(i18n.Locale()).AiMemoryRulePlaceholder() }
+
+// AiMemoryRulePlaceholder says "Describe what to do and when.\nWhen converting a book to EPUB, keep the original file.\nWhen books may be duplicates, c…"
+// in the language of msgs.
+func (msgs Messages) AiMemoryRulePlaceholder() string {
+	return Catalog.Format(msgs.locale, "aiMemoryRulePlaceholder", nil)
+}
+
+// AiMemoryPreferencePlaceholder says "Describe which option you prefer when there is a choice.\nWhen organizing Chinese-language books, prefer titles in Sim…"
+// in the language the app shows.
+func AiMemoryPreferencePlaceholder() string { return In(i18n.Locale()).AiMemoryPreferencePlaceholder() }
+
+// AiMemoryPreferencePlaceholder says "Describe which option you prefer when there is a choice.\nWhen organizing Chinese-language books, prefer titles in Sim…"
+// in the language of msgs.
+func (msgs Messages) AiMemoryPreferencePlaceholder() string {
+	return Catalog.Format(msgs.locale, "aiMemoryPreferencePlaceholder", nil)
+}
+
+// AiMemoryDecisionPlaceholder says "Record an agreed practice and where it applies.\nThis library uses ISBNs to distinguish editions with the same title.\n…"
+// in the language the app shows.
+func AiMemoryDecisionPlaceholder() string { return In(i18n.Locale()).AiMemoryDecisionPlaceholder() }
+
+// AiMemoryDecisionPlaceholder says "Record an agreed practice and where it applies.\nThis library uses ISBNs to distinguish editions with the same title.\n…"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDecisionPlaceholder() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDecisionPlaceholder", nil)
 }
 
 // AiMemoryTextTooLong says "Use at most {limit} characters."

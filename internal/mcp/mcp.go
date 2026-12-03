@@ -77,14 +77,14 @@ func (s *Server) processImport(ctx context.Context, file string) (string, func()
 // Events is what a Host with file type plugins' hooks gives too: told
 // after an agent added a file or removed a format, it calls them.
 type Events interface {
-	Added(ctx context.Context, id int64, format string, newBook bool)
-	FormatRemoved(ctx context.Context, id int64, format string)
+	Added(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool)
+	FormatRemoved(ctx context.Context, lib *calibre.Library, id int64, format string)
 }
 
 // added tells the host's Events, if any, that a file was added.
-func (s *Server) added(ctx context.Context, id int64, format string, newBook bool) {
+func (s *Server) added(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool) {
 	if ev, ok := s.host.(Events); ok {
-		ev.Added(ctx, id, format, newBook)
+		ev.Added(ctx, lib, id, format, newBook)
 	}
 }
 
@@ -103,8 +103,8 @@ type Server struct {
 	closed      bool
 	writable    bool
 	memoryGrant *aiMemoryGrant
-	found       map[string]plugin.Result // find_books' results, by source and id
-	order       []string                 // keys of found, oldest first
+	found       map[string]sourceResult // find_books' results, by source and id
+	order       []string                // keys of found, oldest first
 	// processed is what test_plugin's last process call made, kept for
 	// the agent to look at until the next.
 	processed *plugin.Processed
@@ -126,7 +126,7 @@ const clientMeta = "dalibre/client"
 
 // New makes the server. With allowChanges it has the write tools too.
 func New(h Host, version string, allowChanges bool) *Server {
-	s := &Server{host: h, version: version, found: map[string]plugin.Result{}, agents: map[string]*Agent{}}
+	s := &Server{host: h, version: version, found: map[string]sourceResult{}, agents: map[string]*Agent{}}
 	s.srv = sdk.NewServer(&sdk.Implementation{Name: implementationName, Title: "Calibreno", Version: version}, &sdk.ServerOptions{
 		Instructions: "Calibreno is the user's e-book library, a calibre library. Before acting on book IDs from search_books, use get_library_context to identify the open library and its capabilities. " +
 			"For book classification, use list_book_types for IDs and preview_book_updates to review changes before calling update_books. " +

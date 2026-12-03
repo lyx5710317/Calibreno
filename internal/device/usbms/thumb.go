@@ -16,6 +16,11 @@ import (
 // Thumbnail is img, a cover, as a JPEG height pixels high, as calibre
 // keeps covers for readers; nil when img isn't an image.
 func Thumbnail(img []byte, height int) []byte {
+	const maxCoverPixels = 24_000_000
+	w, h := imageSize(img)
+	if w <= 0 || h <= 0 || w > maxCoverPixels/h {
+		return nil
+	}
 	src, _, err := image.Decode(bytes.NewReader(img))
 	if err != nil {
 		return nil
@@ -27,7 +32,7 @@ func Thumbnail(img []byte, height int) []byte {
 	if height <= 0 || b.Dy() <= height {
 		height = b.Dy()
 	}
-	width := max(1, b.Dx()*height/b.Dy())
+	width := max(1, int(int64(b.Dx())*int64(height)/int64(b.Dy())))
 	dst := image.NewRGBA(image.Rect(0, 0, width, height))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Src, nil)
 	var out bytes.Buffer

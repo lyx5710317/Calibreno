@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/MoeForge/moejs"
 )
 
 // Limits on a plugin package.
@@ -142,24 +145,47 @@ func InstallChecked(archive, root string, check func(*Manifest) error) (*Manifes
 			return nil, err
 		}
 	}
-	if _, err := os.Stat(filepath.Join(tmp, filepath.FromSlash(m.Main))); err != nil {
-		return nil, fmt.Errorf("the package has no %s", m.Main)
+	ctx, cancel := context.WithTimeout(context.Background(), CallTimeout)
+	defer cancel()
+	// Compile the entry point without running it. Loading a plugin here could
+	// trigger its initialization before the install has completed.
+	p := &Plugin{ctx: ctx, fsys: os.DirFS(tmp), modules: make(map[string]*moejs.Module)}
+	if _, err := p.resolveModule(nil, "./"+m.Main); err != nil {
+		return nil, fmt.Errorf("the plugin’s entry point %s is invalid: %w", m.Main, err)
 	}
-
-	dir := filepath.Join(root, m.ID)
-	old := filepath.Join(root, ".old-"+m.ID)
-	os.RemoveAll(old)
-	if _, err := os.Stat(dir); err == nil {
-		if err := os.Rename(dir, old); err != nil {
-			return nil, err
-		}
-	}
-	if err := os.Rename(tmp, dir); err != nil {
-		os.Rename(old, dir)
+	if err := publishPlugin(ctx, tmp, root, m.ID); err != nil {
 		return nil, err
 	}
-	os.RemoveAll(old)
 	return m, nil
+}
+
+func publishPlugin(ctx context.Context, tmp, root, id string) error {
+	unlock, err := lockPublication(ctx, root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	dir := filepath.Join(root, id)
+	old := filepath.Join(root, ".old-"+id)
+	switch _, err := os.Stat(dir); {
+	case err == nil:
+		if err := os.RemoveAll(old); err != nil {
+			return err
+		}
+		if err := os.Rename(dir, old); err != nil {
+			return err
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	}
+	if err := os.Rename(tmp, dir); err != nil {
+		if restore := os.Rename(old, dir); restore != nil && !errors.Is(restore, os.ErrNotExist) {
+			return errors.Join(err, fmt.Errorf("restore existing plugin: %w", restore))
+		}
+		return err
+	}
+	os.RemoveAll(old)
+	return nil
 }
 
 // packageRoot finds the folder holding plugin.json: the package's root,
@@ -227,6 +253,16 @@ func Uninstall(root, id string) error {
 	if !idPattern.MatchString(id) {
 		return fmt.Errorf("%q isn’t a plugin id", id)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), CallTimeout)
+	defer cancel()
+	unlock, err := lockPublication(ctx, root)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%s isn’t installed", id)
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	dir := filepath.Join(root, id)
 	if _, err := os.Stat(filepath.Join(dir, "plugin.json")); err != nil {
 		return fmt.Errorf("%s isn’t installed", id)

@@ -253,6 +253,7 @@ func TestSendBooks(t *testing.T) {
 	sent, err := d.Send([]Book{
 		{Path: pdf, Format: "PDF", UUID: "u-big", Title: "Too Big"},
 		{Path: filepath.Join(dir, "missing.epub"), Format: "EPUB", UUID: "u-gone", Title: "Gone"},
+		{Path: dir, Format: "EPUB", UUID: "u-directory", Title: "Directory"},
 		{Path: epub, Format: "EPUB", UUID: "u-new", Title: "三体", Authors: []string{"刘慈欣"}, AuthorSort: "Liu, Cixin",
 			Tags: []string{"SF"}, Series: "Remembrance", SeriesIndex: 1, LastModified: time.Date(2024, 5, 1, 12, 0, 0, 0, time.UTC),
 			Cover: coverFile},
@@ -264,7 +265,7 @@ func TestSendBooks(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Send error = %v, want the missing file's too", err)
 	}
-	if sent != 1 || len(progress) != 3 || progress[2] != 3 {
+	if sent != 1 || len(progress) != 4 || progress[3] != 4 {
 		t.Fatalf("sent = %d, progress = %v", sent, progress)
 	}
 	r.mu.Lock()

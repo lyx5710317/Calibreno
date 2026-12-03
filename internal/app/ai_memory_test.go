@@ -62,6 +62,39 @@ func TestAIMemorySettingsAndAgentAccess(t *testing.T) {
 	if a.aiMemoryView.draft == nil {
 		t.Fatal("add did not open the memory editor")
 	}
+	checkHint := func(want string) ui.AccessInfo {
+		t.Helper()
+		field, ok := view.AccessByRole(ui.RoleTextField, locales.AiMemoryText())
+		if !ok || field.Placeholder != want || field.Value != "" || a.aiMemoryView.draft.text != "" {
+			t.Fatalf("empty memory field = %+v, want placeholder %q and an empty value", field, want)
+		}
+		save, ok := view.AccessByRole(ui.RoleButton, locales.CommonSave())
+		if !ok || !save.Disabled {
+			t.Fatal("a hint without any input enabled the save button")
+		}
+		return field
+	}
+	field := checkHint(locales.AiMemoryPreferencePlaceholder())
+	for _, choice := range []struct{ label, hint string }{
+		{locales.AiMemoryKindRule(), locales.AiMemoryRulePlaceholder()},
+		{locales.AiMemoryKindDecision(), locales.AiMemoryDecisionPlaceholder()},
+		{locales.AiMemoryKindPreference(), locales.AiMemoryPreferencePlaceholder()},
+	} {
+		trigger, ok := view.AccessByRole(ui.RolePopUpButton, locales.AiMemoryKind())
+		if !ok {
+			t.Fatal("memory type picker is missing")
+		}
+		b := trigger.Bounds
+		view.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+		click(choice.label)
+		field = checkHint(choice.hint)
+	}
+	b := field.Bounds
+	view.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	view.Type(manual)
+	view.Key(ui.Cmd, ui.KeyA)
+	view.Key(0, ui.KeyBackspace)
+	checkHint(locales.AiMemoryPreferencePlaceholder())
 	view.Type(manual)
 	view.Frame()
 	click(locales.CommonSave())

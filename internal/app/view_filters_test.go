@@ -5,9 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
+	"dalibre/internal/app/theme"
+	"dalibre/internal/calibre"
 	"dalibre/internal/catalog"
 )
 
@@ -76,18 +79,26 @@ func TestMultipleLibraryFiltersAndTagBranches(t *testing.T) {
 	click(locales.FiltersPickerDone())
 
 	click(locales.CommonAuthor())
-	click(locales.FiltersPickerRowLabel("Liu Cixin", 2))
+	liu := locales.FiltersPickerRowLabel("Liu Cixin", 2)
+	if _, ok := view.AccessByRole(ui.RoleRadio, liu); !ok {
+		t.Fatal("author options must be single-choice radios")
+	}
+	click(liu)
+	books("The Dark Forest")
+	if _, ok := view.AccessByRole(ui.RoleRadio, liu); ok {
+		t.Fatal("choosing an author did not close the picker")
+	}
+	click(locales.CommonAuthor())
 	click(locales.FiltersPickerRowLabel("Frank Herbert", 1))
-	click(locales.FiltersPickerDone())
-	books("Dune", "The Dark Forest")
+	books("Dune")
 	click(locales.MainSearchLabel())
 	view.Type("forest")
 	view.Frame()
-	books("The Dark Forest")
+	books()
 
 	search := locales.FiltersSearchTag("forest")
 	click(locales.WidgetsRemoveTag(search))
-	books("Dune", "The Dark Forest")
+	books("Dune")
 	label := locales.FiltersChipValue(locales.CommonTag(), "Literature")
 	click(locales.WidgetsRemoveTag(label))
 	books("Dune")
@@ -103,6 +114,121 @@ func TestMultipleLibraryFiltersAndTagBranches(t *testing.T) {
 	books("Dune", "The Dark Forest")
 	if want := []catalog.Filter{{Kind: catalog.ByTag, Value: "Literature"}}; !slices.Equal(a.query.Facets, want) {
 		t.Fatalf("parent selection retained another active facet: %+v", a.query.Facets)
+	}
+}
+
+func TestBookStatusFilterUsesSingleSelectionAndKeepsOtherFilters(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+	a := newTestApp(t)
+	const series, publisher = "Test series", "Test publisher"
+	dune := bookID(t, a, "Dune")
+	metadata := a.byID[dune].Metadata(nil)
+	metadata.Series, metadata.Publisher = series, publisher
+	if err := a.lib.UpdateMetadata(dune, metadata); err != nil {
+		t.Fatal(err)
+	}
+	for title, status := range map[string]calibre.BookStatus{
+		"Dune":                   calibre.BookStatusReading,
+		"The Dark Forest":        calibre.BookStatusRead,
+		"The Three-Body Problem": calibre.BookStatusReading,
+		"Piranesi":               calibre.BookStatusRead,
+		"红楼梦":                    calibre.BookStatusArchived,
+	} {
+		id := bookID(t, a, title)
+		if err := a.lib.SetBookStatus(a.byID[id], status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.reload(nil)
+	view := ui.NewTester(a.View, 1440, 900)
+	view.SetLocale("zh-Hans")
+	view.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+	}
+	types, typesOK := view.AccessByRole(ui.RoleButton, locales.BookTypesTitle())
+	status, statusOK := view.AccessByRole(ui.RoleButton, locales.CommonBookStatus())
+	gap := status.Bounds.X - types.Bounds.X - types.Bounds.W
+	if !typesOK || !statusOK || status.Bounds.Y != types.Bounds.Y || gap < 0 || gap > theme.Space8 {
+		t.Fatalf("status must follow book types: type bounds %v, status bounds %v", types.Bounds, status.Bounds)
+	}
+	for _, choice := range []struct {
+		facet, value string
+		count        int
+		role         ui.Role
+	}{
+		{locales.CommonSeries(), series, 1, ui.RoleRadio},
+		{locales.CommonPublisher(), publisher, 1, ui.RoleRadio},
+		{locales.CommonLanguage(), languageName("eng"), len(samples), ui.RoleRadio},
+		{locales.CommonTag(), "Classics", 2, ui.RoleCheckBox},
+		{locales.BookTypesTitle(), locales.BookTypesUncategorized(), len(samples), ui.RoleCheckBox},
+	} {
+		click(choice.facet)
+		label := locales.FiltersPickerRowLabel(choice.value, choice.count)
+		_, roleOK := view.AccessByRole(choice.role, label)
+		if !roleOK || view.HasText(locales.FiltersPickerDone()) != (choice.role == ui.RoleCheckBox) {
+			t.Fatalf("invalid choice type for %q in picker %q", label, choice.facet)
+		}
+		view.Key(0, ui.KeyEscape)
+	}
+
+	click(locales.CommonAuthor())
+	click(locales.FiltersPickerRowLabel("Liu Cixin", 2))
+	assertBooks := func(want ...string) {
+		t.Helper()
+		var names []string
+		for _, book := range a.visible() {
+			names = append(names, book.Title)
+		}
+		slices.Sort(names)
+		if !slices.Equal(names, want) {
+			t.Fatalf("books = %v, want %v for %+v", names, want, a.query.Facets)
+		}
+	}
+	assertRadio := func(label string, checked bool) {
+		t.Helper()
+		if radio, ok := view.AccessByRole(ui.RoleRadio, label); !ok || radio.Checked != checked {
+			t.Fatalf("radio %q: present = %t, checked = %t, want checked = %t", label, ok, radio.Checked, checked)
+		}
+	}
+	choose := func(label string) {
+		t.Helper()
+		click(label)
+		if _, ok := view.AccessByRole(ui.RoleRadio, label); ok {
+			t.Fatal("choosing a status did not close its picker")
+		}
+	}
+
+	unrestricted := locales.FiltersPickerRowLabel(locales.FiltersAnyBookStatus(), len(samples))
+	read := locales.FiltersPickerRowLabel(locales.FiltersBookStatusRead(), 2)
+	reading := locales.FiltersPickerRowLabel(locales.BookStatusReading(), 2)
+	click(locales.CommonBookStatus())
+	assertRadio(unrestricted, true)
+	assertRadio(read, false)
+	choose(read)
+	assertBooks("The Dark Forest")
+
+	click(locales.CommonBookStatus())
+	assertRadio(read, true)
+	assertRadio(reading, false)
+	choose(reading)
+	assertBooks("The Three-Body Problem")
+	author := catalog.Filter{Kind: catalog.ByAuthor, Value: "Liu Cixin"}
+	want := []catalog.Filter{author, {Kind: catalog.ByBookStatus, Value: string(calibre.BookStatusReading)}}
+	if !slices.Equal(a.query.Facets, want) {
+		t.Fatalf("changing status altered other facets or kept the previous status: %v", a.query.Facets)
+	}
+
+	click(locales.CommonBookStatus())
+	assertRadio(unrestricted, false)
+	choose(unrestricted)
+	assertBooks("The Dark Forest", "The Three-Body Problem")
+	if !slices.Equal(a.query.Facets, []catalog.Filter{author}) {
+		t.Fatalf("choosing any status did not preserve the author: %v", a.query.Facets)
 	}
 }
 

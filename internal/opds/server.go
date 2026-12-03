@@ -312,11 +312,11 @@ func (s *Server) bookFeed(w http.ResponseWriter, lib *calibre.Library, title, id
 	}
 	f := s.feed(id, title, self(page), acqType)
 	f.Total = len(list)
-	from := (page - 1) * PageSize
-	if from > len(list) {
-		from = len(list)
+	from := len(list)
+	if page-1 <= len(list)/PageSize {
+		from = (page - 1) * PageSize
 	}
-	to := min(from+PageSize, len(list))
+	to := from + min(PageSize, len(list)-from)
 	if to < len(list) {
 		f.Links = append(f.Links, outLink{Rel: "next", Href: self(page + 1), Type: acqType})
 	}
@@ -451,9 +451,14 @@ func (s *Server) cover(w http.ResponseWriter, r *http.Request, lib *calibre.Libr
 		http.NotFound(w, r)
 		return
 	}
+	file, err := lib.ResolveLibraryFile(lib.CoverPath(b))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "max-age=3600")
-	http.ServeFile(w, r, lib.CoverPath(b))
+	http.ServeFile(w, r, file)
 }
 
 func (s *Server) file(w http.ResponseWriter, r *http.Request, lib *calibre.Library, books []*calibre.Book, rest string) {
@@ -470,7 +475,12 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, lib *calibre.Libra
 	}
 	for _, f := range d.Files {
 		if strings.EqualFold(f.Format, format) {
-			fh, err := os.Open(f.Path)
+			file, err := lib.ResolveLibraryFile(f.Path)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			fh, err := os.Open(file)
 			if err != nil {
 				http.NotFound(w, r)
 				return

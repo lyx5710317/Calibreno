@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -85,6 +84,7 @@ type bookReader struct {
 	cancelOpen   context.CancelFunc
 	cancel       context.CancelFunc
 	commands     chan string
+	flushDone    chan struct{}
 	closing      bool
 	flushed      bool
 	closed       bool
@@ -456,16 +456,24 @@ func (r *bookReader) beforeClose(event *mygo.CloseEvent) {
 		return
 	}
 	event.PreventDefault()
-	if r.closing {
-		return
+	r.beginCloseFlush()
+}
+
+func (r *bookReader) beginCloseFlush() <-chan struct{} {
+	if r.flushDone != nil {
+		return r.flushDone
 	}
 	r.closing = true
 	r.stopWatching()
 	page := r.web.Page()
+	done := make(chan struct{})
+	r.flushDone = done
 	go func() {
+		defer close(done)
 		layout := flushReader(page)
-		r.win.Update(func() { r.closeAfterFlush(layout) })
+		mygo.RunOnMain(func() { r.closeAfterFlush(layout) })
 	}()
+	return done
 }
 
 func (r *bookReader) closeAfterFlush(layout readerViewState) {
@@ -496,28 +504,21 @@ func (a *App) flushReadersBeforeQuit(event *mygo.QuitEvent) {
 		event.PreventDefault()
 		return
 	}
-	pages := make(map[*bookReader]*mygo.Page)
+	var pending []<-chan struct{}
 	for _, r := range a.readers.windows {
 		if r.canFlush() {
-			r.closing = true
-			r.stopWatching()
-			pages[r] = r.web.Page()
+			pending = append(pending, r.beginCloseFlush())
 		}
 	}
-	if len(pages) == 0 {
+	if len(pending) == 0 {
 		return
 	}
 	event.PreventDefault()
 	a.readers.quitting = true
 	go func() {
-		var wg sync.WaitGroup
-		for r, page := range pages {
-			wg.Go(func() {
-				layout := flushReader(page)
-				mygo.RunOnMain(func() { r.closeAfterFlush(layout) })
-			})
+		for _, done := range pending {
+			<-done
 		}
-		wg.Wait()
 		mygo.RunOnMain(func() {
 			a.readers.quitting = false
 			mygo.App.Quit()

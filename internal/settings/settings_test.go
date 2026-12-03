@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -37,6 +39,34 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if mode := s2.BookView(); mode != BookViewList {
 		t.Errorf("legacy list preference = %q, want %q", mode, BookViewList)
+	}
+}
+
+func TestConcurrentSettingsSavesPublishCompleteSnapshots(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	const writers = 12
+	start := make(chan struct{})
+	results := make(chan error, writers)
+	var group sync.WaitGroup
+	for i := range writers {
+		snapshot := &Settings{path: path}
+		snapshot.Opened(fmt.Sprintf("library-%d", i), "")
+		group.Go(func() {
+			<-start
+			results <- snapshot.Save()
+		})
+	}
+	close(start)
+	group.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	loaded := Load(path)
+	if loaded.Library == "" || len(loaded.Recent) != 1 || loaded.Recent[0] != loaded.Library {
+		t.Fatalf("incomplete settings snapshot: library %q, recent %v", loaded.Library, loaded.Recent)
 	}
 }
 

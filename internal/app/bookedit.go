@@ -416,13 +416,10 @@ func (ed *bookEditor) bufVersion() uint64 {
 func (ed *bookEditor) save() bool {
 	ed.mu.Lock()
 	var saved []*editor.State
+	edits := make(map[string][]byte)
 	for name, st := range ed.bufs {
 		if st.Buffer.Modified() {
-			if err := ed.bk.Set(name, []byte(st.Buffer.String())); err != nil {
-				ed.mu.Unlock()
-				ed.toast(presentError(err), true)
-				return false
-			}
+			edits[name] = []byte(st.Buffer.String())
 			saved = append(saved, st)
 		}
 	}
@@ -430,7 +427,7 @@ func (ed *bookEditor) save() bool {
 	if len(saved) == 0 {
 		return true
 	}
-	size, err := ed.bk.Save()
+	size, err := ed.bk.SaveEdits(edits)
 	if err != nil {
 		ed.toast(presentError(err), true)
 		return false
