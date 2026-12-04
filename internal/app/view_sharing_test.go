@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -191,20 +192,43 @@ func TestAgentsPopoverAndMCPSettings(t *testing.T) {
 		!strings.Contains(contents, "Bearer "+strings.Repeat("•", 16)) || strings.Contains(contents, a.mcpToken()) {
 		t.Fatal("Qwen Code did not show its hint and HTTP configuration with the token masked")
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, client := range []struct {
 		name, hint, configField string
 	}{
 		{"Codex", locales.McpHintCodex(), "http_headers = { Authorization"},
 		{"ZCode", locales.McpHintZCode(), `"type": "http"`},
+		{locales.McpClientDoubaoWork(), locales.McpHintDoubaoWork(), exe},
+		{locales.McpClientQwenWork(), locales.McpHintQwenWork(), `"type": "streamable-http"`},
+		{locales.McpClientQwen(), locales.McpHintQwen(), `"type": "streamable-http"`},
 		{"WorkBuddy", locales.McpHintWorkBuddy(), `"command":`},
 	} {
 		if err := tt.Click(locales.McpAgentsHeading()); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.Click(client.name); err != nil {
-			t.Fatal(err)
+		snippets := a.mcpSnippets()
+		target := slices.IndexFunc(snippets, func(s mcpSnippet) bool { return s.Client == client.name })
+		if target < 0 {
+			t.Fatalf("missing %s preset", client.name)
 		}
+		// The popup scrolls to the keyboard highlight for choices below the fold.
+		if offset := target - a.mcpTab; offset < 0 {
+			for range -offset {
+				tt.Key(0, ui.KeyUp)
+			}
+		} else {
+			for range offset {
+				tt.Key(0, ui.KeyDown)
+			}
+		}
+		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
+		if a.mcpTab != target {
+			t.Fatalf("selected %s, want %s", snippets[a.mcpTab].Client, client.name)
+		}
 		preview := strings.Join(tt.Texts(), "\n")
 		if !tt.HasText(client.hint) || !strings.Contains(preview, client.configField) || strings.Contains(preview, a.mcpToken()) {
 			t.Errorf("%s did not show its hint and the expected configuration preview", client.name)

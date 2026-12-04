@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
@@ -48,7 +49,7 @@ func formatPurpose(format string) string {
 		return locales.GetBooksPurposeEpub()
 	case "KEPUB":
 		return locales.GetBooksPurposeKepub()
-	case "AZW3":
+	case "AZW", "AZW3":
 		return locales.GetBooksPurposeAzw3()
 	case "MOBI":
 		return locales.GetBooksPurposeMobi()
@@ -993,6 +994,10 @@ func (a *App) resultFacts(c *ui.Context, p *plugin.Plugin, r plugin.Result, f *f
 			row("published", locales.CommonPublished(), r.Pubdate)
 		}
 		row("publisher", locales.CommonPublisher(), r.Publisher)
+		isCatalog := strings.HasPrefix(p.Manifest.ID, catalogPrefix)
+		if isCatalog {
+			row("book-status", locales.CommonBookStatus(), locales.In(i18n.Locale()).LibraryBookStatusLabel(r.BookStatus))
+		}
 		if r.Series != "" {
 			s := r.Series
 			if r.SeriesIndex > 0 {
@@ -1007,7 +1012,9 @@ func (a *App) resultFacts(c *ui.Context, p *plugin.Plugin, r plugin.Result, f *f
 		if f != nil && f.err != nil {
 			ui.Text(c, locales.GetBooksDetailsError(errText(f.err))).FontSize(12).TextColor(pal().TextTertiary)
 		}
-		if len(r.Tags) > 0 {
+		if isCatalog {
+			row("tags", locales.CommonTags(), strings.Join(r.Tags, ", "))
+		} else if len(r.Tags) > 0 {
 			ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
 				for _, t := range r.Tags {
 					if widgets.Tag(c.Key(t), t, false, nil).Tooltip(locales.GetBooksSearchTag(t)).Clicked() {

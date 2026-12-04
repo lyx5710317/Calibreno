@@ -3,11 +3,11 @@ package opds
 import (
 	"crypto/subtle"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +32,8 @@ type Server struct {
 	Username, Password string
 	// Prefix is where the catalog is mounted, "/opds" by default.
 	Prefix string
+	// Locale is the host language used when the reader has no supported preference.
+	Locale func() string
 
 	mu     sync.Mutex
 	lib    *calibre.Library
@@ -62,16 +64,18 @@ func (s *Server) Readers() int {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	catalog := s.response(r)
 	if s.Username != "" {
 		u, p, ok := r.BasicAuth()
 		if !ok || subtle.ConstantTimeCompare([]byte(u), []byte(s.Username)) != 1 || subtle.ConstantTimeCompare([]byte(p), []byte(s.Password)) != 1 {
 			w.Header().Set("WWW-Authenticate", `Basic realm="Calibreno", charset="UTF-8"`)
-			http.Error(w, "Sign in to this library", http.StatusUnauthorized)
+			catalog.problem(w, catalog.text.OpdsLibrarySignIn(), http.StatusUnauthorized)
 			return
 		}
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		http.Error(w, "Only GET", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", "GET, HEAD")
+		catalog.problem(w, catalog.text.OpdsOnlyGetHead(), http.StatusMethodNotAllowed)
 		return
 	}
 	s.mu.Lock()
@@ -93,7 +97,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rest = strings.Trim(rest, "/")
 	lib, books, err := s.load()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		message := catalog.text.ErrorUnavailable()
+		if errors.Is(err, errNoLibrary) {
+			message = catalog.text.OpdsNoLibrary()
+		}
+		catalog.problem(w, message, http.StatusServiceUnavailable)
 		return
 	}
 	q := r.URL.Query()
@@ -101,36 +109,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	page = max(page, 1)
 	switch {
 	case rest == "":
-		s.root(w)
+		catalog.root(w, books)
 	case rest == "search.xml":
-		s.openSearch(w)
-	case rest == "new":
-		sorted := slices.Clone(books)
-		slices.SortStableFunc(sorted, func(a, b *calibre.Book) int { return b.Timestamp.Compare(a.Timestamp) })
-		s.bookFeed(w, lib, "New books", "new", nil, sorted, page)
-	case rest == "all":
-		sorted := slices.Clone(books)
-		slices.SortStableFunc(sorted, func(a, b *calibre.Book) int { return strings.Compare(sortKey(a), sortKey(b)) })
-		s.bookFeed(w, lib, "All books", "all", nil, sorted, page)
-	case rest == "search":
-		terms := strings.ToLower(strings.TrimSpace(q.Get("q")))
-		var found []*calibre.Book
-		for _, b := range books {
-			if terms != "" && matches(b, terms) {
-				found = append(found, b)
-			}
-		}
-		s.bookFeed(w, lib, "Search: "+q.Get("q"), "search", url.Values{"q": {q.Get("q")}}, found, page)
-	case rest == "authors" || rest == "series" || rest == "tags":
-		s.groups(w, rest, books, q.Get("name"), page, lib)
+		catalog.openSearch(w)
+	case rest == "new" || rest == "recent" || rest == "all" || rest == "search":
+		catalog.listBooks(w, lib, books, rest, q, page)
 	case strings.HasPrefix(rest, "cover/"):
-		s.cover(w, r, lib, books, strings.TrimPrefix(rest, "cover/"))
+		catalog.cover(w, r, lib, books, strings.TrimPrefix(rest, "cover/"))
 	case strings.HasPrefix(rest, "book/"):
-		s.file(w, r, lib, books, strings.TrimPrefix(rest, "book/"))
+		catalog.file(w, r, lib, books, strings.TrimPrefix(rest, "book/"))
 	default:
-		http.NotFound(w, r)
+		if group := browseGroup(rest); group != nil {
+			catalog.groups(w, lib, books, *group, q, page)
+			return
+		}
+		catalog.notFound(w)
 	}
 }
+
+var errNoLibrary = errors.New("no library is open in Calibreno")
 
 // load returns the library's books, reading them again when the library
 // changed or they are older than a few seconds.
@@ -140,7 +137,7 @@ func (s *Server) load() (*calibre.Library, []*calibre.Book, error) {
 		lib = s.Library()
 	}
 	if lib == nil {
-		return nil, nil, fmt.Errorf("no library is open in Calibreno")
+		return nil, nil, errNoLibrary
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -153,23 +150,6 @@ func (s *Server) load() (*calibre.Library, []*calibre.Book, error) {
 	}
 	s.lib, s.cached, s.loaded = lib, books, time.Now()
 	return lib, books, nil
-}
-
-func sortKey(b *calibre.Book) string {
-	if b.Sort != "" {
-		return strings.ToLower(b.Sort)
-	}
-	return strings.ToLower(b.Title)
-}
-
-func matches(b *calibre.Book, terms string) bool {
-	hay := strings.ToLower(b.Title + " " + strings.Join(b.Authors, " ") + " " + b.Series + " " + strings.Join(b.Tags, " ") + " " + b.Publisher)
-	for _, t := range strings.Fields(terms) {
-		if !strings.Contains(hay, t) {
-			return false
-		}
-	}
-	return true
 }
 
 func (s *Server) title() string {
@@ -187,6 +167,7 @@ type outFeed struct {
 	XmlnsDC   string     `xml:"xmlns:dc,attr"`
 	XmlnsOPDS string     `xml:"xmlns:opds,attr"`
 	XmlnsOS   string     `xml:"xmlns:opensearch,attr"`
+	Language  string     `xml:"xml:lang,attr,omitempty"`
 	ID        string     `xml:"id"`
 	Title     string     `xml:"title"`
 	Updated   string     `xml:"updated"`
@@ -201,11 +182,13 @@ type outAuthor struct {
 }
 
 type outLink struct {
-	Rel    string `xml:"rel,attr,omitempty"`
-	Href   string `xml:"href,attr"`
-	Type   string `xml:"type,attr,omitempty"`
-	Title  string `xml:"title,attr,omitempty"`
-	Length int64  `xml:"length,attr,omitempty"`
+	Rel         string `xml:"rel,attr,omitempty"`
+	Href        string `xml:"href,attr"`
+	Type        string `xml:"type,attr,omitempty"`
+	Title       string `xml:"title,attr,omitempty"`
+	Length      int64  `xml:"length,attr,omitempty"`
+	FacetGroup  string `xml:"opds:facetGroup,attr,omitempty"`
+	ActiveFacet bool   `xml:"opds:activeFacet,attr,omitempty"`
 }
 
 type outEntry struct {
@@ -223,8 +206,9 @@ type outEntry struct {
 }
 
 type outCategory struct {
-	Term  string `xml:"term,attr"`
-	Label string `xml:"label,attr"`
+	Term   string `xml:"term,attr"`
+	Label  string `xml:"label,attr"`
+	Scheme string `xml:"scheme,attr,omitempty"`
 }
 
 type outContent struct {
@@ -237,98 +221,6 @@ const (
 	acqType = TypeAtom + ";profile=opds-catalog;kind=acquisition"
 )
 
-func (s *Server) feed(id, title string, self, kind string) *outFeed {
-	return &outFeed{
-		Xmlns: "http://www.w3.org/2005/Atom", XmlnsDC: "http://purl.org/dc/terms/", XmlnsOPDS: "http://opds-spec.org/2010/catalog",
-		XmlnsOS: "http://a9.com/-/spec/opensearch/1.1/",
-		ID:      "urn:dalibre:" + id, Title: title, Updated: time.Now().UTC().Format(time.RFC3339), Author: &outAuthor{Name: "Calibreno"},
-		Links: []outLink{
-			{Rel: "self", Href: self, Type: kind},
-			{Rel: "start", Href: s.prefix(), Type: navType, Title: s.title()},
-			{Rel: "search", Href: s.prefix() + "/search.xml", Type: TypeOpenSearch, Title: "Search"},
-		},
-	}
-}
-
-func write(w http.ResponseWriter, kind string, v any) {
-	w.Header().Set("Content-Type", kind+";charset=utf-8")
-	w.Write([]byte(xml.Header))
-	enc := xml.NewEncoder(w)
-	enc.Indent("", " ")
-	enc.Encode(v)
-}
-
-func (s *Server) root(w http.ResponseWriter) {
-	f := s.feed("root", s.title(), s.prefix(), navType)
-	nav := func(id, title, summary, href string) {
-		f.Entries = append(f.Entries, outEntry{ID: "urn:dalibre:" + id, Title: title, Updated: f.Updated,
-			Content: &outContent{Type: "text", Body: summary}, Links: []outLink{{Rel: "subsection", Href: href, Type: acqType}}})
-	}
-	p := s.prefix()
-	nav("new", "New books", "The newest books in the library", p+"/new")
-	nav("authors", "By author", "Every author, A–Z", p+"/authors")
-	nav("series", "By series", "Every series", p+"/series")
-	nav("tags", "By tag", "Subjects and genres", p+"/tags")
-	nav("all", "All books", "The whole library, by title", p+"/all")
-	for i := range f.Entries {
-		if f.Entries[i].ID != "urn:dalibre:new" && f.Entries[i].ID != "urn:dalibre:all" {
-			f.Entries[i].Links[0].Type = navType
-		}
-	}
-	write(w, navType, f)
-}
-
-func (s *Server) openSearch(w http.ResponseWriter) {
-	type urlT struct {
-		Type     string `xml:"type,attr"`
-		Template string `xml:"template,attr"`
-	}
-	d := struct {
-		XMLName     xml.Name `xml:"OpenSearchDescription"`
-		Xmlns       string   `xml:"xmlns,attr"`
-		ShortName   string   `xml:"ShortName"`
-		Description string   `xml:"Description"`
-		URL         urlT     `xml:"Url"`
-	}{Xmlns: "http://a9.com/-/spec/opensearch/1.1/", ShortName: s.title(), Description: "Search " + s.title(),
-		URL: urlT{Type: TypeAtom, Template: s.prefix() + "/search?q={searchTerms}"}}
-	write(w, TypeOpenSearch, d)
-}
-
-// books writes an acquisition feed of a page of list.
-func (s *Server) bookFeed(w http.ResponseWriter, lib *calibre.Library, title, id string, params url.Values, list []*calibre.Book, page int) {
-	self := func(p int) string {
-		v := url.Values{}
-		for k, vs := range params {
-			v[k] = vs
-		}
-		if p > 1 {
-			v.Set("page", strconv.Itoa(p))
-		}
-		u := s.prefix() + "/" + id
-		if e := v.Encode(); e != "" {
-			u += "?" + e
-		}
-		return u
-	}
-	f := s.feed(id, title, self(page), acqType)
-	f.Total = len(list)
-	from := len(list)
-	if page-1 <= len(list)/PageSize {
-		from = (page - 1) * PageSize
-	}
-	to := from + min(PageSize, len(list)-from)
-	if to < len(list) {
-		f.Links = append(f.Links, outLink{Rel: "next", Href: self(page + 1), Type: acqType})
-	}
-	if page > 1 {
-		f.Links = append(f.Links, outLink{Rel: "previous", Href: self(page - 1), Type: acqType})
-	}
-	for _, b := range list[from:to] {
-		f.Entries = append(f.Entries, s.entry(lib, b))
-	}
-	write(w, acqType, f)
-}
-
 var formatMIME = map[string]string{
 	"EPUB": "application/epub+zip", "KEPUB": "application/kepub+zip", "AZW3": "application/x-mobi8-ebook",
 	"AZW": "application/vnd.amazon.ebook", "MOBI": "application/x-mobipocket-ebook", "PDF": "application/pdf",
@@ -336,7 +228,7 @@ var formatMIME = map[string]string{
 	"DJVU": "image/vnd.djvu", "TXT": "text/plain", "RTF": "application/rtf", "DOCX": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
 
-func (s *Server) entry(lib *calibre.Library, b *calibre.Book) outEntry {
+func (s catalogResponse) entry(lib *calibre.Library, b *calibre.Book) outEntry {
 	e := outEntry{ID: "urn:uuid:" + b.UUID, Title: b.Title, Updated: b.LastModified.UTC().Format(time.RFC3339),
 		Language: b.Languages, Publisher: b.Publisher}
 	if b.UUID == "" {
@@ -350,6 +242,10 @@ func (s *Server) entry(lib *calibre.Library, b *calibre.Book) outEntry {
 	}
 	for _, t := range b.Tags {
 		e.Categories = append(e.Categories, outCategory{Term: t, Label: t})
+	}
+	if b.Status != "" {
+		status := string(b.Status)
+		e.Categories = append(e.Categories, outCategory{Term: status, Label: s.text.LibraryBookStatusLabel(status), Scheme: bookStatusScheme})
 	}
 	d, err := lib.Details(b)
 	if err == nil {
@@ -377,61 +273,6 @@ func (s *Server) entry(lib *calibre.Library, b *calibre.Book) outEntry {
 	return e
 }
 
-// groups lists a library's authors, series or tags, or, given name, the
-// books of one.
-func (s *Server) groups(w http.ResponseWriter, kind string, books []*calibre.Book, name string, page int, lib *calibre.Library) {
-	of := func(b *calibre.Book) []string {
-		switch kind {
-		case "authors":
-			return b.Authors
-		case "series":
-			if b.Series != "" {
-				return []string{b.Series}
-			}
-			return nil
-		}
-		return b.Tags
-	}
-	if name != "" {
-		var list []*calibre.Book
-		for _, b := range books {
-			if slices.Contains(of(b), name) {
-				list = append(list, b)
-			}
-		}
-		slices.SortStableFunc(list, func(a, b *calibre.Book) int {
-			if kind == "series" && a.SeriesIndex != b.SeriesIndex {
-				if a.SeriesIndex < b.SeriesIndex {
-					return -1
-				}
-				return 1
-			}
-			return strings.Compare(sortKey(a), sortKey(b))
-		})
-		s.bookFeed(w, lib, name, kind, url.Values{"name": {name}}, list, page)
-		return
-	}
-	counts := map[string]int{}
-	for _, b := range books {
-		for _, n := range of(b) {
-			counts[n]++
-		}
-	}
-	names := make([]string, 0, len(counts))
-	for n := range counts {
-		names = append(names, n)
-	}
-	slices.SortFunc(names, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
-	title := map[string]string{"authors": "By author", "series": "By series", "tags": "By tag"}[kind]
-	f := s.feed(kind, title, s.prefix()+"/"+kind, navType)
-	for _, n := range names {
-		f.Entries = append(f.Entries, outEntry{ID: "urn:dalibre:" + kind + ":" + url.QueryEscape(n), Title: n, Updated: f.Updated,
-			Content: &outContent{Type: "text", Body: fmt.Sprintf("%d %s", counts[n], map[bool]string{true: "book", false: "books"}[counts[n] == 1])},
-			Links:   []outLink{{Rel: "subsection", Href: s.prefix() + "/" + kind + "?" + url.Values{"name": {n}}.Encode(), Type: acqType}}})
-	}
-	write(w, navType, f)
-}
-
 func bookOf(books []*calibre.Book, id string) *calibre.Book {
 	n, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
@@ -445,15 +286,15 @@ func bookOf(books []*calibre.Book, id string) *calibre.Book {
 	return nil
 }
 
-func (s *Server) cover(w http.ResponseWriter, r *http.Request, lib *calibre.Library, books []*calibre.Book, id string) {
+func (s catalogResponse) cover(w http.ResponseWriter, r *http.Request, lib *calibre.Library, books []*calibre.Book, id string) {
 	b := bookOf(books, id)
 	if b == nil || !b.HasCover {
-		http.NotFound(w, r)
+		s.notFound(w)
 		return
 	}
 	file, err := lib.ResolveLibraryFile(lib.CoverPath(b))
 	if err != nil {
-		http.NotFound(w, r)
+		s.notFound(w)
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
@@ -461,34 +302,34 @@ func (s *Server) cover(w http.ResponseWriter, r *http.Request, lib *calibre.Libr
 	http.ServeFile(w, r, file)
 }
 
-func (s *Server) file(w http.ResponseWriter, r *http.Request, lib *calibre.Library, books []*calibre.Book, rest string) {
+func (s catalogResponse) file(w http.ResponseWriter, r *http.Request, lib *calibre.Library, books []*calibre.Book, rest string) {
 	id, format, _ := strings.Cut(rest, "/")
 	b := bookOf(books, id)
 	if b == nil {
-		http.NotFound(w, r)
+		s.notFound(w)
 		return
 	}
 	d, err := lib.Details(b)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		s.problem(w, s.text.ErrorUnexpected(), http.StatusInternalServerError)
 		return
 	}
 	for _, f := range d.Files {
 		if strings.EqualFold(f.Format, format) {
 			file, err := lib.ResolveLibraryFile(f.Path)
 			if err != nil {
-				http.NotFound(w, r)
+				s.notFound(w)
 				return
 			}
 			fh, err := os.Open(file)
 			if err != nil {
-				http.NotFound(w, r)
+				s.notFound(w)
 				return
 			}
 			defer fh.Close()
 			st, err := fh.Stat()
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				s.problem(w, s.text.ErrorUnexpected(), http.StatusInternalServerError)
 				return
 			}
 			if mt := formatMIME[f.Format]; mt != "" {
@@ -503,7 +344,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, lib *calibre.Libra
 			return
 		}
 	}
-	http.NotFound(w, r)
+	s.notFound(w)
 }
 
 func mimeAttachment(name string) string {

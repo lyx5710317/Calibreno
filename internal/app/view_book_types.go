@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
@@ -14,32 +15,8 @@ import (
 	"dalibre/internal/catalog"
 )
 
-var bookTypeLabels = map[string]func() string{
-	"fiction":                  locales.BookTypeFiction,
-	"scienceFiction":           locales.BookTypeScienceFiction,
-	"mystery":                  locales.BookTypeMystery,
-	"romance":                  locales.BookTypeRomance,
-	"literature":               locales.BookTypeLiterature,
-	"women":                    locales.BookTypeWomen,
-	"poetry":                   locales.BookTypePoetry,
-	"drama":                    locales.BookTypeDrama,
-	"socialSciencesHumanities": locales.BookTypeSocialSciencesHumanities,
-	"nonfiction":               locales.BookTypeNonfiction,
-	"psychology":               locales.BookTypePsychology,
-	"history":                  locales.BookTypeHistory,
-	"philosophy":               locales.BookTypePhilosophy,
-	"biography":                locales.BookTypeBiography,
-	"religionSpirituality":     locales.BookTypeReligionSpirituality,
-	"scienceTechnology":        locales.BookTypeScienceTechnology,
-	"personalGrowth":           locales.BookTypePersonalGrowth,
-	"comics":                   locales.BookTypeComics,
-}
-
 func bookTypeLabel(t calibre.BookType) string {
-	if label := bookTypeLabels[t.ID]; label != nil {
-		return label()
-	}
-	return t.Name
+	return locales.In(i18n.Locale()).LibraryBookTypeLabel(t.ID, t.Name)
 }
 
 func (a *App) bookTypeLabel(id string) string {

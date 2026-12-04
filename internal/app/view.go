@@ -357,7 +357,15 @@ func (a *App) navSection(c *ui.Context, key, title string, kind catalog.FilterKi
 			f := catalog.Filter{Kind: kind, Value: value}
 			sel := a.facetIndex(f) >= 0
 			a.navItem(c, key+":"+value, icon, label, it.N, sel, col, func() {
-				a.toggleFacet(f)
+				if f.Kind != catalog.ByFormat {
+					a.toggleFacet(f)
+					return
+				}
+				selection := f
+				if a.facetIndex(f) >= 0 {
+					selection.Value = ""
+				}
+				a.selectSingleFacet(selection)
 			})
 		}
 	})

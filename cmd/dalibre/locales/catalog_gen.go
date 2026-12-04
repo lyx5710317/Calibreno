@@ -3603,6 +3603,268 @@ func (msgs Messages) CatalogSignIn() string {
 	return Catalog.Format(msgs.locale, "catalogSignIn", nil)
 }
 
+// OpdsByAuthor says "By author"
+// in the language the app shows.
+func OpdsByAuthor() string { return In(i18n.Locale()).OpdsByAuthor() }
+
+// OpdsByAuthor says "By author"
+// in the language of msgs.
+func (msgs Messages) OpdsByAuthor() string {
+	return Catalog.Format(msgs.locale, "opdsByAuthor", nil)
+}
+
+// OpdsBySeries says "By series"
+// in the language the app shows.
+func OpdsBySeries() string { return In(i18n.Locale()).OpdsBySeries() }
+
+// OpdsBySeries says "By series"
+// in the language of msgs.
+func (msgs Messages) OpdsBySeries() string {
+	return Catalog.Format(msgs.locale, "opdsBySeries", nil)
+}
+
+// OpdsByTag says "By tag"
+// in the language the app shows.
+func OpdsByTag() string { return In(i18n.Locale()).OpdsByTag() }
+
+// OpdsByTag says "By tag"
+// in the language of msgs.
+func (msgs Messages) OpdsByTag() string {
+	return Catalog.Format(msgs.locale, "opdsByTag", nil)
+}
+
+// OpdsByFormat says "By format"
+// in the language the app shows.
+func OpdsByFormat() string { return In(i18n.Locale()).OpdsByFormat() }
+
+// OpdsByFormat says "By format"
+// in the language of msgs.
+func (msgs Messages) OpdsByFormat() string {
+	return Catalog.Format(msgs.locale, "opdsByFormat", nil)
+}
+
+// OpdsByBookType says "By book type"
+// in the language the app shows.
+func OpdsByBookType() string { return In(i18n.Locale()).OpdsByBookType() }
+
+// OpdsByBookType says "By book type"
+// in the language of msgs.
+func (msgs Messages) OpdsByBookType() string {
+	return Catalog.Format(msgs.locale, "opdsByBookType", nil)
+}
+
+// OpdsByBookStatus says "By book status"
+// in the language the app shows.
+func OpdsByBookStatus() string { return In(i18n.Locale()).OpdsByBookStatus() }
+
+// OpdsByBookStatus says "By book status"
+// in the language of msgs.
+func (msgs Messages) OpdsByBookStatus() string {
+	return Catalog.Format(msgs.locale, "opdsByBookStatus", nil)
+}
+
+// OpdsByPublisher says "By publisher"
+// in the language the app shows.
+func OpdsByPublisher() string { return In(i18n.Locale()).OpdsByPublisher() }
+
+// OpdsByPublisher says "By publisher"
+// in the language of msgs.
+func (msgs Messages) OpdsByPublisher() string {
+	return Catalog.Format(msgs.locale, "opdsByPublisher", nil)
+}
+
+// OpdsByLanguage says "By language"
+// in the language the app shows.
+func OpdsByLanguage() string { return In(i18n.Locale()).OpdsByLanguage() }
+
+// OpdsByLanguage says "By language"
+// in the language of msgs.
+func (msgs Messages) OpdsByLanguage() string {
+	return Catalog.Format(msgs.locale, "opdsByLanguage", nil)
+}
+
+// OpdsByDateAdded says "By date added"
+// in the language the app shows.
+func OpdsByDateAdded() string { return In(i18n.Locale()).OpdsByDateAdded() }
+
+// OpdsByDateAdded says "By date added"
+// in the language of msgs.
+func (msgs Messages) OpdsByDateAdded() string {
+	return Catalog.Format(msgs.locale, "opdsByDateAdded", nil)
+}
+
+// OpdsByDateAddedDescription says "The whole library, newest additions first"
+// in the language the app shows.
+func OpdsByDateAddedDescription() string { return In(i18n.Locale()).OpdsByDateAddedDescription() }
+
+// OpdsByDateAddedDescription says "The whole library, newest additions first"
+// in the language of msgs.
+func (msgs Messages) OpdsByDateAddedDescription() string {
+	return Catalog.Format(msgs.locale, "opdsByDateAddedDescription", nil)
+}
+
+// OpdsByAuthorDescription says "Browse the library by author"
+// in the language the app shows.
+func OpdsByAuthorDescription() string { return In(i18n.Locale()).OpdsByAuthorDescription() }
+
+// OpdsByAuthorDescription says "Browse the library by author"
+// in the language of msgs.
+func (msgs Messages) OpdsByAuthorDescription() string {
+	return Catalog.Format(msgs.locale, "opdsByAuthorDescription", nil)
+}
+
+// OpdsBySeriesDescription says "Browse the library by series"
+// in the language the app shows.
+func OpdsBySeriesDescription() string { return In(i18n.Locale()).OpdsBySeriesDescription() }
+
+// OpdsBySeriesDescription says "Browse the library by series"
+// in the language of msgs.
+func (msgs Messages) OpdsBySeriesDescription() string {
+	return Catalog.Format(msgs.locale, "opdsBySeriesDescription", nil)
+}
+
+// OpdsByTagDescription says "Browse the library by tag"
+// in the language the app shows.
+func OpdsByTagDescription() string { return In(i18n.Locale()).OpdsByTagDescription() }
+
+// OpdsByTagDescription says "Browse the library by tag"
+// in the language of msgs.
+func (msgs Messages) OpdsByTagDescription() string {
+	return Catalog.Format(msgs.locale, "opdsByTagDescription", nil)
+}
+
+// OpdsAllBooksDescription says "The whole library, by title"
+// in the language the app shows.
+func OpdsAllBooksDescription() string { return In(i18n.Locale()).OpdsAllBooksDescription() }
+
+// OpdsAllBooksDescription says "The whole library, by title"
+// in the language of msgs.
+func (msgs Messages) OpdsAllBooksDescription() string {
+	return Catalog.Format(msgs.locale, "opdsAllBooksDescription", nil)
+}
+
+// OpdsRecentlyAddedDescription says "Books added in the last 30 days"
+// in the language the app shows.
+func OpdsRecentlyAddedDescription() string { return In(i18n.Locale()).OpdsRecentlyAddedDescription() }
+
+// OpdsRecentlyAddedDescription says "Books added in the last 30 days"
+// in the language of msgs.
+func (msgs Messages) OpdsRecentlyAddedDescription() string {
+	return Catalog.Format(msgs.locale, "opdsRecentlyAddedDescription", nil)
+}
+
+// OpdsLibrarySignIn says "Sign in to this library."
+// in the language the app shows.
+func OpdsLibrarySignIn() string { return In(i18n.Locale()).OpdsLibrarySignIn() }
+
+// OpdsLibrarySignIn says "Sign in to this library."
+// in the language of msgs.
+func (msgs Messages) OpdsLibrarySignIn() string {
+	return Catalog.Format(msgs.locale, "opdsLibrarySignIn", nil)
+}
+
+// OpdsOnlyGetHead says "This catalog only accepts GET and HEAD requests."
+// in the language the app shows.
+func OpdsOnlyGetHead() string { return In(i18n.Locale()).OpdsOnlyGetHead() }
+
+// OpdsOnlyGetHead says "This catalog only accepts GET and HEAD requests."
+// in the language of msgs.
+func (msgs Messages) OpdsOnlyGetHead() string {
+	return Catalog.Format(msgs.locale, "opdsOnlyGetHead", nil)
+}
+
+// OpdsNoLibrary says "Open a library in Calibreno to share it."
+// in the language the app shows.
+func OpdsNoLibrary() string { return In(i18n.Locale()).OpdsNoLibrary() }
+
+// OpdsNoLibrary says "Open a library in Calibreno to share it."
+// in the language of msgs.
+func (msgs Messages) OpdsNoLibrary() string {
+	return Catalog.Format(msgs.locale, "opdsNoLibrary", nil)
+}
+
+// OpdsAnyFilter says "Any"
+// in the language the app shows.
+func OpdsAnyFilter() string { return In(i18n.Locale()).OpdsAnyFilter() }
+
+// OpdsAnyFilter says "Any"
+// in the language of msgs.
+func (msgs Messages) OpdsAnyFilter() string {
+	return Catalog.Format(msgs.locale, "opdsAnyFilter", nil)
+}
+
+// OpdsPreviousPage says "Previous page"
+// in the language the app shows.
+func OpdsPreviousPage() string { return In(i18n.Locale()).OpdsPreviousPage() }
+
+// OpdsPreviousPage says "Previous page"
+// in the language of msgs.
+func (msgs Messages) OpdsPreviousPage() string {
+	return Catalog.Format(msgs.locale, "opdsPreviousPage", nil)
+}
+
+// CatalogEmptySearchTitle says "No matching books"
+// in the language the app shows.
+func CatalogEmptySearchTitle() string { return In(i18n.Locale()).CatalogEmptySearchTitle() }
+
+// CatalogEmptySearchTitle says "No matching books"
+// in the language of msgs.
+func (msgs Messages) CatalogEmptySearchTitle() string {
+	return Catalog.Format(msgs.locale, "catalogEmptySearchTitle", nil)
+}
+
+// CatalogEmptySearchBody says "Try changing the search terms or filters."
+// in the language the app shows.
+func CatalogEmptySearchBody() string { return In(i18n.Locale()).CatalogEmptySearchBody() }
+
+// CatalogEmptySearchBody says "Try changing the search terms or filters."
+// in the language of msgs.
+func (msgs Messages) CatalogEmptySearchBody() string {
+	return Catalog.Format(msgs.locale, "catalogEmptySearchBody", nil)
+}
+
+// CatalogUnsupportedTitle says "No supported book formats on this page"
+// in the language the app shows.
+func CatalogUnsupportedTitle() string { return In(i18n.Locale()).CatalogUnsupportedTitle() }
+
+// CatalogUnsupportedTitle says "No supported book formats on this page"
+// in the language of msgs.
+func (msgs Messages) CatalogUnsupportedTitle() string {
+	return Catalog.Format(msgs.locale, "catalogUnsupportedTitle", nil)
+}
+
+// CatalogUnsupportedBody says "Open another category or check the catalog’s download links."
+// in the language the app shows.
+func CatalogUnsupportedBody() string { return In(i18n.Locale()).CatalogUnsupportedBody() }
+
+// CatalogUnsupportedBody says "Open another category or check the catalog’s download links."
+// in the language of msgs.
+func (msgs Messages) CatalogUnsupportedBody() string {
+	return Catalog.Format(msgs.locale, "catalogUnsupportedBody", nil)
+}
+
+// CatalogNextPageFailed says "Unable to load the next page."
+// in the language the app shows.
+func CatalogNextPageFailed() string { return In(i18n.Locale()).CatalogNextPageFailed() }
+
+// CatalogNextPageFailed says "Unable to load the next page."
+// in the language of msgs.
+func (msgs Messages) CatalogNextPageFailed() string {
+	return Catalog.Format(msgs.locale, "catalogNextPageFailed", nil)
+}
+
+// SettingsCatalogConnectionFailedTitle says "Could not connect to this catalog"
+// in the language the app shows.
+func SettingsCatalogConnectionFailedTitle() string {
+	return In(i18n.Locale()).SettingsCatalogConnectionFailedTitle()
+}
+
+// SettingsCatalogConnectionFailedTitle says "Could not connect to this catalog"
+// in the language of msgs.
+func (msgs Messages) SettingsCatalogConnectionFailedTitle() string {
+	return Catalog.Format(msgs.locale, "settingsCatalogConnectionFailedTitle", nil)
+}
+
 // OpdsChecking says "Checking…"
 // in the language the app shows.
 func OpdsChecking() string { return In(i18n.Locale()).OpdsChecking() }
@@ -7969,11 +8231,71 @@ func (msgs Messages) McpHintCodeBuddy() string {
 	return Catalog.Format(msgs.locale, "mcpHintCodeBuddy", nil)
 }
 
-// McpHintWorkBuddy says "In WorkBuddy, open Connectors › Custom Connectors › Add MCP. Merge the JSON into the configuration, then trust an…"
+// McpClientDoubaoWork says "Doubao Work"
+// in the language the app shows.
+func McpClientDoubaoWork() string { return In(i18n.Locale()).McpClientDoubaoWork() }
+
+// McpClientDoubaoWork says "Doubao Work"
+// in the language of msgs.
+func (msgs Messages) McpClientDoubaoWork() string {
+	return Catalog.Format(msgs.locale, "mcpClientDoubaoWork", nil)
+}
+
+// McpClientQwenWork says "QwenWork"
+// in the language the app shows.
+func McpClientQwenWork() string { return In(i18n.Locale()).McpClientQwenWork() }
+
+// McpClientQwenWork says "QwenWork"
+// in the language of msgs.
+func (msgs Messages) McpClientQwenWork() string {
+	return Catalog.Format(msgs.locale, "mcpClientQwenWork", nil)
+}
+
+// McpClientQwen says "Qwen"
+// in the language the app shows.
+func McpClientQwen() string { return In(i18n.Locale()).McpClientQwen() }
+
+// McpClientQwen says "Qwen"
+// in the language of msgs.
+func (msgs Messages) McpClientQwen() string {
+	return Catalog.Format(msgs.locale, "mcpClientQwen", nil)
+}
+
+// McpHintDoubaoWork says "In Doubao Work Desktop, open Plugins, Skills & Partners › Plugins › Add › New custom connector. Name it calibre…"
+// in the language the app shows.
+func McpHintDoubaoWork() string { return In(i18n.Locale()).McpHintDoubaoWork() }
+
+// McpHintDoubaoWork says "In Doubao Work Desktop, open Plugins, Skills & Partners › Plugins › Add › New custom connector. Name it calibre…"
+// in the language of msgs.
+func (msgs Messages) McpHintDoubaoWork() string {
+	return Catalog.Format(msgs.locale, "mcpHintDoubaoWork", nil)
+}
+
+// McpHintQwenWork says "In QwenWork Desktop, open Extensions › Connectors › Add › Paste JSON configuration. Import the copied configura…"
+// in the language the app shows.
+func McpHintQwenWork() string { return In(i18n.Locale()).McpHintQwenWork() }
+
+// McpHintQwenWork says "In QwenWork Desktop, open Extensions › Connectors › Add › Paste JSON configuration. Import the copied configura…"
+// in the language of msgs.
+func (msgs Messages) McpHintQwenWork() string {
+	return Catalog.Format(msgs.locale, "mcpHintQwenWork", nil)
+}
+
+// McpHintQwen says "In Qwen Desktop, switch to Qwen Go! and open Connect › Add › Paste JSON configuration. Import the copied JSON and…"
+// in the language the app shows.
+func McpHintQwen() string { return In(i18n.Locale()).McpHintQwen() }
+
+// McpHintQwen says "In Qwen Desktop, switch to Qwen Go! and open Connect › Add › Paste JSON configuration. Import the copied JSON and…"
+// in the language of msgs.
+func (msgs Messages) McpHintQwen() string {
+	return Catalog.Format(msgs.locale, "mcpHintQwen", nil)
+}
+
+// McpHintWorkBuddy says "In WorkBuddy Desktop, open Connectors › Custom Connectors › Add MCP, or merge the JSON into ~/.workbuddy/mcp.json…"
 // in the language the app shows.
 func McpHintWorkBuddy() string { return In(i18n.Locale()).McpHintWorkBuddy() }
 
-// McpHintWorkBuddy says "In WorkBuddy, open Connectors › Custom Connectors › Add MCP. Merge the JSON into the configuration, then trust an…"
+// McpHintWorkBuddy says "In WorkBuddy Desktop, open Connectors › Custom Connectors › Add MCP, or merge the JSON into ~/.workbuddy/mcp.json…"
 // in the language of msgs.
 func (msgs Messages) McpHintWorkBuddy() string {
 	return Catalog.Format(msgs.locale, "mcpHintWorkBuddy", nil)

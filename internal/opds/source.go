@@ -8,6 +8,8 @@ import (
 	"mime"
 	"net/url"
 	"path"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -245,32 +247,72 @@ var formatTypes = map[string]string{
 	"application/rtf":                  "RTF",
 	"application/x-ms-reader":          "LIT",
 	"application/x-zip-compressed-fb2": "FB2",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "DOCX",
 }
 
-// formatOf is a link's format, by its media type or else its file's
-// extension; "" for a file Calibreno doesn't keep.
+// formatOf uses the media type and the available format hints in the link.
+// It returns an empty string for a file Calibreno doesn't keep.
 func formatOf(l Link) string {
-	if f := formatTypes[mediaType(l.Type)]; f != "" {
+	mt := mediaType(l.Type)
+	f := formatTypes[mt]
+	ambiguousKindle := mt == "application/vnd.amazon.ebook" || mt == "application/x-amazon-ebook"
+	if f != "" && !ambiguousKindle {
 		return f
 	}
-	if u, err := url.Parse(l.Href); err == nil {
-		ext := strings.ToUpper(strings.TrimPrefix(path.Ext(u.Path), "."))
-		if ext == "AZW" || ext == "AZW3" || ext == "EPUB" || ext == "MOBI" || ext == "PDF" || ext == "FB2" || ext == "CBZ" || ext == "KEPUB" {
+	u, err := url.Parse(l.Href)
+	if err != nil {
+		return f
+	}
+	ext := strings.ToUpper(strings.TrimPrefix(path.Ext(u.Path), "."))
+	if ambiguousKindle {
+		if ext == "AZW" || ext == "AZW3" {
 			return ext
 		}
+		if format := nativeBookFormat(u.Path); format == "AZW" || format == "AZW3" {
+			return format
+		}
+		return f
+	}
+	if mt == "application/octet-stream" {
+		if format := nativeBookFormat(u.Path); format != "" && format == l.Title {
+			return format
+		}
+	}
+	switch ext {
+	case "AZW", "AZW3", "EPUB", "MOBI", "PDF", "FB2", "CBZ", "KEPUB", "DOCX":
+		return ext
+	}
+	return ""
+}
+
+// nativeBookFormat recognizes the book link shape emitted by an OPDS server
+// in Calibreno, including when a caller mounts it under a custom prefix.
+func nativeBookFormat(bookPath string) string {
+	parts := strings.Split(bookPath, "/")
+	if len(parts) < 4 || parts[len(parts)-3] != "book" {
+		return ""
+	}
+	rawID := parts[len(parts)-2]
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != rawID {
+		return ""
+	}
+	format := strings.ToUpper(parts[len(parts)-1])
+	if slices.Contains(plugin.KnownFormats, format) {
+		return format
 	}
 	return ""
 }
 
 // order is the formats' order of preference, for the Get button.
-var order = []string{"EPUB", "KEPUB", "AZW3", "MOBI", "PDF", "FB2", "CBZ", "CBR", "DJVU", "TXT", "RTF", "LIT"}
+var order = []string{"EPUB", "KEPUB", "AZW3", "MOBI", "PDF", "FB2", "CBZ", "CBR", "DJVU", "TXT", "RTF", "LIT", "AZW", "DOCX"}
 
 // EntryResult is a book entry as a book source's result; false for an
 // entry with no file Calibreno keeps.
 func EntryResult(e Entry) (plugin.Result, bool) {
 	r := plugin.Result{
 		ID: e.ID, Title: e.Title, Authors: e.Authors, Publisher: e.Publisher, Language: e.Language,
-		Tags: e.Categories, Identifiers: map[string]string{},
+		Tags: e.Categories, BookStatus: string(e.BookStatus), Identifiers: map[string]string{},
 	}
 	r.Description = e.Content
 	if r.Description == "" {

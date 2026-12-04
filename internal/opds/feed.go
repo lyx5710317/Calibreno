@@ -18,6 +18,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"dalibre/internal/calibre"
 )
 
 // Link relations and media types OPDS uses.
@@ -30,6 +32,8 @@ const (
 	TypeAtom       = "application/atom+xml"
 	TypeOpenSearch = "application/opensearchdescription+xml"
 )
+
+const bookStatusScheme = "urn:calibreno:book-status"
 
 // MaxFeed is the most a feed may hold, in bytes.
 const MaxFeed = 16 << 20
@@ -67,6 +71,7 @@ type Entry struct {
 	Issued           string // dc:issued, as "2006" or "2006-01-02"
 	Identifiers      []string
 	Categories       []string
+	BookStatus       calibre.BookStatus
 	Links            []Link
 }
 
@@ -215,6 +220,16 @@ func Parse(r io.Reader, base string) (*Feed, error) {
 			}
 		}
 		for _, c := range xe.Categories {
+			if c.Scheme == bookStatusScheme {
+				status := calibre.BookStatus(c.Term)
+				switch status {
+				case calibre.BookStatusWantToRead, calibre.BookStatusReading, calibre.BookStatusRead, calibre.BookStatusArchived:
+					if e.BookStatus == "" {
+						e.BookStatus = status
+					}
+				}
+				continue
+			}
 			label := strings.TrimSpace(c.Label)
 			if label == "" {
 				label = strings.TrimSpace(c.Term)
@@ -303,8 +318,9 @@ type xmlAuthor struct {
 }
 
 type xmlCategory struct {
-	Term  string `xml:"term,attr"`
-	Label string `xml:"label,attr"`
+	Term   string `xml:"term,attr"`
+	Label  string `xml:"label,attr"`
+	Scheme string `xml:"scheme,attr"`
 }
 
 type xmlLink struct {

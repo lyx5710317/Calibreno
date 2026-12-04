@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/settings"
 )
 
@@ -20,26 +21,29 @@ func TestMCPClientPresets(t *testing.T) {
 	type object = map[string]any
 	headers := object{"Authorization": bearer}
 	http := object{"url": endpoint, "headers": headers}
-	qoder := object{"type": "streamable-http", "url": endpoint, "headers": headers}
+	streamableHTTP := object{"type": "streamable-http", "url": endpoint, "headers": headers}
 	presets := map[string]struct {
 		fields object
 		text   string
 	}{
-		"Claude Code":    {text: `claude mcp add --transport http calibreno http://127.0.0.1:9876/mcp --header "Authorization: Bearer test-token"`},
-		"Claude Desktop": {fields: object{"command": exe, "args": []any{"mcp"}}},
-		"Codex":          {text: "[mcp_servers.calibreno]\nurl = \"http://127.0.0.1:9876/mcp\"\nhttp_headers = { Authorization = \"Bearer test-token\" }"},
-		"Cursor":         {fields: http},
-		"ZCode":          {fields: object{"type": "http", "url": endpoint, "headers": headers}},
-		"TRAE":           {fields: http},
-		"TraeWork":       {fields: http},
-		"Qoder":          {fields: qoder},
-		"QoderWork":      {fields: qoder},
-		"Kimi Code CLI":  {fields: http},
-		"Qwen Code":      {fields: object{"httpUrl": endpoint, "headers": headers}},
-		"CodeBuddy IDE":  {fields: object{"transportType": "streamable-http", "url": endpoint, "headers": headers, "disabled": false}},
-		"CodeBuddy CLI":  {text: `codebuddy mcp add --scope user --transport http --header "Authorization: Bearer test-token" -- calibreno http://127.0.0.1:9876/mcp`},
-		"WorkBuddy":      {fields: object{"command": exe, "args": []any{"mcp"}}},
-		"Cherry Studio":  {fields: object{"type": "streamableHttp", "url": endpoint, "headers": headers}},
+		"Claude Code":                 {text: `claude mcp add --transport http calibreno http://127.0.0.1:9876/mcp --header "Authorization: Bearer test-token"`},
+		"Claude Desktop":              {fields: object{"command": exe, "args": []any{"mcp"}}},
+		"Codex":                       {text: "[mcp_servers.calibreno]\nurl = \"http://127.0.0.1:9876/mcp\"\nhttp_headers = { Authorization = \"Bearer test-token\" }"},
+		"Cursor":                      {fields: http},
+		"ZCode":                       {fields: object{"type": "http", "url": endpoint, "headers": headers}},
+		"TRAE":                        {fields: http},
+		"TraeWork":                    {fields: http},
+		"Qoder":                       {fields: streamableHTTP},
+		"QoderWork":                   {fields: streamableHTTP},
+		locales.McpClientDoubaoWork(): {text: exe},
+		locales.McpClientQwenWork():   {fields: streamableHTTP},
+		locales.McpClientQwen():       {fields: streamableHTTP},
+		"Kimi Code CLI":               {fields: http},
+		"Qwen Code":                   {fields: object{"httpUrl": endpoint, "headers": headers}},
+		"CodeBuddy IDE":               {fields: object{"transportType": "streamable-http", "url": endpoint, "headers": headers, "disabled": false}},
+		"CodeBuddy CLI":               {text: `codebuddy mcp add --scope user --transport http --header "Authorization: Bearer test-token" -- calibreno http://127.0.0.1:9876/mcp`},
+		"WorkBuddy":                   {fields: object{"command": exe, "args": []any{"mcp"}}},
+		"Cherry Studio":               {fields: object{"type": "streamableHttp", "url": endpoint, "headers": headers}},
 	}
 	for _, snippet := range a.mcpSnippets() {
 		want, ok := presets[snippet.Client]

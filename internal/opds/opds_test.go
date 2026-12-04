@@ -83,12 +83,12 @@ func TestServerRoundTrip(t *testing.T) {
 	for _, c := range cs {
 		titles = append(titles, c.Title)
 	}
-	if got := strings.Join(titles, ","); got != "New books,By author,By series,By tag,All books" {
+	if got := strings.Join(titles, ","); got != "All books,Recently added,By format,By book type,By book status,By author,By series,By tag" {
 		t.Fatalf("collections %s", got)
 	}
 
 	// By author is a navigation feed; one author's books an acquisition feed.
-	f, err := Fetch(ctx, get, cs[1].ID)
+	f, err := Fetch(ctx, get, cs[5].ID)
 	if err != nil {
 		t.Fatal(err)
 	}

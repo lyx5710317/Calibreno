@@ -104,7 +104,7 @@ func TestOPDSCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.page != pageCatalog || !tt.HasText("By author") || !tt.HasText("New books") {
+	if a.page != pageCatalog || !tt.HasText("By author") || !tt.HasText("Recently added") {
 		t.Fatalf("catalog root: %q", tt.Texts())
 	}
 	shot(t, tt, "opds-root")

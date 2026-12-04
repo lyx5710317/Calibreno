@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/opds"
 	"dalibre/internal/plugin"
 	"dalibre/internal/settings"
 )
@@ -517,7 +519,10 @@ func (a *App) probeResult(c *ui.Context) {
 		title, body = locales.SettingsSignInTitle(), locales.SettingsSignInBody()
 	default:
 		bg, fg, ic = pal().Danger.BG, pal().Danger.FG, icons.Alert
-		title, body = locales.SettingsNotCatalogTitle(), errText(pr.err)
+		title, body = locales.SettingsCatalogConnectionFailedTitle(), catalogErrorText(pr.err)
+		if errors.Is(pr.err, opds.ErrNotOPDS) || errKind(pr.err) == plugin.KindInvalid {
+			title = locales.SettingsNotCatalogTitle()
+		}
 	}
 	ui.Row(c).Padding(theme.Space10, theme.Space12).Gap(theme.Space10).Radius(theme.RadiusMD).Background(bg).AlignItems(ui.Start).Children(func() {
 		ui.Icon(c, ic).FontSize(14).TextColor(fg)

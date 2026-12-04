@@ -260,3 +260,60 @@ func TestRecentlyAddedKeepsFormatFiltersOnItsShelf(t *testing.T) {
 		t.Fatalf("filtered sidebar state %+v, counts %+v", a.query, a.counts)
 	}
 }
+
+func TestSidebarFormatsUsesSingleSelectionAndKeepsOtherFilters(t *testing.T) {
+	a := newTestApp(t)
+	const authorName, search = "Example Author", "Format fixture"
+	for _, book := range a.books {
+		book.Timestamp = a.booksTime.AddDate(0, 0, -catalog.RecentDays-1)
+	}
+	titles := map[string]string{
+		"EPUB": "The Three-Body Problem",
+		"PDF":  "The Dark Forest",
+		"CBZ":  "Dune",
+	}
+	for format, title := range titles {
+		book := a.byID[bookID(t, a, title)]
+		book.Formats = []string{format}
+		book.Timestamp = a.booksTime.Add(-time.Hour)
+		book.Authors = []string{authorName}
+		book.Series = search
+	}
+	a.counts = catalog.Tally(a.books, a.booksTime)
+
+	view := ui.NewTester(a.View, 1440, 900)
+	view.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+		view.Frame()
+	}
+	click(locales.MainNavRecentlyAdded())
+	click(locales.CommonAuthor())
+	click(locales.FiltersPickerRowLabel(authorName, len(titles)))
+	click(locales.MainSearchLabel())
+	view.Type(search)
+	view.Frame()
+
+	author := catalog.Filter{Kind: catalog.ByAuthor, Value: authorName}
+	for _, format := range []string{"EPUB", "PDF", "CBZ"} {
+		click(format)
+		want := []catalog.Filter{author, {Kind: catalog.ByFormat, Value: format}}
+		if !slices.Equal(a.query.Facets, want) || a.query.Search != search || a.query.Shelf != catalog.RecentlyAdded {
+			t.Fatalf("click %s: query = %+v, want facets %v, search %q and Recently added", format, a.query, want, search)
+		}
+		if shown := a.visible(); len(shown) != 1 || shown[0].Title != titles[format] {
+			t.Fatalf("click %s: expected only %q, got %d books", format, titles[format], len(shown))
+		}
+	}
+
+	click("CBZ")
+	if !slices.Equal(a.query.Facets, []catalog.Filter{author}) || a.query.Search != search || a.query.Shelf != catalog.RecentlyAdded {
+		t.Fatalf("click selected format: query = %+v, want format cleared and other conditions kept", a.query)
+	}
+	if shown := a.visible(); len(shown) != len(titles) {
+		t.Fatalf("clear format: got %d books, want %d", len(shown), len(titles))
+	}
+}

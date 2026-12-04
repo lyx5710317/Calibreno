@@ -2,8 +2,10 @@ package app
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
@@ -82,6 +84,7 @@ func (a *App) settingsNav(c *ui.Context) {
 // ---- Toolbar
 
 func (a *App) catalogToolbar(c *ui.Context) {
+	a.refreshCatalogLocale()
 	right := float32(theme.Space24)
 	if !a.detailShown() {
 		right += c.TitleBar().Right
@@ -89,7 +92,7 @@ func (a *App) catalogToolbar(c *ui.Context) {
 	p := a.catalogByID(a.cp.id)
 	title, sub := locales.CatalogTitleDefault(), ""
 	if n := len(a.cp.path); n > 0 {
-		title = a.cp.path[n-1].title
+		title = a.cp.path[n-1].displayTitle()
 	}
 	if cat := a.settings.OPDS.Catalog(a.cp.id); cat != nil {
 		sub = "OPDS"
@@ -152,29 +155,49 @@ func (a *App) catalogContent(c *ui.Context) {
 		})
 	case fs.err != nil:
 		a.feedProblem(c, p, fs.err)
-	case len(fs.entries) == 0:
-		a.getBooksPrompt(c, icons.Rss, locales.CatalogEmptyTitle(), locales.CatalogEmptyBody())
+	case len(fs.items) == 0:
+		switch {
+		case fs.unsupported:
+			a.getBooksPrompt(c, icons.File, locales.CatalogUnsupportedTitle(), locales.CatalogUnsupportedBody())
+		case a.cp.path[len(a.cp.path)-1].query != "":
+			a.getBooksPrompt(c, icons.Search, locales.CatalogEmptySearchTitle(), locales.CatalogEmptySearchBody())
+		default:
+			a.getBooksPrompt(c, icons.Rss, locales.CatalogEmptyTitle(), locales.CatalogEmptyBody())
+		}
+		a.catalogNextPage(c, fs)
 	default:
+		native := a.cp.native
 		ui.Scroll(c).Grow(1).MinHeight(0).Padding(0, theme.Space24, theme.Space24, theme.Space24).Gap(theme.Space4).AlignItems(ui.Stretch).Children(func() {
-			for i, e := range fs.entries {
-				if r, ok := opds.EntryResult(e); ok {
-					a.resultRow(c.Key(i), p, r)
-				} else if nav := e.Navigation(); nav != nil {
-					a.catalogEntry(c.Key(i), e, nav)
+			for i, item := range fs.items {
+				if item.nav != nil {
+					a.catalogEntry(c.Key(i), item.entry, item.nav, native)
+				} else {
+					a.resultRow(c.Key(i), p, item.result)
 				}
 			}
-			ui.Row(c).Padding(theme.Space12, 0).Justify(ui.Center).Children(func() {
-				switch {
-				case fs.loadingMore:
-					ui.Spinner(c).Size(20, 20).Label(locales.GetBooksLoadingMore())
-				case fs.next != "":
-					if widgets.Button(c, widgets.Ghost, nil, locales.CatalogNextPage()).Clicked() {
-						a.loadFeed(a.cp.path[len(a.cp.path)-1].url, true)
-					}
-				}
-			})
+			a.catalogNextPage(c, fs)
 		})
 	}
+}
+
+func (a *App) catalogNextPage(c *ui.Context, fs *feedState) {
+	if fs.next == "" {
+		return
+	}
+	ui.Row(c).Padding(theme.Space12, 0).Gap(theme.Space8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		if fs.loadingMore {
+			ui.Spinner(c).Size(20, 20).Label(locales.GetBooksLoadingMore())
+			return
+		}
+		label := locales.CatalogNextPage()
+		if fs.moreErr != nil {
+			ui.Text(c, locales.CatalogNextPageFailed()).FontSize(13).TextColor(pal().TextSecondary)
+			label = locales.CommonTryAgain()
+		}
+		if widgets.Button(c, widgets.Ghost, nil, label).Clicked() {
+			a.loadFeed(a.cp.path[len(a.cp.path)-1].url, true)
+		}
+	})
 }
 
 // breadcrumb is the path of feeds opened; each but the last goes back.
@@ -182,26 +205,24 @@ func (a *App) breadcrumb(c *ui.Context) {
 	ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
 		for i, cr := range a.cp.path {
 			last := i == len(a.cp.path)-1
+			title := cr.displayTitle()
 			if i > 0 {
 				ui.Icon(c.Key(i), icons.ChevronRight).FontSize(12).TextColor(pal().IconMuted)
 			}
 			if last {
-				ui.Text(c.Key(cr.url), cr.title).FontSize(13).FontWeight(500).SingleLine()
+				ui.Text(c.Key(cr.url), title).FontSize(13).FontWeight(500).SingleLine()
 				continue
 			}
-			b := ui.ButtonBase(c.Key(cr.url)).Padding(theme.Space2, theme.Space4).Radius(theme.RadiusXS).Label(locales.GetBooksBackTo(cr.title))
+			b := ui.ButtonBase(c.Key(cr.url)).Padding(theme.Space2, theme.Space4).Radius(theme.RadiusXS).Label(locales.GetBooksBackTo(title))
 			if b.Hovered() {
 				b.Background(pal().Hover)
 			}
-			b.OnClick(func() { a.cp.path = a.cp.path[:i+1] }).Children(func() {
-				ui.Text(c, cr.title).FontSize(13).TextColor(pal().TextSecondary).SingleLine()
+			b.OnClick(func() { a.backToFeed(i) }).Children(func() {
+				ui.Text(c, title).FontSize(13).TextColor(pal().TextSecondary).SingleLine()
 			})
 		}
 	})
 }
-
-// defaultFacetGroup is the group of facet links that name none.
-const defaultFacetGroup = "View"
 
 // facets are the feed's ways to sort or narrow it, a menu per group.
 func (a *App) facets(c *ui.Context, fs *feedState) {
@@ -213,9 +234,6 @@ func (a *App) facets(c *ui.Context, fs *feedState) {
 	byGroup := map[string][]opds.Link{}
 	for _, l := range links {
 		g := l.FacetGroup
-		if g == "" {
-			g = defaultFacetGroup
-		}
 		if byGroup[g] == nil {
 			groups = append(groups, g)
 		}
@@ -225,27 +243,41 @@ func (a *App) facets(c *ui.Context, fs *feedState) {
 		for _, g := range groups {
 			ls := byGroup[g]
 			name := g
-			if g == defaultFacetGroup {
+			if g == "" {
 				name = locales.CatalogFacetView()
 			}
-			label := name
-			for _, l := range ls {
+			selected := -1
+			for i, l := range ls {
 				if l.Active {
-					label = l.Title
+					selected = i
 				}
 			}
+			label, display := name, name
+			if !a.cp.native {
+				label = locales.GetBooksLabelValue(name, name)
+			}
+			if selected >= 0 {
+				label = locales.GetBooksLabelValue(name, ls[selected].Title)
+				display = ls[selected].Title
+				if a.cp.native {
+					display = label
+				}
+			} else if a.cp.native {
+				// Calibreno sends its unrestricted option first.
+				selected = 0
+			}
 			b := ui.ButtonBase(c.Key(g)).Height(28).Padding(0, theme.Space8, 0, theme.Space10).Gap(theme.Space6).AlignItems(ui.Center).
-				Radius(theme.RadiusSM).Background(pal().Surface).Border(1, pal().Border).Label(locales.GetBooksLabelValue(name, label))
+				Radius(theme.RadiusSM).Background(pal().Surface).Border(1, pal().Border).Label(label)
 			b.PopoverMenuButton(func(m *ui.Menu) {
-				for _, l := range ls {
-					if m.Item(l.Title).ID(l.Href).Radio(l.Active).Chosen() {
-						title := a.cp.path[len(a.cp.path)-1].title
-						a.replaceFeed(title, l.Href)
+				for i, l := range ls {
+					active := l.Active || a.cp.native && i == selected
+					if m.Item(l.Title).ID(l.Href).Radio(active).Chosen() {
+						a.replaceFeed(l.Href)
 					}
 				}
 			})
 			b.Children(func() {
-				ui.Text(c, label).FontSize(12).FontWeight(500).SingleLine()
+				ui.Text(c, display).FontSize(12).FontWeight(500).SingleLine()
 				ui.Icon(c, icons.ChevronDown).FontSize(12).TextColor(pal().IconMuted)
 			})
 		}
@@ -253,21 +285,22 @@ func (a *App) facets(c *ui.Context, fs *feedState) {
 }
 
 // catalogEntry is the CatalogEntry component: a link to another feed.
-func (a *App) catalogEntry(c *ui.Context, e opds.Entry, nav *opds.Link) {
-	row := ui.ButtonBase(c).Padding(theme.Space10, theme.Space12).Gap(theme.Space12).Radius(theme.RadiusMD).AlignItems(ui.Center).Label(e.Title)
+func (a *App) catalogEntry(c *ui.Context, e opds.Entry, nav *opds.Link, native bool) {
+	title, detail, icon := catalogEntryText(e, native)
+	cr := crumb{title: title, url: nav.Href}
+	if id, ok := strings.CutPrefix(e.ID, "urn:dalibre:"); native && ok {
+		cr.nativeID = id
+	}
+	row := ui.ButtonBase(c).Padding(theme.Space10, theme.Space12).Gap(theme.Space12).Radius(theme.RadiusMD).AlignItems(ui.Center).Label(title)
 	if row.Hovered() {
 		row.Background(pal().Hover)
 	}
-	row.OnClick(func() { a.openFeed(e.Title, nav.Href) }).Children(func() {
+	row.OnClick(func() { a.openFeed(cr) }).Children(func() {
 		ui.Box(c).Size(36, 36).Radius(theme.RadiusSM).Background(pal().Subtle).Center().Children(func() {
-			ui.Icon(c, entryIcon(e.Title)).FontSize(16).TextColor(pal().Icon)
+			ui.Icon(c, icon).FontSize(16).TextColor(pal().Icon)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space2).Children(func() {
-			ui.Text(c, e.Title).FontSize(14).FontWeight(500).SingleLine()
-			detail := e.Summary
-			if detail == "" {
-				detail = htmlToText(e.Content)
-			}
+			ui.Text(c, title).FontSize(14).FontWeight(500).SingleLine()
 			if detail != "" {
 				ui.Text(c, detail).FontSize(12).TextColor(pal().TextTertiary).SingleLine()
 			}
@@ -276,7 +309,131 @@ func (a *App) catalogEntry(c *ui.Context, e opds.Entry, nav *opds.Link) {
 	})
 }
 
-// entryIcon picks an icon for a navigation entry by what it is called.
+func (cr crumb) displayTitle() string {
+	if cr.query != "" {
+		return locales.OpdsSearchCrumb(cr.query)
+	}
+	section, value, grouped := strings.Cut(cr.nativeID, ":")
+	if !grouped {
+		if title := catalogSectionTitle(section); title != "" {
+			return title
+		}
+	} else if name, err := url.QueryUnescape(value); err == nil {
+		msg := locales.In(i18n.Locale())
+		switch section {
+		case "statuses":
+			if title := msg.LibraryBookStatusLabel(name); title != "" {
+				return title
+			}
+		case "languages":
+			return msg.LibraryLanguageName(name)
+		case "types":
+			if name == "uncategorized" {
+				return msg.BookTypesUncategorized()
+			}
+			return msg.LibraryBookTypeLabel(name, cr.title)
+		}
+	}
+	return cr.title
+}
+
+func catalogSectionTitle(section string) string {
+	switch section {
+	case "new":
+		return locales.OpdsByDateAdded()
+	case "recent":
+		return locales.MainNavRecentlyAdded()
+	case "all":
+		return locales.MainNavAllBooks()
+	case "authors":
+		return locales.OpdsByAuthor()
+	case "series":
+		return locales.OpdsBySeries()
+	case "tags":
+		return locales.OpdsByTag()
+	case "formats":
+		return locales.OpdsByFormat()
+	case "types":
+		return locales.OpdsByBookType()
+	case "statuses":
+		return locales.OpdsByBookStatus()
+	case "publishers":
+		return locales.OpdsByPublisher()
+	case "languages":
+		return locales.OpdsByLanguage()
+	}
+	return ""
+}
+
+// catalogEntryText uses the stable IDs of a Calibreno feed and translates
+// the stock phrases of old versions that served their navigation in English.
+func catalogEntryText(e opds.Entry, native bool) (title, detail string, icon *ui.SVG) {
+	title, detail = e.Title, e.Summary
+	if detail == "" {
+		detail = htmlToText(e.Content)
+	}
+	if !native {
+		return title, detail, entryIcon(title)
+	}
+	id, ok := strings.CutPrefix(e.ID, "urn:dalibre:")
+	if !ok {
+		return title, detail, entryIcon(title)
+	}
+	section, _, group := strings.Cut(id, ":")
+	icon = icons.Folder
+	var oldTitle, oldDetail string
+	var detailText func() string
+	switch section {
+	case "new":
+		icon = icons.Clock
+		oldTitle, oldDetail = "New books", "The newest books in the library"
+		detailText = locales.OpdsByDateAddedDescription
+	case "recent":
+		icon = icons.Clock
+	case "all":
+		icon = icons.Library
+		oldTitle, oldDetail = "All books", "The whole library, by title"
+		detailText = locales.OpdsAllBooksDescription
+	case "authors":
+		icon = icons.User
+		oldTitle, oldDetail = "By author", "Every author, A–Z"
+		detailText = locales.OpdsByAuthorDescription
+	case "series":
+		icon = icons.Layers
+		oldTitle, oldDetail = "By series", "Every series"
+		detailText = locales.OpdsBySeriesDescription
+	case "tags":
+		icon = icons.Tag
+		oldTitle, oldDetail = "By tag", "Subjects and genres"
+		detailText = locales.OpdsByTagDescription
+	case "formats":
+		icon = icons.File
+	case "types":
+		icon = icons.List
+	case "statuses":
+		icon = icons.Bookmark
+	case "publishers":
+		icon = icons.Building
+	case "languages":
+		icon = icons.Globe
+	}
+	if group {
+		count, suffix, _ := strings.Cut(detail, " ")
+		if n, err := strconv.Atoi(count); err == nil && n >= 0 && (suffix == "book" || suffix == "books") {
+			detail = locales.CommonBookCount(n)
+		}
+	} else {
+		if oldTitle != "" && title == oldTitle {
+			title = catalogSectionTitle(section)
+		}
+		if detailText != nil && detail == oldDetail {
+			detail = detailText()
+		}
+	}
+	return title, detail, icon
+}
+
+// entryIcon picks an icon for navigation entries in third-party catalogs.
 func entryIcon(title string) *ui.SVG {
 	t := strings.ToLower(title)
 	switch {
@@ -300,7 +457,7 @@ func entryIcon(title string) *ui.SVG {
 func (a *App) feedProblem(c *ui.Context, p *plugin.Plugin, err error) {
 	kind := errKind(err)
 	ui.Column(c).Grow(1).Center().Gap(theme.Space12).Padding(theme.Space48).Children(func() {
-		ic, title, body := icons.Alert, locales.GetBooksSourceNotAnswering(p.Manifest.Name), errText(err)
+		ic, title, body := icons.Alert, locales.GetBooksSourceNotAnswering(p.Manifest.Name), catalogErrorText(err)
 		switch kind {
 		case plugin.KindAuth:
 			ic, title, body = icons.Key, locales.CatalogSignInTitle(p.Manifest.Name), locales.CatalogSignInBody()

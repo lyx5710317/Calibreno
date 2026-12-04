@@ -29,7 +29,7 @@ func (a *App) mcpSnippets() []mcpSnippet {
 	headers := map[string]string{"Authorization": bearer}
 	stdioConfig := config(object{"command": exe, "args": []string{"mcp"}})
 	httpConfig := config(object{"url": endpoint, "headers": headers})
-	qoderConfig := config(object{"type": "streamable-http", "url": endpoint, "headers": headers})
+	streamableHTTPConfig := config(object{"type": "streamable-http", "url": endpoint, "headers": headers})
 	return []mcpSnippet{
 		{"Claude Code", `claude mcp add --transport http calibreno ` + endpoint + ` --header "Authorization: ` + bearer + `"`, locales.McpHintClaudeCode},
 		{"Claude Desktop", stdioConfig, locales.McpHintClaudeDesktop},
@@ -38,8 +38,11 @@ func (a *App) mcpSnippets() []mcpSnippet {
 		{"ZCode", config(object{"type": "http", "url": endpoint, "headers": headers}), locales.McpHintZCode},
 		{"TRAE", httpConfig, locales.McpHintTrae},
 		{"TraeWork", httpConfig, locales.McpHintTraeWork},
-		{"Qoder", qoderConfig, locales.McpHintQoder},
-		{"QoderWork", qoderConfig, locales.McpHintQoderWork},
+		{"Qoder", streamableHTTPConfig, locales.McpHintQoder},
+		{"QoderWork", streamableHTTPConfig, locales.McpHintQoderWork},
+		{locales.McpClientDoubaoWork(), exe, locales.McpHintDoubaoWork},
+		{locales.McpClientQwenWork(), streamableHTTPConfig, locales.McpHintQwenWork},
+		{locales.McpClientQwen(), streamableHTTPConfig, locales.McpHintQwen},
 		{"Kimi Code CLI", httpConfig, locales.McpHintKimiCode},
 		{"Qwen Code", config(object{"httpUrl": endpoint, "headers": headers}), locales.McpHintQwenCode},
 		{"CodeBuddy IDE", config(object{"transportType": "streamable-http", "url": endpoint, "headers": headers, "disabled": false}), locales.McpHintCodeBuddyIDE},

@@ -92,14 +92,17 @@ with the old one need the new setup.
 | Qoder | 「连接器 › 添加连接器 › JSON」。Qoder CLI 用户可合并到 `~/.qoder/settings.json`。[Qoder 文档](https://docs.qoder.com/qoder/connectors) · [CLI 文档](https://docs.qoder.com/cli/mcp-reference) |
 | QoderWork | 「设置 › 连接器 › 添加 › 从 JSON 导入」。[QoderWork 文档](https://docs.qoder.com/qoderwork/connectors) |
 | Kimi Code CLI | 合并到 `~/.kimi-code/mcp.json`，打开新会话后运行 `/mcp`。旧版 Kimi CLI 使用 `~/.kimi/mcp.json`。[Kimi Code 文档](https://www.kimi.com/code/docs/kimi-code-cli/customization/mcp.html) · [旧版 Kimi CLI 文档](https://github.com/MoonshotAI/kimi-cli/blob/main/docs/en/customization/mcp.md) |
+| 豆包工作 | 「插件·技能·伙伴 › 插件 › 添加 › 新建自定义连接器」。名称填 `calibreno`，传输类型选 STDIO，运行命令粘贴复制的 Calibreno 可执行文件路径，添加参数 `mcp`。使用「本地电脑」任务。[豆包工作官方帮助](https://www.doubao.com/work/docs/zh-cn/articles/705018132598-plugins) |
+| 千问办公 | 「扩展 › 连接器 › 添加 › 粘贴 JSON 配置」，导入并启用 Calibreno。预设采用带认证请求头的 Streamable HTTP。[千问办公连接器文档](https://help.aliyun.com/zh/qwenwork/qw-connectors-1) |
+| 千问 | 在千问桌面版切换到「千问 Go!」，打开「连接 › 添加 › 粘贴 JSON 配置」，导入并在「本地电脑」任务中使用。[千问官网](https://www.qianwen.com/) |
 | Qwen Code | 合并到 `~/.qwen/settings.json`，重新打开 Qwen Code 后运行 `/mcp`。[Qwen Code 文档](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) |
 | CodeBuddy IDE | 「设置 › MCP › 添加 MCP」，将配置合并到打开的 JSON 文件。[CodeBuddy IDE 文档](https://www.codebuddy.cn/docs/ide/User-guide/MCP) · [HTTP 配置示例](https://cloud.tencent.com/document/product/1267/138986) |
 | CodeBuddy CLI | 在终端运行复制的命令，配置会加入当前用户的 MCP 服务。[CodeBuddy CLI 文档](https://www.codebuddy.cn/docs/cli/mcp) |
 | ZCode | 「设置 › MCP 服务器 › 新建 › JSON」，粘贴到「完整配置」，保存并打开新会话。[ZCode MCP 文档](https://zcode.z.ai/cn/docs/mcp-services) |
-| WorkBuddy | 「连接器 › 自定义连接器 › 添加 MCP」，也可合并到 `~/.workbuddy/mcp.json`，然后信任并启用 Calibreno。该预设通过本地 stdio 运行 Calibreno 的 MCP 桥接。[WorkBuddy MCP 文档](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide) |
+| WorkBuddy | 「连接器 › 自定义连接器 › 添加 MCP」，也可合并到 `~/.workbuddy/mcp.json`，然后信任并启用 Calibreno。该预设通过本地 STDIO 启动 Calibreno 的 MCP 桥接。[WorkBuddy MCP 文档](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide) |
 | Cherry Studio | 「设置 › MCP › MCP 服务器 › 添加 › 从 JSON 导入」，然后给需要的助手启用该服务。[Cherry Studio 文档](https://cherryai.com.cn/docs/zh-cn/advanced-basic/extensions/mcp/) |
 
-如果配置文件已有 `mcpServers`，只把复制配置中的 `calibreno` 项合并进去。连接后可让智能体「在 Calibreno 里查找《三体》，只返回书名和作者」，再到 Calibreno 的 MCP 活动中查看调用。仅需查书时，可以关闭「允许 Agent 编辑、添加和删除书籍」。更换端口或令牌后，重新复制并更新客户端配置。
+如果配置文件已有 `mcpServers`，只把复制配置中的 `calibreno` 项合并进去。连接后可让智能体「在 Calibreno 里查找《三体》，只返回书名和作者」，再到 Calibreno 的 MCP 活动中查看调用。仅需查书时，可以关闭「允许 Agent 编辑、添加和删除书籍」。使用 HTTP 预设时，更换端口或令牌后需要更新客户端配置。
 
 ## Examples
 
