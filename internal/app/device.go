@@ -11,6 +11,7 @@ import (
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
 	"dalibre/internal/smartdevice"
+	"dalibre/internal/taskhistory"
 )
 
 // Wireless devices (Figma "13 · Sharing & AI agents"): Dalibre serves
@@ -236,6 +237,10 @@ func (a *App) deviceStatus() (string, bool) {
 // sendToDevice sends the books of ids to the selected wireless reader in
 // its preferred format, while that reader is still connected.
 func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
+	a.sendToDeviceAttempt(dev, ids, "")
+}
+
+func (a *App) sendToDeviceAttempt(dev *smartdevice.Device, ids []int64, previous string) {
 	st, lib := a.device, a.lib
 	if dev == nil || a.connectedDevice() != dev || lib == nil || st.sending > 0 || a.busy != "" || a.loading {
 		return
@@ -249,26 +254,36 @@ func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
 	if len(books) == 0 {
 		return
 	}
+	info := dev.Info()
+	device := info.Name
+	task, err := a.beginTransferHistory(lib, "koreader", usbHistoryTargetID(info.ID, device), device, "desktop", previous, transferHistoryItems(books))
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	st.sending, st.sent = len(books), 0
-	device := dev.Info().Name
 	a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.DeviceSending(device), 0, len(books), nil
 	a.run(func() {
 		var send []smartdevice.Book
+		var indices []int
 		var unreadable []string
-		for _, b := range books {
+		for i, b := range books {
 			format := dev.Format(b.Formats)
 			if format == "" {
 				unreadable = append(unreadable, b.Title)
+				task.finish(i, taskhistory.Failed, "", "", "no_format")
 				continue
 			}
 			_, path, err := libraryFormatPaths(lib, b, format)
 			if err != nil {
 				unreadable = append(unreadable, b.Title)
+				task.finish(i, taskhistory.Failed, format, format, "unreadable")
 				continue
 			}
 			db := deviceBook(b, path, format)
 			db.Cover = coverFile(lib, b)
 			send = append(send, db)
+			indices = append(indices, i)
 		}
 		skipped := len(unreadable)
 		a.post(func() {
@@ -280,12 +295,23 @@ func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
 		var sent int
 		var err error
 		if len(send) > 0 {
-			sent, err = dev.Send(send, func(done int) {
+			sent, err = dev.SendTracked(send, func(done int) {
 				a.post(func() {
 					st.sent, a.busyDone = done, skipped+done
 				})
+			}, func(i int) error {
+				book := send[i]
+				format := strings.ToUpper(book.Format)
+				if !task.sending(indices[i], book.Path, format, format) {
+					return errors.New("could not prepare the reader transfer")
+				}
+				return nil
+			}, func(i int, err error) {
+				history := wirelessHistoryResult(err)
+				task.complete(indices[i], history)
 			})
 		}
+		task.finishRemaining(false)
 		a.post(func() {
 			st.sending, st.sent = 0, 0
 			a.busy, a.busyDone, a.busyTotal, a.busyStop = "", 0, 0, nil

@@ -28,6 +28,7 @@ import (
 	"dalibre/internal/localhandoff"
 	"dalibre/internal/plugin"
 	"dalibre/internal/settings"
+	"dalibre/internal/taskhistory"
 )
 
 // App is the state the window shows. Every widgets.Field is read and written on
@@ -74,6 +75,7 @@ type App struct {
 	imports                []importRequest
 	batchKey               string
 	batchStore             *batch.Store
+	batchRecovery          batchRecoveryView
 	batch                  batchView
 	books                  []*calibre.Book
 	byID                   map[int64]*calibre.Book
@@ -113,12 +115,17 @@ type App struct {
 	covers     *coverCache
 
 	// dialogs
-	editOpen   bool
-	edit       editState
-	fetch      fetchState // the Edit metadata dialog's Fetch metadata step
-	deleteOpen bool
-	deleteIDs  []int64
-	jobsOpen   bool
+	editOpen        bool
+	edit            editState
+	fetch           fetchState // the Edit metadata dialog's Fetch metadata step
+	deleteOpen      bool
+	deleteIDs       []int64
+	jobsOpen        bool
+	taskHistory     *taskhistory.Store
+	taskHistoryView taskHistoryView
+	health          libraryHealthState
+	healthOpen      bool
+	healthFilter    healthFilter
 	// sharingOpen shows the Sharing popover, agentsOpen the AI agents one.
 	sharingOpen, agentsOpen bool
 	// agentsCall is the call whose arguments the AI agents popover shows.
@@ -199,11 +206,13 @@ type App struct {
 
 	// OPDS: the catalogs' sources, what checking each found (by catalog
 	// id), the catalog page, and the server sharing the library.
-	catalogs      []*plugin.Plugin
-	catalogStatus map[string]*catalogStatus
-	cp            catalogPage
-	share         *shareState
-	libShared     atomic.Pointer[calibre.Library]
+	catalogs              []*plugin.Plugin
+	catalogStatus         map[string]*catalogStatus
+	catalogLoadGeneration uint64
+	dirtyCatalogs         map[string]bool
+	cp                    catalogPage
+	share                 *shareState
+	libShared             atomic.Pointer[calibre.Library]
 	// mcpSrv is the server serving the library to the user's agents.
 	mcpSrv *mcpState
 	// device is the wireless connection readers connect to.
@@ -288,9 +297,13 @@ func New(settingsPath string) *App {
 		settings:         settings.Load(settingsPath),
 		aiMemory:         aimemory.NewStore(batchPath),
 		batchStore:       batch.NewStore(batchPath),
+		taskHistory:      taskhistory.New(batchPath),
 		gb:               newGetBooks(),
 		readingTransfers: newReadingTransfers(),
 		weRead:           newWeReadState(settingsPath),
+	}
+	if a.settings.RecoveryDirectory != "" {
+		_ = a.batchStore.SetRecoveryDirectory(a.settings.RecoveryDirectory)
 	}
 	if settingsPath != "" {
 		home := filepath.Dir(settingsPath)
@@ -462,6 +475,10 @@ func (a *App) openLibrary(root string) {
 	if a.duplicateScan != nil {
 		a.duplicateScan.cancel()
 	}
+	a.resetLibraryHealth()
+	a.healthOpen, a.jobsOpen = false, false
+	a.batchRecovery = batchRecoveryView{}
+	a.taskHistoryView = taskHistoryView{}
 	// A link can switch libraries even while the confirmation dialog is open.
 	a.deleteIDs, a.deleteOpen = nil, false
 	a.loadGen++

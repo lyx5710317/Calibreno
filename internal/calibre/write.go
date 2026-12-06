@@ -88,7 +88,20 @@ func cleanList(in []string) []string {
 // PreviewMetadata resolves the values a metadata write would show in the
 // library, including the spelling of existing authors, tags and other names.
 func (l *Library) PreviewMetadata(m Metadata) (Metadata, error) {
+	return l.previewMetadata(m, false)
+}
+
+// PreviewRecoveryMetadata retains an explicit Calibre series position, including zero.
+func (l *Library) PreviewRecoveryMetadata(m Metadata) (Metadata, error) {
+	return l.previewMetadata(m, true)
+}
+
+func (l *Library) previewMetadata(m Metadata, preserveSeriesIndex bool) (Metadata, error) {
+	seriesIndex := m.SeriesIndex
 	m.normalize()
+	if preserveSeriesIndex {
+		m.SeriesIndex = seriesIndex
+	}
 	lookup := func(table, column, value string) (string, error) {
 		if value == "" {
 			return "", nil
@@ -343,11 +356,25 @@ func (l *Library) UpdateMetadataChecked(old *Book, m Metadata) error {
 	return l.updateMetadata(old, m, true, nil, "")
 }
 
+// UpdateRecoveryMetadataChecked restores a stored title sort together with
+// its title, while retaining the normal checked metadata and layout write.
+func (l *Library) UpdateRecoveryMetadataChecked(old *Book, m Metadata, titleSort *string) error {
+	return l.updateMetadataWithSort(old, m, true, nil, "", titleSort, true)
+}
+
 func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus) error {
+	return l.updateMetadataWithSort(old, m, check, types, status, nil, false)
+}
+
+func (l *Library) updateMetadataWithSort(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus, titleSort *string, preserveSeriesIndex bool) error {
 	if old == nil || old.ID <= 0 {
 		return ErrBookChanged
 	}
+	seriesIndex := m.SeriesIndex
 	m.normalize()
+	if preserveSeriesIndex {
+		m.SeriesIndex = seriesIndex
+	}
 	id := old.ID
 	tx, err := l.db.Begin()
 	if err != nil {
@@ -383,6 +410,11 @@ func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookT
 	now := time.Now()
 	if err := setMetadata(tx, id, &m, now); err != nil {
 		return err
+	}
+	if titleSort != nil {
+		if _, err := tx.Exec("UPDATE books SET sort = ? WHERE id = ?", *titleSort, id); err != nil {
+			return err
+		}
 	}
 	if err := removeUnused(tx); err != nil {
 		return err

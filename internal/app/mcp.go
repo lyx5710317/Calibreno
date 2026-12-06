@@ -262,26 +262,23 @@ func (h mcpHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.P
 	if h.Library() != lib {
 		return 0, errors.New("the open library changed during download")
 	}
-	dir, err := os.MkdirTemp("", "dalibre-download-")
+	task, err := h.a.startOPDSActivity(lib, p, r, format, "mcp", "")
 	if err != nil {
 		return 0, err
 	}
-	defer os.RemoveAll(dir)
-	file, err := p.Download(ctx, r, format, dir, nil)
+	id, err := downloadActivity(ctx, task, lib, p, r, format, nil, func(file string) (string, func()) {
+		file, done, _ := h.ProcessImport(ctx, file)
+		return file, done
+	}, func() error {
+		if err := beforeImport(); err != nil {
+			return err
+		}
+		return h.a.checkActivityImport(ctx, lib, p)
+	})
 	if err != nil {
 		return 0, err
 	}
-	cover, _ := p.Cover(ctx, r) // the file's own cover comes first; a missing one is no failure
-	file, done, _ := h.ProcessImport(ctx, file)
-	defer done()
-	if err := beforeImport(); err != nil {
-		return 0, err
-	}
-	id, err := lib.ImportWith(file, resultMetadata(r), cover)
-	if err != nil {
-		return 0, err
-	}
-	h.Added(ctx, lib, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), true)
+	h.Added(ctx, lib, id, task.activityFormat(format), true)
 	if h.Library() == lib {
 		h.Changed()
 	}

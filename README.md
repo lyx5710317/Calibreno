@@ -4,10 +4,11 @@ Calibreno 是面向个人书库的开源桌面应用。你可以直接打开已�
 
 ## 下载
 
-从 [GitHub Releases](https://github.com/lyx5710317/Calibreno/releases/latest) 下载 Windows 安装包。
+从 [GitHub Releases](https://github.com/lyx5710317/Calibreno/releases/latest) 下载 Windows 或 macOS 安装包。
 
 - **Windows x64（Intel 或 AMD）**。选择文件名以 `amd64.exe` 结尾的安装包。
 - **Windows ARM64**。选择文件名以 `arm64.exe` 结尾的安装包。
+- **macOS**。选择 `.dmg` 通用安装包，适用于 Apple Silicon 和 Intel。
 
 下方截图使用当前开发版和示例书库。已发布版本的变更见 [发布说明](https://github.com/lyx5710317/Calibreno/releases)。
 
@@ -33,6 +34,16 @@ Calibreno 是面向个人书库的开源桌面应用。你可以直接打开已�
 - 使用内置 NeoDB 查询元数据，或批量补充作者、出版社、语言等字段。应用前逐本预览，默认只补空白字段，查询失败的书可以单独重试。
 
 ![Calibreno 待整理页面，显示导入批次、待查重和待补资料的书目](docs/images/calibreno-inbox.png)
+
+## 批次恢复
+
+从「待整理 → 批次结果 → 恢复批次修改」预览元数据修改、封面和格式替换的快照。恢复按书籍和字段核对。若文件或字段后来被修改，预览会标为冲突。快照从启用后产生，撤销结果可在「恢复记录」中查看。
+
+在「设置 → 书库」可为新的文件快照选择独立目录。现有快照保留原位置。需要释放空间时，在恢复预览中选择要清理的快照。
+
+## 书库体检
+
+在「工具 → 书库体检」开始只读检查。报告按文件问题、书目资料、内容完全相同和疑似重复分组，可定位到受影响的书。文件大小和路径等问题以报告为线索，结合书目资料和实际文件复核。
 
 ## 转换和传书
 

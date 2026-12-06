@@ -104,10 +104,19 @@ func (h mcpHost) ConvertBook(ctx context.Context, req mcp.ConversionRequest, rep
 		jobCtx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
 		s := &conversionSession{lib: a.lib, book: req.BookID, running: true, cancelJob: cancel, jobDone: done}
+		options := mcpConversionOptions(req)
+		task, err := a.beginConversionActivity(s, req.From, req.To, "mcp", options)
+		if err != nil {
+			cancel()
+			result <- outcome{err: err}
+			return
+		}
+		s.taskID = task.id
 		a.conversion = s
 		a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.ConversionBusy(), 0, 0, cancel
 		engine, home := a.conversionEngine, a.conversionHome
 		progress := &conversionProgress{onPage: func(done, total int) {
+			task.conversionProgress(done, total)
 			if report != nil {
 				report(done, total)
 			}
@@ -119,7 +128,8 @@ func (h mcpHost) ConvertBook(ctx context.Context, req mcp.ConversionRequest, rep
 		}}
 		a.run(func() {
 			defer cancel()
-			out, err := convertLibraryBook(jobCtx, engine, home, s, req, progress)
+			out, err := convertLibraryBook(jobCtx, engine, home, s, req, options, task, progress)
+			task.finishConversion(out, err, len(req.Pages) > 0, errors.Is(err, context.Canceled))
 			close(done)
 			a.post(func() {
 				if a.conversion != s {
@@ -151,13 +161,16 @@ func (h mcpHost) ConvertBook(ctx context.Context, req mcp.ConversionRequest, rep
 	return out.result, out.err
 }
 
-func convertLibraryBook(ctx context.Context, engine bookconvert.Engine, home string, s *conversionSession, req mcp.ConversionRequest, progress *conversionProgress) (bookconvert.Result, error) {
-	options := bookconvert.Request{
+func mcpConversionOptions(req mcp.ConversionRequest) bookconvert.Request {
+	return bookconvert.Request{
 		SourceLayout: req.SourceLayout,
 		PDFLanguage:  req.PDFLanguage,
 		OCR:          req.OCR,
 		Pages:        req.Pages,
 	}
+}
+
+func convertLibraryBook(ctx context.Context, engine bookconvert.Engine, home string, s *conversionSession, req mcp.ConversionRequest, options bookconvert.Request, task *activityRun, progress *conversionProgress) (bookconvert.Result, error) {
 	if req.From == "PDF" {
 		file, err := s.pdfPath()
 		if err != nil {
@@ -167,6 +180,9 @@ func convertLibraryBook(ctx context.Context, engine bookconvert.Engine, home str
 		if err != nil {
 			return bookconvert.Result{}, err
 		}
+	}
+	if err := task.prepareConversion(s, &options, req.From); err != nil {
+		return bookconvert.Result{}, err
 	}
 	return engine.ConvertBook(ctx, s.lib, s.book, req.From, req.To, options, progress)
 }

@@ -43,6 +43,10 @@ type conversionSession struct {
 	picking       bool
 	running       bool
 	configuringAI bool
+
+	taskID, previousTask, retryKey, retryTarget string
+	expectedUUID                                string
+	retryInputDigest                            string
 }
 
 func (a *App) conversionEnabled() bool {
@@ -363,6 +367,12 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 		return
 	}
 	req.Input, req.Output, req.Pages = s.local, output, pages
+	task, err := a.beginConversionActivity(s, source, target, "desktop", req)
+	if err != nil {
+		a.conversionError(s, err)
+		return
+	}
+	s.taskID = task.id
 	store, keyID := a.secrets, a.settings.PDFAI.KeyID
 	reviewWorkspace := ""
 	if s.pdf.open {
@@ -384,6 +394,7 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 	a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.ConversionBusy(), 0, 0, cancel
 	engine, home := a.conversionEngine, a.conversionHome
 	progress := &conversionProgress{onPage: func(done, total int) {
+		task.conversionProgress(done, total)
 		a.post(func() {
 			if a.conversion == s && s.running && s.workGen == job {
 				a.busyDone, a.busyTotal = done, total
@@ -409,6 +420,9 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 		}
 		var out bookconvert.Result
 		if err == nil {
+			err = task.prepareConversion(s, &req, source)
+		}
+		if err == nil {
 			if s.lib == nil {
 				out, err = engine.Convert(ctx, req, progress)
 			} else {
@@ -420,6 +434,7 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 		if req.Workspace != "" && (len(pages) > 0 || err != nil) {
 			summary, _ = bookconvert.ReadPDFWorkspace(context.Background(), req.Workspace, recognition)
 		}
+		task.finishConversion(out, err, len(pages) > 0, errors.Is(err, context.Canceled))
 		close(done)
 		a.post(func() {
 			s.running = false

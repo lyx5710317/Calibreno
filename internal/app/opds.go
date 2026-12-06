@@ -167,6 +167,8 @@ func newCatalogSource(cat *settings.Catalog, password string, transport http.Rou
 // loadCatalogs makes the catalogs' sources from the settings, reading
 // their passwords in the background, and checks each.
 func (a *App) loadCatalogs() {
+	a.catalogLoadGeneration++
+	generation := a.catalogLoadGeneration
 	cats := make([]settings.Catalog, 0, len(a.settings.OPDS.Catalogs))
 	for _, c := range a.settings.OPDS.Catalogs {
 		cats = append(cats, *c)
@@ -182,6 +184,9 @@ func (a *App) loadCatalogs() {
 			out = append(out, newCatalogSource(&cats[i], pw, transport))
 		}
 		a.post(func() {
+			if a.catalogLoadGeneration != generation {
+				return
+			}
 			a.catalogs = out
 			if a.catalogStatus == nil {
 				a.catalogStatus = map[string]*catalogStatus{}
@@ -189,11 +194,21 @@ func (a *App) loadCatalogs() {
 			for _, p := range out {
 				a.checkCatalog(p)
 			}
-			if a.page == pageCatalog && a.catalogByID(a.cp.id) == nil {
+			id, visible := a.cp.id, a.page == pageCatalog
+			reload := a.dirtyCatalogs[id]
+			clear(a.dirtyCatalogs)
+			if visible && a.catalogByID(id) == nil {
 				a.page = pageLibrary
 			}
 			// Get books keeps no results of the old sources.
 			a.setPlugins(a.plugins)
+			if reload {
+				// Replacing the feed map also discards late replies from the old source.
+				a.cp = catalogPage{searchID: a.cp.searchID}
+				if a.page == pageCatalog {
+					a.openCatalog(id)
+				}
+			}
 		})
 	})
 }
@@ -272,6 +287,10 @@ func (a *App) saveCatalog(cat settings.Catalog, password string) {
 			if err != nil {
 				a.toastError(errors.New(locales.OpdsKeychainError(presentError(err))))
 			}
+			if a.dirtyCatalogs == nil {
+				a.dirtyCatalogs = make(map[string]bool)
+			}
+			a.dirtyCatalogs[id] = true
 			a.loadCatalogs()
 		})
 	})
@@ -367,10 +386,12 @@ type crumb struct {
 
 // feedState is a feed being read, with the pages after its first.
 type feedState struct {
+	layout               catalogLayout
 	loading, loadingMore bool
 	err, moreErr         error
 	feed                 *opds.Feed
 	items                []catalogItem
+	hasBooks             bool
 	unsupported          bool
 	next                 string
 }
@@ -531,6 +552,7 @@ func (a *App) loadFeed(u string, more bool) {
 			for _, entry := range f.Entries {
 				if result, ok := opds.EntryResult(entry); ok {
 					fs.items = append(fs.items, catalogItem{result: result})
+					fs.hasBooks = true
 				} else if nav := entry.Navigation(); nav != nil {
 					fs.items = append(fs.items, catalogItem{entry: entry, nav: nav})
 				} else {

@@ -4,8 +4,13 @@ Each version's section is the release notes that Calibreno's update window
 shows, so write them for readers of the app. `mygo build` needs a
 `## <version>` section for the version in `cmd/dalibre/mygo.json`.
 
-## Unreleased
+## 0.8.4
 
+- Windows 和 macOS 使用同一版本号发布。macOS 通用安装包支持 Apple Silicon 和 Intel。
+- 新增「任务记录」，统一查看传送、OPDS 入库、格式转换和导入批次。处理到一半退出时，可以重新打开应用核对任务结果。
+- 新增只读书库体检。批量修改元数据、封面或替换格式后，可以按项预览并恢复已保存的快照。快照目录可在书库设置中选择。
+- OPDS 补齐中文目录，支持按书籍类型、阅读状态及格式浏览，也可在网格、封面和列表之间切换。
+- 设置新增「AI 记忆」管理入口。MCP 增加豆包工作、千问办公、千问和 WorkBuddy 的配置说明。
 - 修复 macOS 内置阅读器打开 EPUB、AZW3 等书籍时可能一直停留在加载状态的问题。
 - 微信读书支持官网扫码登录后直接发送 EPUB，记录导入结果，并在结果待核对时提示检查书架。
 - 复制书籍链接时使用 `calibreno://`，已有的 `dalibre://` 链接仍可打开。

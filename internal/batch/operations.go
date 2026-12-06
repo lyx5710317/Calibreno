@@ -95,6 +95,9 @@ func (s *Store) RecordError(b *Batch, item *Item, state State, problem string, e
 
 // Apply writes a confirmed choice and returns the resulting book when applicable.
 func (s *Store) Apply(b *Batch, item *Item, lib *calibre.Library, act Action, target *calibre.Book, before string) (*calibre.Book, error) {
+	if b.RecordOnly {
+		return nil, calibre.ErrBookChanged
+	}
 	state := item.State
 	if state != Waiting && state != Review && state != Failed {
 		return nil, nil
@@ -144,11 +147,22 @@ func (s *Store) Apply(b *Batch, item *Item, lib *calibre.Library, act Action, ta
 			return nil, calibre.ErrBookChanged
 		}
 		op.Target = Ref(target)
+		if act == Replace {
+			snapshot, err := s.createFormatRecovery(lib, b, item, target, before)
+			if err != nil {
+				return nil, errors.Join(err, s.RecordError(b, item, state, "write", err))
+			}
+			op.RecoveryID = snapshot.ID
+		}
 	default:
 		return nil, calibre.ErrBookChanged
 	}
 	item.Intent = op
 	if err := s.Save(b); err != nil {
+		item.Intent = nil
+		if op.RecoveryID != "" {
+			err = errors.Join(err, s.CancelRecovery(lib, op.RecoveryID))
+		}
 		return nil, err
 	}
 	switch act {
@@ -159,8 +173,10 @@ func (s *Store) Apply(b *Batch, item *Item, lib *calibre.Library, act Action, ta
 		if err == nil {
 			target, err = lib.Book(id)
 		}
-	case AddFormat, Replace:
+	case AddFormat:
 		err = lib.PutBatchFormat(target, source, before, s.Backup(b, item))
+	case Replace:
+		err = lib.PutVerifiedBatchFormat(target, source, before, s.Backup(b, item), item.Digest, item.Size)
 	}
 	if err != nil {
 		problem := "write"
@@ -171,6 +187,9 @@ func (s *Store) Apply(b *Batch, item *Item, lib *calibre.Library, act Action, ta
 			state = Failed
 		}
 		return nil, errors.Join(err, s.RecordError(b, item, state, problem, err))
+	}
+	if err := s.commitFormatRecovery(lib, op.RecoveryID); err != nil {
+		return nil, err
 	}
 	if err := s.finish(b, item, target, act); err != nil {
 		return nil, err
@@ -198,6 +217,9 @@ func (s *Store) finish(b *Batch, item *Item, book *calibre.Book, act Action) err
 
 // Recover records writes that reached Calibre before the batch checkpoint.
 func (s *Store) Recover(b *Batch, lib *calibre.Library) error {
+	if b.RecordOnly {
+		return nil
+	}
 	for n := range b.Items {
 		if _, err := s.recoverItem(b, &b.Items[n], lib); err != nil {
 			return err
@@ -243,6 +265,20 @@ func (s *Store) recoverItem(b *Batch, item *Item, lib *calibre.Library) (bool, e
 		foundFormat = true
 		hash, size, err := calibre.FileFingerprint(file.Path)
 		if op.Action == Replace && err == nil && hash == op.Before {
+			if op.RecoveryID != "" {
+				snapshot, err := s.LoadRecovery(lib, op.RecoveryID)
+				if err != nil {
+					return false, err
+				}
+				if snapshot.State == RecoveryApplied || snapshot.State == RecoveryRestored {
+					// The replacement had finished and its snapshot was used
+					// before the import batch could acknowledge the result.
+					return true, s.finish(b, item, book, op.Action)
+				}
+				if err := s.CancelRecovery(lib, op.RecoveryID); err != nil {
+					return false, err
+				}
+			}
 			item.Intent = nil
 			_ = os.Remove(s.Backup(b, item))
 			return false, s.Save(b)
@@ -251,9 +287,18 @@ func (s *Store) recoverItem(b *Batch, item *Item, lib *calibre.Library) (bool, e
 			continue
 		}
 		if file.Size != size {
-			if err := lib.FormatRewritten(book.ID, item.Format, size); err != nil {
+			var err error
+			if op.RecoveryID != "" {
+				err = lib.ConfirmBatchReplacement(book, item.Format, hash, size)
+			} else {
+				err = lib.FormatRewritten(book.ID, item.Format, size)
+			}
+			if err != nil {
 				return false, err
 			}
+		}
+		if err := s.commitFormatRecovery(lib, op.RecoveryID); err != nil {
+			return false, err
 		}
 		return true, s.finish(b, item, book, op.Action)
 	}

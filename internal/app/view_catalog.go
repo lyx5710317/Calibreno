@@ -89,6 +89,12 @@ func (a *App) catalogToolbar(c *ui.Context) {
 	if !a.detailShown() {
 		right += c.TitleBar().Right
 	}
+	width := a.mainBox.Bounds(c).W
+	compact := width > 0 && width < 540
+	left, gap := float32(theme.Space32), float32(theme.Space8)
+	if compact {
+		left, gap = theme.Space16, theme.Space4
+	}
 	p := a.catalogByID(a.cp.id)
 	title, sub := locales.CatalogTitleDefault(), ""
 	if n := len(a.cp.path); n > 0 {
@@ -100,13 +106,20 @@ func (a *App) catalogToolbar(c *ui.Context) {
 			sub += " · " + u.Host
 		}
 	}
-	ui.Row(c).Height(theme.ToolbarHeight).Padding(0, right, 0, theme.Space32).Gap(theme.Space8).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c).Height(theme.ToolbarHeight).Padding(0, right, 0, left).Gap(gap).AlignItems(ui.Center).DragWindow().Children(func() {
 		ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontWeight(600).FontSize(22).LetterSpacing(-0.4).SingleLine()
-			if sub != "" {
+			ui.Text(c, title).FontWeight(600).FontSize(22).LetterSpacing(-0.4).SingleLine().Shrink(1)
+			if sub != "" && !compact {
 				ui.Text(c, sub).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary).SingleLine()
 			}
 		})
+		if fs := a.curFeed(); fs != nil && fs.hasBooks {
+			mode := a.settings.OPDS.BookView()
+			if selected := bookViewToggle(c, mode); selected != mode {
+				a.settings.OPDS.SetBookView(selected)
+				a.saveSettings()
+			}
+		}
 		if widgets.IconButton(c, icons.Settings, locales.CatalogSettingsTooltip(), false).Clicked() {
 			a.openSettings(sectionOPDS)
 		}
@@ -115,8 +128,17 @@ func (a *App) catalogToolbar(c *ui.Context) {
 		a.agentsButton(c)
 		a.pluginsButton(c)
 		if p != nil {
-			ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
-			if widgets.Button(c, widgets.Secondary, icons.Refresh, locales.CatalogRefresh()).Clicked() {
+			label := locales.CatalogRefresh()
+			if compact {
+				label = ""
+			} else {
+				ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
+			}
+			refresh := widgets.Button(c, widgets.Secondary, icons.Refresh, label).Label(locales.CatalogRefresh()).Tooltip(locales.CatalogRefresh())
+			if compact {
+				refresh.Width(theme.ControlM).Padding(0)
+			}
+			if refresh.Clicked() {
 				a.retryFeed()
 			}
 		}
@@ -166,17 +188,7 @@ func (a *App) catalogContent(c *ui.Context) {
 		}
 		a.catalogNextPage(c, fs)
 	default:
-		native := a.cp.native
-		ui.Scroll(c).Grow(1).MinHeight(0).Padding(0, theme.Space24, theme.Space24, theme.Space24).Gap(theme.Space4).AlignItems(ui.Stretch).Children(func() {
-			for i, item := range fs.items {
-				if item.nav != nil {
-					a.catalogEntry(c.Key(i), item.entry, item.nav, native)
-				} else {
-					a.resultRow(c.Key(i), p, item.result)
-				}
-			}
-			a.catalogNextPage(c, fs)
-		})
+		a.catalogResults(c, p, fs)
 	}
 }
 

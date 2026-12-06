@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"net/textproto"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"dalibre/internal/calibre"
 	"dalibre/internal/email"
 	"dalibre/internal/settings"
+	"dalibre/internal/taskhistory"
 )
 
 // Emailing books to Kindles (Figma "26 · Send to Kindle by email"): a
@@ -166,6 +169,10 @@ func kindleMessage(lib *calibre.Library, b *calibre.Book, to string) (m email.Me
 // emailBooks emails the library's books of ids to Kindle k, each in its
 // own email, in the sidebar's busy row, which can stop it.
 func (a *App) emailBooks(k settings.Kindle, ids []int64) {
+	a.emailBooksAttempt(k, ids, "")
+}
+
+func (a *App) emailBooksAttempt(k settings.Kindle, ids []int64, previous string) {
 	lib := a.lib
 	if lib == nil || a.busy != "" || a.loading {
 		return
@@ -181,20 +188,43 @@ func (a *App) emailBooks(k settings.Kindle, ids []int64) {
 	}
 	name, to := kindleName(k), strings.TrimSpace(k.Address)
 	conf, store, known, pw := a.settings.Email, a.secrets, a.emailEdit.pwLoaded, a.emailEdit.pw
+	task, err := a.beginTransferHistory(lib, "kindle_email", kindleEmailTarget(conf, to), kindleEmailLabel(k), "desktop", previous, transferHistoryItems(books))
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.EmailSending(name), 0, len(books), cancel
 	a.run(func() {
 		var msgs []email.Message
+		var files []taskhistory.Result
+		var indices []int
 		var noFormat, tooBig []string
-		for _, b := range books {
+		for i, b := range books {
 			m, nf, big := kindleMessage(lib, b, to)
 			switch {
 			case nf:
 				noFormat = append(noFormat, b.Title)
+				task.finish(i, taskhistory.Failed, "", "", "no_format")
 			case big:
 				tooBig = append(tooBig, b.Title)
+				task.finish(i, taskhistory.Failed, "", "", "too_large")
 			default:
-				msgs = append(msgs, m)
+				format := strings.ToUpper(strings.TrimPrefix(filepath.Ext(m.Attachment.Name), "."))
+				data := taskhistory.Result{State: taskhistory.Queued, Format: format, SourceFormat: format}
+				if task.id != "" {
+					digest, size, err := calibre.FileFingerprint(m.Attachment.Path)
+					if err != nil {
+						task.finish(i, taskhistory.Failed, format, format, "unreadable")
+						continue
+					}
+					data.Fingerprint, data.Size = digest, size
+					if !task.update(i, data) {
+						continue
+					}
+				}
+				msgs, files = append(msgs, m), append(files, data)
+				indices = append(indices, i)
 			}
 		}
 		a.post(func() { a.busyTotal = len(msgs) })
@@ -202,8 +232,31 @@ func (a *App) emailBooks(k settings.Kindle, ids []int64) {
 		var err error
 		if len(msgs) > 0 {
 			srv := emailServer(conf, emailPassword(store, known, pw))
-			n, err = email.Send(ctx, srv, msgs, func(done int) { a.post(func() { a.busyDone = done }) })
+			n, err = email.SendTracked(ctx, srv, msgs, func(i int) error {
+				data := files[i]
+				if !task.sendingFingerprint(indices[i], data.SourceFormat, data.Format, data.Fingerprint, data.Size) {
+					return errors.New("could not prepare the mail transfer")
+				}
+				return nil
+			}, func(done int) {
+				task.finish(indices[done-1], taskhistory.Submitted, "", "", "")
+				a.post(func() { a.busyDone = done })
+			})
+			if err != nil && n < len(indices) && !task.finished[indices[n]] {
+				state, detail := taskhistory.Failed, "connection"
+				var response *textproto.Error
+				switch {
+				case errors.Is(err, email.ErrSubmissionUnknown):
+					state, detail = taskhistory.Review, "transfer"
+				case errors.Is(err, context.Canceled):
+					state, detail = taskhistory.Canceled, "interrupted_before_send"
+				case errors.As(err, &response):
+					detail = "rejected"
+				}
+				task.finish(indices[n], state, "", "", detail)
+			}
 		}
+		task.finishRemaining(ctx.Err() != nil)
 		cancel()
 		a.post(func() {
 			a.busy, a.busyStop = "", nil

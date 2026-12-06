@@ -29,10 +29,23 @@ type LibraryDuplicateReport struct {
 }
 
 type libraryScanFile struct {
-	bookID int64
-	format string
-	path   string
-	info   os.FileInfo
+	bookID       int64
+	format, path string
+	recordedSize int64
+	info         os.FileInfo
+	err          error
+}
+
+type libraryScanBook struct {
+	id                        int64
+	path, title, author, isbn string
+	hasCover, hasFormats      bool
+}
+
+type libraryScanSnapshot struct {
+	files     []libraryScanFile
+	books     []libraryScanBook
+	bookCount int
 }
 
 type libraryScanSize struct {
@@ -42,7 +55,7 @@ type libraryScanSize struct {
 
 // BookWithFormatFingerprint checks bytes even for a title whose metadata was edited.
 func (l *Library) BookWithFormatFingerprint(ctx context.Context, format, digest string, bytes int64) (*Book, error) {
-	files, _, err := l.libraryScanFiles(ctx)
+	snapshot, err := l.readLibraryScanSnapshot(ctx, false)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +64,7 @@ func (l *Library) BookWithFormatFingerprint(ctx context.Context, format, digest 
 		return nil, err
 	}
 	defer root.Close()
-	for _, file := range files {
+	for _, file := range snapshot.files {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -81,10 +94,7 @@ func (l *Library) BookWithFormatFingerprint(ctx context.Context, format, digest 
 // within a single format without changing the library. Progress counts
 // format records, including any that cannot be inspected.
 func (l *Library) ScanDuplicates(ctx context.Context, progress func(done, total int)) (LibraryDuplicateReport, error) {
-	if err := ctx.Err(); err != nil {
-		return LibraryDuplicateReport{}, err
-	}
-	files, books, err := l.libraryScanFiles(ctx)
+	snapshot, err := l.readLibraryScanSnapshot(ctx, false)
 	if err != nil {
 		return LibraryDuplicateReport{}, err
 	}
@@ -94,107 +104,155 @@ func (l *Library) ScanDuplicates(ctx context.Context, progress func(done, total 
 	}
 	defer root.Close()
 
+	report := LibraryDuplicateReport{BooksScanned: snapshot.bookCount, FilesScanned: len(snapshot.files)}
+	groups, err := inspectLibraryFormats(ctx, root, snapshot.files, progress, func(file libraryScanFile, err error) {
+		if err != nil {
+			ref := file.path
+			if ref == "" {
+				ref = fmt.Sprintf("#%d", file.bookID)
+			}
+			report.Unreadable = append(report.Unreadable, ref)
+		}
+	})
+	if err != nil {
+		return LibraryDuplicateReport{}, err
+	}
+	report.Groups = groups
+	return report, nil
+}
+
+var errLibraryScanNonRegular = errors.New("the library path is not a regular file")
+
+// inspectLibraryFormats verifies the actual files and reads their content
+// only when their format and on-disk size make an exact match possible.
+func inspectLibraryFormats(ctx context.Context, root *os.Root, files []libraryScanFile, progress func(done, total int), inspected func(libraryScanFile, error)) ([]LibraryDuplicateGroup, error) {
 	if progress != nil {
 		progress(0, len(files))
 	}
-	// Calibre may retain an outdated size in metadata.db after a file edit.
-	// Stat the actual files before deciding which files need to be hashed.
 	sizeCounts := make(map[libraryScanSize]int)
 	for i := range files {
 		if err := ctx.Err(); err != nil {
-			return LibraryDuplicateReport{}, err
+			return nil, err
 		}
 		file := &files[i]
 		if file.path == "" {
+			file.err = ErrLibraryFileOutside
 			continue
 		}
-		info, err := root.Stat(file.path)
-		if err != nil || !info.Mode().IsRegular() {
+		file.info, file.err = root.Stat(file.path)
+		if file.err != nil {
 			continue
 		}
-		file.info = info
-		sizeCounts[libraryScanSize{file.format, info.Size()}]++
+		if !file.info.Mode().IsRegular() {
+			file.err = errLibraryScanNonRegular
+			continue
+		}
+		sizeCounts[libraryScanSize{file.format, file.info.Size()}]++
 	}
 	type matchKey struct {
 		libraryScanSize
 		sum [sha256.Size]byte
 	}
 	matches := make(map[matchKey][]int64)
-	report := LibraryDuplicateReport{BooksScanned: books, FilesScanned: len(files)}
 	for i, file := range files {
 		if err := ctx.Err(); err != nil {
-			return LibraryDuplicateReport{}, err
+			return nil, err
 		}
-		if file.info == nil {
-			ref := file.path
-			if ref == "" {
-				ref = fmt.Sprintf("#%d", file.bookID)
-			}
-			report.Unreadable = append(report.Unreadable, ref)
-		} else {
+		err := file.err
+		if err == nil {
 			size := libraryScanSize{file.format, file.info.Size()}
 			hash := sizeCounts[size] > 1
-			sum, err := scanLibraryFile(ctx, root, file, hash)
+			sum, scanErr := scanLibraryFile(ctx, root, file, hash)
 			if ctx.Err() != nil {
-				return LibraryDuplicateReport{}, ctx.Err()
+				return nil, ctx.Err()
 			}
-			if err != nil {
-				report.Unreadable = append(report.Unreadable, file.path)
-			} else if hash {
+			err = scanErr
+			if errors.Is(err, os.ErrNotExist) {
+				err = ErrBookChanged
+			}
+			if err == nil && hash {
 				key := matchKey{size, sum}
 				matches[key] = append(matches[key], file.bookID)
 			}
 		}
+		inspected(file, err)
 		if progress != nil {
 			progress(i+1, len(files))
 		}
 	}
+	var groups []LibraryDuplicateGroup
 	for key, ids := range matches {
 		// The snapshot is ordered by book ID. A group represents distinct books.
 		ids = slices.Compact(ids)
 		if len(ids) > 1 {
-			report.Groups = append(report.Groups, LibraryDuplicateGroup{BookIDs: ids, Format: key.format})
+			groups = append(groups, LibraryDuplicateGroup{BookIDs: ids, Format: key.format})
 		}
 	}
-	slices.SortFunc(report.Groups, func(a, b LibraryDuplicateGroup) int {
+	slices.SortFunc(groups, func(a, b LibraryDuplicateGroup) int {
 		if order := cmp.Compare(a.Format, b.Format); order != 0 {
 			return order
 		}
 		return slices.Compare(a.BookIDs, b.BookIDs)
 	})
 	if err := ctx.Err(); err != nil {
-		return LibraryDuplicateReport{}, err
+		return nil, err
 	}
-	return report, nil
+	return groups, nil
 }
 
-// Release the database rows before checking any files or notifying callers.
-func (l *Library) libraryScanFiles(ctx context.Context) ([]libraryScanFile, int, error) {
-	rows, err := l.db.QueryContext(ctx, "SELECT b.id, b.path, d.id, d.format, d.name "+
-		"FROM books b LEFT JOIN data d ON d.book = b.id ORDER BY b.id, d.format, d.id")
+// readLibraryScanSnapshot releases the database rows before any file
+// checks or progress callbacks run.
+func (l *Library) readLibraryScanSnapshot(ctx context.Context, includeMetadata bool) (libraryScanSnapshot, error) {
+	columns := "b.id, b.path, d.id, d.format, d.name, d.uncompressed_size"
+	if includeMetadata {
+		columns += `, b.has_cover, b.title, (
+			SELECT a.name FROM books_authors_link l JOIN authors a ON a.id = l.author
+			WHERE l.book = b.id AND length(trim(a.name)) > 0 AND lower(trim(a.name)) != 'unknown'
+			ORDER BY l.id LIMIT 1
+		), (SELECT i.val FROM identifiers i WHERE i.book = b.id AND lower(i.type) = 'isbn' ORDER BY i.id LIMIT 1)`
+	}
+	rows, err := l.db.QueryContext(ctx, "SELECT "+columns+
+		" FROM books b LEFT JOIN data d ON d.book = b.id ORDER BY b.id, d.format, d.id")
 	if err != nil {
-		return nil, 0, err
+		return libraryScanSnapshot{}, err
 	}
 	defer rows.Close()
-	var files []libraryScanFile
+	var snapshot libraryScanSnapshot
 	var previous int64
-	books := 0
 	for rows.Next() {
 		var id int64
 		var dir, format, name sql.NullString
-		var dataID sql.NullInt64
-		if err := rows.Scan(&id, &dir, &dataID, &format, &name); err != nil {
-			return nil, 0, err
+		var dataID, size sql.NullInt64
+		var hasCover sql.NullBool
+		var title, author, isbn sql.NullString
+		dest := []any{&id, &dir, &dataID, &format, &name, &size}
+		if includeMetadata {
+			dest = append(dest, &hasCover, &title, &author, &isbn)
 		}
-		if books == 0 || id != previous {
-			previous, books = id, books+1
+		if err := rows.Scan(dest...); err != nil {
+			return libraryScanSnapshot{}, err
+		}
+		if snapshot.bookCount == 0 || id != previous {
+			previous, snapshot.bookCount = id, snapshot.bookCount+1
+			if includeMetadata {
+				snapshot.books = append(snapshot.books, libraryScanBook{
+					id: id, path: dir.String, title: title.String, author: author.String,
+					isbn: isbn.String, hasCover: hasCover.Bool, hasFormats: dataID.Valid,
+				})
+			}
 		}
 		if dataID.Valid {
-			path := libraryScanPath(dir.String, name.String, format.String)
-			files = append(files, libraryScanFile{bookID: id, format: strings.ToUpper(format.String), path: path})
+			recordedSize := int64(-1)
+			if size.Valid {
+				recordedSize = size.Int64
+			}
+			snapshot.files = append(snapshot.files, libraryScanFile{
+				bookID: id, format: strings.ToUpper(format.String),
+				path: libraryScanPath(dir.String, name.String, format.String), recordedSize: recordedSize,
+			})
 		}
 	}
-	return files, books, rows.Err()
+	return snapshot, rows.Err()
 }
 
 func libraryScanPath(dir, name, format string) string {

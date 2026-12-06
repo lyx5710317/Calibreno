@@ -316,6 +316,12 @@ func (d *Device) localFile(lpath string) (string, func()) {
 // records them in metadata.calibre with their metadata and a thumbnail of
 // their cover. A book already at that place is replaced.
 func (d *Device) Send(ctx context.Context, uploads []device.Upload, progress func(done int)) ([]device.Book, error) {
+	return d.SendTracked(ctx, uploads, progress, nil, nil)
+}
+
+// SendTracked reports each file separately from the final device index
+// update. A false start skips a book before anything is copied.
+func (d *Device) SendTracked(ctx context.Context, uploads []device.Upload, progress func(done int), start func(index int) bool, finish func(index int, err error)) ([]device.Book, error) {
 	d.work.Lock()
 	defer d.work.Unlock()
 	prefix := 0
@@ -330,9 +336,18 @@ func (d *Device) Send(ctx context.Context, uploads []device.Upload, progress fun
 			errs = append(errs, err)
 			break
 		}
+		if start != nil && !start(i) {
+			if progress != nil {
+				progress(i + 1)
+			}
+			continue
+		}
 		b, err := d.sendOne(ctx, up, prefix, batch)
+		if finish != nil {
+			finish(i, err)
+		}
 		if err != nil {
-			errs = append(errs, &SendError{Title: up.Book.Title, Err: err})
+			errs = append(errs, &SendError{Title: up.Book.Title, Index: i, Err: err})
 		} else {
 			sent = append(sent, b)
 			batch[strings.ToLower(b.LPath)] = b
@@ -375,6 +390,7 @@ func (d *Device) Send(ctx context.Context, uploads []device.Upload, progress fun
 // SendError is a file that couldn't be sent.
 type SendError struct {
 	Title string
+	Index int // zero-based index in the submitted batch
 	Err   error
 }
 

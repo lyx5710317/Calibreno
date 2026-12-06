@@ -21,6 +21,7 @@ import (
 	"dalibre/internal/catalog"
 	"dalibre/internal/device"
 	"dalibre/internal/device/kindle"
+	"dalibre/internal/taskhistory"
 )
 
 // Readers plugged in (USB mass storage today; MTP and other kinds later,
@@ -554,6 +555,10 @@ func (a *App) ShutdownUSBTransfer() {
 // and cover. For a Kindle that takes none of a book's formats, an EPUB
 // can be converted to a temporary AZW3 for this transfer.
 func (a *App) sendToReader(d device.Device, ids []int64) {
+	a.sendToReaderAttempt(d, ids, "")
+}
+
+func (a *App) sendToReaderAttempt(d device.Device, ids []int64, previous string) {
 	lib := a.lib
 	if lib == nil || d == nil || a.dev == nil || a.dev.busy != "" || a.busy != "" || a.loading {
 		return
@@ -570,12 +575,20 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 	if len(books) == 0 {
 		return
 	}
-	name := d.Info().Name
+	info := d.Info()
+	name := info.Name
+	task, err := a.beginTransferHistory(lib, "kindle_usb", usbHistoryTargetID(info.ID, name), name, "desktop", previous, transferHistoryItems(books))
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	converter := a.kindleConverter
 	canConvert := converter != nil && d.Info().Kind == "kindle" && slices.Contains(d.Formats(), "AZW3")
 	ctx, job := a.beginUSBTransfer(d, len(books))
 	a.run(func() {
 		var ups []device.Upload
+		var indices []int
+		var sources, sourceFormats []string
 		var workdirs []string
 		var unreadable, warnings []string
 		type conversionFailure struct {
@@ -583,7 +596,7 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 			err   error
 		}
 		var failures []conversionFailure
-		for _, b := range books {
+		for i, b := range books {
 			if ctx.Err() != nil {
 				break
 			}
@@ -595,8 +608,14 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 			up, ok := readerUpload(lib, b, format)
 			if !ok {
 				unreadable = append(unreadable, b.Title)
+				detail := "unreadable"
+				if format == "" {
+					detail = "no_format"
+				}
+				task.finish(i, taskhistory.Failed, format, "", detail)
 				continue
 			}
+			source := up.File
 			if convert {
 				a.post(func() { a.busy = locales.DeviceKindleConverting(b.Title) })
 				work, err := os.MkdirTemp("", "calibreno-azw3-")
@@ -610,6 +629,7 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 				}
 				if err != nil {
 					failures = append(failures, conversionFailure{b.Title, err})
+					task.finish(i, taskhistory.Failed, format, "AZW3", "conversion")
 					continue
 				}
 				if warned {
@@ -617,13 +637,39 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 				}
 			}
 			ups = append(ups, up)
+			indices = append(indices, i)
+			sources, sourceFormats = append(sources, source), append(sourceFormats, format)
 		}
 		var sent []device.Book
 		var err error
 		if ctx.Err() == nil && len(ups) > 0 {
-			a.post(func() { a.busy, a.busyTotal = locales.DeviceSending(name), len(ups) })
-			sent, err = d.Send(ctx, ups, func(n int) { a.post(func() { a.busyDone = n }) })
+			start := func(i int) bool {
+				output := strings.ToUpper(strings.TrimPrefix(filepath.Ext(ups[i].File), "."))
+				return task.sending(indices[i], sources[i], sourceFormats[i], output)
+			}
+			progress := func(n int) { a.post(func() { a.busyDone = n }) }
+			if tracked, ok := d.(trackedUSBUpload); ok {
+				a.post(func() { a.busy, a.busyTotal = locales.DeviceSending(name), len(ups) })
+				sent, err = tracked.SendTracked(ctx, ups, progress, start, func(i int, err error) {
+					task.complete(indices[i], usbHistoryResult(err))
+				})
+				task.noteUSBIndexFailure(ups, indices, sent, err)
+			} else {
+				ready := 0
+				for i, up := range ups {
+					if start(i) {
+						ups[ready], indices[ready] = up, indices[i]
+						ready++
+					}
+				}
+				if ready > 0 {
+					a.post(func() { a.busy, a.busyTotal = locales.DeviceSending(name), ready })
+					sent, err = d.Send(ctx, ups[:ready], progress)
+					task.finishUSB(ups[:ready], indices[:ready], sent, err)
+				}
+			}
 		}
+		task.finishRemaining(ctx.Err() != nil)
 		for _, work := range workdirs {
 			_ = os.RemoveAll(work)
 		}

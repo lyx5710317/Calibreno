@@ -142,6 +142,9 @@ func (a *App) welcomeContent(c *ui.Context) {
 	if a.conversionEnabled() && darkButton(c, icons.Replace, locales.ConversionLocal(), false).Clicked() {
 		a.chooseLocalConversion()
 	}
+	if a.conversionEnabled() {
+		a.jobsButton(c.Key("local-task-history"))
+	}
 
 	w := &a.welcome
 	switch {

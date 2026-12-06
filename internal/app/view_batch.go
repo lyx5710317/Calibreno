@@ -22,7 +22,11 @@ func (a *App) batchToolbar(c *ui.Context) {
 		ui.Text(c, locales.BatchInbox()).FontSize(22).FontWeight(600).Grow(1).SingleLine()
 		if b.active != nil && b.mode != batchOverview {
 			if widgets.Button(c, widgets.Secondary, nil, locales.BatchBack()).Disabled(b.work).Clicked() {
-				b.mode = batchOverview
+				if b.active.RecordOnly {
+					a.openBatches()
+				} else {
+					b.mode = batchOverview
+				}
 			}
 		}
 		if b.mode == batchOverview && b.active != nil {
@@ -243,6 +247,9 @@ func (a *App) batchItems(c *ui.Context, all bool) {
 			}
 			ui.Text(key, item.Format).Width(55).FontSize(12).TextColor(pal().TextTertiary)
 			ui.Text(key, batchItemStatus(item)).Width(112).FontSize(13)
+			if a.batch.active.RecordOnly {
+				return
+			}
 			disabled := a.batch.work || a.batch.loading
 			switch {
 			case item.State == batch.Review:
@@ -445,7 +452,9 @@ func batchText(value string) string {
 func (a *App) batchResultView(c *ui.Context) {
 	s := a.batch.active.Summary()
 	batchHeading(c, locales.BatchResults(), batchSource(s.Source))
-	if s.Pending() == 0 {
+	if s.RecordOnly && s.Failed > 0 {
+		batchNotice(c, icons.Alert, locales.TaskHistoryBatchErrors(groupDigits(s.Failed)), pal().Warning)
+	} else if s.Pending() == 0 {
 		batchNotice(c, icons.CheckCircle, locales.BatchComplete(), pal().Success)
 	} else {
 		batchNotice(c, icons.Clock, locales.BatchPendingCount(s.Pending()), pal().Warning)
@@ -471,8 +480,13 @@ func (a *App) batchResultView(c *ui.Context) {
 		})
 	})
 	ui.Row(c).Gap(theme.Space8).Children(func() {
-		if widgets.Button(c, widgets.Secondary, nil, locales.BatchBack()).Clicked() {
-			a.batch.mode = batchOverview
+		if !s.RecordOnly {
+			if widgets.Button(c, widgets.Secondary, nil, locales.BatchBack()).Clicked() {
+				a.batch.mode = batchOverview
+			}
+			if widgets.Button(c, widgets.Secondary, nil, locales.BatchRecoveryTitle()).Disabled(a.busy != "" || a.batch.work || a.batch.loading).Clicked() {
+				a.openBatchRecovery(s.ID)
+			}
 		}
 		if widgets.Button(c, widgets.Primary, icons.Library, locales.CommonLibrary()).Clicked() {
 			a.page = pageLibrary

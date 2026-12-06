@@ -13,6 +13,7 @@ import (
 	"dalibre/internal/calibre"
 	"dalibre/internal/mcp"
 	"dalibre/internal/smartdevice"
+	"dalibre/internal/taskhistory"
 	"dalibre/internal/weread"
 )
 
@@ -145,6 +146,24 @@ func (h mcpHost) SendBooks(ctx context.Context, req mcp.TransferRequest, report 
 		for i, id := range req.BookIDs {
 			books[i] = a.byID[id]
 		}
+		items := transferHistoryItems(books)
+		for i, id := range req.BookIDs {
+			if items[i].BookID == 0 {
+				items[i].BookID, items[i].Title = id, transferMissingBookLabel(id)
+			}
+		}
+		targetID := target.info.Kind
+		if target.reader != nil {
+			info := target.reader.Info()
+			targetID = usbHistoryTargetID(info.ID, info.Name)
+		} else if target.address != "" {
+			targetID = transferTargetID(target.address)
+		}
+		historyTask, err := a.beginTransferHistory(a.lib, target.info.Kind, targetID, target.info.Name, "mcp", "", items)
+		if err != nil {
+			finished <- err
+			return
+		}
 		jobCtx, cancel := context.WithCancel(ctx)
 		run := &mcpTransferRun{cancel: cancel, done: make(chan struct{})}
 		a.mcpTransfers.active = run
@@ -158,7 +177,7 @@ func (h mcpHost) SendBooks(ctx context.Context, req mcp.TransferRequest, report 
 			a.weRead.busy, a.weRead.cancel, a.weRead.done = true, cancel, run.done
 			a.weRead.status = weread.StatusSending
 		}
-		work := mcpTransferWork{lib: a.lib, target: target, booxSend: a.readingTransfers.send, client: client, history: history}
+		work := mcpTransferWork{lib: a.lib, target: target, booxSend: a.readingTransfers.send, client: client, history: history, record: historyTask}
 		a.run(func() {
 			err := a.sendMCPTransfer(jobCtx, &work, run, device, req, books, report)
 			cancel()
@@ -187,6 +206,7 @@ type mcpTransferWork struct {
 	booxSend   func(context.Context, string, string, string, string) (boox.Outcome, error)
 	client     weReadClient
 	history    *weread.History
+	record     *transferHistory
 	lastBook   *calibre.Book
 	lastWeRead weReadResult
 }
@@ -205,7 +225,16 @@ func (a *App) sendMCPTransfer(ctx context.Context, work *mcpTransferWork, run *m
 			result.Error = "The book is no longer in the library."
 		} else {
 			result.Title = book.Title
-			batchErr = work.sendBook(ctx, book, req.Format, &result)
+			batchErr = work.sendBook(ctx, book, req.Format, i, &result)
+		}
+		if !work.record.finished[i] {
+			state, detail := taskhistory.Failed, "book_changed"
+			if result.State == "skipped" {
+				state, detail = taskhistory.Skipped, "no_format"
+			} else if result.Format != "" {
+				detail = "unreadable"
+			}
+			work.record.finish(i, state, result.Format, result.Format, detail)
 		}
 		switch result.State {
 		case "confirmed":
@@ -232,6 +261,7 @@ func (a *App) sendMCPTransfer(ctx context.Context, work *mcpTransferWork, run *m
 		}
 	}
 
+	work.record.finishRemaining(ctx.Err() != nil)
 	a.post(func() {
 		a.mcpTransfers.active = nil
 		a.busy, a.busyDone, a.busyTotal, a.busyStop = "", 0, 0, nil
@@ -274,7 +304,7 @@ func (a *App) sendMCPTransfer(ctx context.Context, work *mcpTransferWork, run *m
 	return batchErr
 }
 
-func (w *mcpTransferWork) sendBook(ctx context.Context, book *calibre.Book, preferred string, result *mcp.TransferBookResult) error {
+func (w *mcpTransferWork) sendBook(ctx context.Context, book *calibre.Book, preferred string, index int, result *mcp.TransferBookResult) error {
 	current, err := w.lib.Book(book.ID)
 	if err != nil || current.UUID != book.UUID || !current.LastModified.Equal(book.LastModified) {
 		result.Error = "The book changed; find it again before sending."
@@ -294,7 +324,7 @@ func (w *mcpTransferWork) sendBook(ctx context.Context, book *calibre.Book, pref
 		return nil
 	}
 	if target.Kind == "weread" {
-		return w.sendWeReadBook(ctx, current, result)
+		return w.sendWeReadBook(ctx, current, index, result)
 	}
 
 	original, file, err := libraryFormatPaths(w.lib, current, format)
@@ -307,7 +337,12 @@ func (w *mcpTransferWork) sendBook(ctx context.Context, book *calibre.Book, pref
 		return err
 	}
 	if target.Kind == "boox" {
+		if !w.record.sending(index, file, format, format) {
+			result.Error = "Calibreno could not prepare the transfer."
+			return nil
+		}
 		outcome, err := w.booxSend(ctx, w.target.address, format, booxFileName(current, format, original), file)
+		w.record.complete(index, booxHistoryResult(outcome, err, format))
 		switch {
 		case err != nil:
 			result.Error = booxMessage(err)
@@ -329,12 +364,18 @@ func (w *mcpTransferWork) sendBook(ctx context.Context, book *calibre.Book, pref
 		return smartdevice.ErrGone
 	default:
 	}
+	if !w.record.sending(index, file, format, format) {
+		result.Error = "Calibreno could not prepare the transfer."
+		return nil
+	}
 	send := deviceBook(current, file, format)
 	send.Cover = coverFile(w.lib, current)
 	stop := context.AfterFunc(ctx, reader.Disconnect)
 	defer stop()
 	processed := false
-	n, err := reader.Send([]smartdevice.Book{send}, func(int) { processed = true })
+	n, err := reader.SendTracked([]smartdevice.Book{send}, func(int) { processed = true }, nil, func(_ int, err error) {
+		w.record.complete(index, wirelessHistoryResult(err))
+	})
 	if n == 1 {
 		result.State = "confirmed"
 		return nil
@@ -352,10 +393,11 @@ func (w *mcpTransferWork) sendBook(ctx context.Context, book *calibre.Book, pref
 	return nil
 }
 
-func (w *mcpTransferWork) sendWeReadBook(ctx context.Context, book *calibre.Book, result *mcp.TransferBookResult) error {
+func (w *mcpTransferWork) sendWeReadBook(ctx context.Context, book *calibre.Book, index int, result *mcp.TransferBookResult) error {
 	limit, cancel := context.WithTimeout(ctx, 85*time.Second)
 	defer cancel()
-	r := sendWeRead(limit, w.client, w.history, w.lib, book, "")
+	r := sendWeRead(limit, w.client, w.history, w.lib, book, "", w.record, index)
+	w.record.complete(index, weReadHistoryResult(r))
 	w.lastBook, w.lastWeRead = book, r
 	switch {
 	case r.duplicate != nil:

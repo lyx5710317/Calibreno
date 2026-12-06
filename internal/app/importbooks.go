@@ -209,7 +209,7 @@ func (a *App) runImport(b *batch.Batch, lib *calibre.Library, hooks, after []*pl
 
 func (a *App) retryImport(id string) {
 	lib, b := a.lib, a.batch.active
-	if b == nil || !a.beginBatchWork(locales.BatchImporting()) {
+	if b == nil || b.RecordOnly || !a.beginBatchWork(locales.BatchImporting()) {
 		return
 	}
 	hooks, after := a.importPlugins(), a.hookPlugins()

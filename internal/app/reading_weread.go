@@ -8,6 +8,7 @@ import (
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
+	"dalibre/internal/taskhistory"
 	"dalibre/internal/weread"
 )
 
@@ -154,11 +155,17 @@ func (a *App) startWeReadSend(request weReadRequest, approvedDigest string) {
 		a.weReadOutcomeToast(request, state.status, nil)
 		return
 	}
+	historyTask, err := a.beginTransferHistory(request.lib, "weread", "weread", locales.TransferWeRead(), "desktop", "", transferHistoryItems([]*calibre.Book{b}))
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	state.status = weread.StatusSending
 	a.busy = locales.WeReadSending()
 	client, history := state.client, state.history
 	a.runWeRead(85*time.Second, func(ctx context.Context) func() {
-		result := sendWeRead(ctx, client, history, request.lib, b, approvedDigest)
+		result := sendWeRead(ctx, client, history, request.lib, b, approvedDigest, historyTask, 0)
+		historyTask.complete(0, weReadHistoryResult(result))
 		return func() {
 			a.busy = ""
 			a.applyWeReadSendResult(request, history, result)
@@ -197,9 +204,10 @@ type weReadResult struct {
 	err        error
 	historyErr error
 	recorded   bool
+	recordID   string
 }
 
-func sendWeRead(ctx context.Context, client weReadClient, history *weread.History, lib *calibre.Library, b *calibre.Book, approvedDigest string) weReadResult {
+func sendWeRead(ctx context.Context, client weReadClient, history *weread.History, lib *calibre.Library, b *calibre.Book, approvedDigest string, historyTask *transferHistory, index int) weReadResult {
 	_, file, err := libraryFormatPaths(lib, b, "EPUB")
 	if err != nil {
 		return weReadResult{status: weread.StatusFailed, err: err}
@@ -214,9 +222,20 @@ func sendWeRead(ctx context.Context, client weReadClient, history *weread.Histor
 	if err := ctx.Err(); err != nil {
 		return weReadResult{status: weread.StatusFailed, err: err}
 	}
+	if !historyTask.sendingFingerprint(index, "EPUB", "EPUB", digest, 0) {
+		return weReadResult{status: weread.StatusFailed}
+	}
 	record, err := history.Begin(b.Title, digest)
 	if err != nil {
 		return weReadResult{status: weread.StatusManual, historyErr: err}
+	}
+	// Link both durable records before submitting to WeRead. An interrupted
+	// upload can then be confirmed from the provider's history after restart.
+	if !historyTask.update(index, taskhistory.Result{State: taskhistory.Sending, ProviderID: record.ID}) {
+		historyErr := history.Finish(record.ID, weread.StatusFailed)
+		return weReadResult{
+			status: weread.StatusFailed, historyErr: historyErr, recorded: historyErr == nil, recordID: record.ID,
+		}
 	}
 	status, err := client.Send(ctx, file)
 	switch status {
@@ -225,7 +244,7 @@ func sendWeRead(ctx context.Context, client weReadClient, history *weread.Histor
 		status = weread.StatusPending
 	}
 	historyErr := history.Finish(record.ID, status)
-	return weReadResult{status: status, err: err, historyErr: historyErr, recorded: historyErr == nil}
+	return weReadResult{status: status, err: err, historyErr: historyErr, recorded: historyErr == nil, recordID: record.ID}
 }
 
 func (a *App) weReadOutcomeToast(request weReadRequest, status weread.Status, err error) {
@@ -267,6 +286,7 @@ func (a *App) confirmWeRead(id string) {
 				a.toastErrorSummary(state.historyErr, err)
 				return
 			}
+			a.updateConfirmedWeReadTask(id)
 			state.records, state.historyErr = history.Recent(), ""
 			lastResult := len(state.records) > 0 && state.records[0].ID == id
 			if state.duplicate != nil && state.duplicate.ID == id {

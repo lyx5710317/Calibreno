@@ -353,12 +353,52 @@ func TestSendWithoutFinalResponse(t *testing.T) {
 	if err := os.WriteFile(file, []byte("epub"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sent, err := s.Device().Send([]Book{{Path: file, Format: "EPUB", Title: "Book"}}, func(done int) {
+	var started, streamed bool
+	sent, err := s.Device().SendTracked([]Book{{Path: file, Format: "EPUB", Title: "Book"}}, func(done int) {
 		// The stream was written, but the reader has not answered the final request.
 		r.conn.Close()
+	}, func(index int) error {
+		started = index == 0
+		return nil
+	}, func(index int, err error) {
+		streamed = started && index == 0 && err == nil
 	})
-	if sent != 0 || !errors.Is(err, ErrGone) {
-		t.Fatalf("sent = %d, err = %v", sent, err)
+	if sent != 0 || !errors.Is(err, ErrGone) || !streamed {
+		t.Fatalf("sent = %d, err = %v, streamed = %t", sent, err, streamed)
+	}
+}
+
+func TestSendTrackedStopsBeforeUnrecordedBook(t *testing.T) {
+	s, _ := listen(t, Config{})
+	dialReader(t, s.Port(), &fakeReader{})
+	waitFor(t, "the reader to connect", func() bool { return s.Device() != nil })
+	reader := s.Device()
+	file := filepath.Join(t.TempDir(), "book.epub")
+	if err := os.WriteFile(file, []byte("epub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	recordError := errors.New("record failed")
+	streamed := 0
+	sent, err := reader.SendTracked([]Book{
+		{Path: file, Format: "EPUB", Title: "First"},
+		{Path: file, Format: "EPUB", Title: "Second"},
+	}, nil, func(i int) error {
+		if i == 1 {
+			return recordError
+		}
+		return nil
+	}, func(_ int, err error) {
+		if err == nil {
+			streamed++
+		}
+	})
+	if sent != 1 || !errors.Is(err, recordError) || streamed != 1 {
+		t.Fatalf("sent = %d, err = %v, streamed = %d", sent, err, streamed)
+	}
+	select {
+	case <-reader.Done():
+	default:
+		t.Fatal("reader left waiting for the second book of an interrupted batch")
 	}
 }
 

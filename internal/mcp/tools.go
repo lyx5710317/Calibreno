@@ -684,7 +684,7 @@ type addBooksOut struct {
 	Added      []Added   `json:"added"`
 	Duplicates []Held    `json:"duplicates,omitempty" jsonschema:"not added: add_format adds a file to the book the library has"`
 	Failed     []Failure `json:"failed,omitempty"`
-	Warnings   []string  `json:"warnings,omitempty" jsonschema:"file type plugins that failed on a file, which was added as it was"`
+	Warnings   []string  `json:"warnings,omitempty" jsonschema:"non-fatal messages about file processing or import history"`
 }
 
 type idsIn struct {
@@ -942,14 +942,26 @@ func (s *Server) addBooks(ctx context.Context, _ *sdk.CallToolRequest, in addBoo
 		}
 		files = append(files, p)
 	}
+	var record func([]ImportRecordItem) error
+	if recorder, ok := s.host.(ImportBatchRecorder); ok && len(files) > 0 {
+		record = recorder.ImportRecordWriter(lib)
+	}
+	var observed []ImportRecordItem
+	note := func(item ImportRecordItem) {
+		if record != nil {
+			observed = append(observed, item)
+		}
+	}
 	dups, _ := lib.Duplicates() // without it, every file is added
 	for _, f := range files {
 		if err := s.checkChange(ctx, lib, epoch); err != nil {
 			out.Failed = append(out.Failed, Failure{File: f, Error: err.Error()})
+			note(ImportRecordItem{File: f, State: ImportRecordFailed, Problem: "changed", Detail: err.Error()})
 			break
 		}
 		if err := checkFile(lib, f); err != nil {
 			out.Failed = append(out.Failed, Failure{File: f, Error: err.Error()})
+			note(ImportRecordItem{File: f, State: ImportRecordFailed, Problem: "read", Detail: err.Error()})
 			continue
 		}
 		file, done, warned := s.processImport(ctx, f)
@@ -959,18 +971,25 @@ func (s *Server) addBooks(ctx context.Context, _ *sdk.CallToolRequest, in addBoo
 			if d, _ := dups.Find(p); d != nil {
 				done()
 				out.Duplicates = append(out.Duplicates, Held{File: f, ID: d.Book.ID, Title: d.Book.Title, HasFormat: d.HasFormat, SameFile: d.SameFile})
+				state := ImportRecordHeld
+				if d.SameFile {
+					state = ImportRecordDuplicate
+				}
+				note(ImportRecordItem{File: f, Format: p.Format, State: state, Book: d.Book})
 				continue
 			}
 		}
 		if err := s.checkChange(ctx, lib, epoch); err != nil {
 			done()
 			out.Failed = append(out.Failed, Failure{File: f, Error: err.Error()})
+			note(ImportRecordItem{File: f, Format: p.Format, State: ImportRecordFailed, Problem: "changed", Detail: err.Error()})
 			break
 		}
 		id, err := lib.Add(p)
 		done()
 		if err != nil {
 			out.Failed = append(out.Failed, Failure{File: f, Error: err.Error()})
+			note(ImportRecordItem{File: f, Format: p.Format, State: ImportRecordFailed, Problem: "write", Detail: err.Error()})
 			continue
 		}
 		s.added(ctx, lib, id, p.Format, true)
@@ -978,10 +997,17 @@ func (s *Server) addBooks(ctx context.Context, _ *sdk.CallToolRequest, in addBoo
 			dups.Added(id, p.Metadata)
 		}
 		title := p.Metadata.Title
-		if b, err := lib.Book(id); err == nil {
-			title = b.Title
+		book, bookErr := lib.Book(id)
+		if bookErr == nil {
+			title = book.Title
 		}
 		out.Added = append(out.Added, Added{ID: id, Title: title, File: f})
+		note(ImportRecordItem{File: f, Format: p.Format, State: ImportRecordAdded, Book: book})
+	}
+	if len(observed) > 0 {
+		if err := record(observed); err != nil {
+			out.Warnings = append(out.Warnings, "Books were processed, but the import history could not be saved.")
+		}
 	}
 	if len(out.Added) > 0 {
 		s.host.Changed()

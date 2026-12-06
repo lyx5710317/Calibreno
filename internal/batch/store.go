@@ -77,6 +77,8 @@ type Intent struct {
 	Before string
 	// UUID identifies a new book even if the process exits immediately after the insert.
 	UUID string
+	// RecoveryID retains the durable preimage of this replacement.
+	RecoveryID string `json:",omitempty"`
 }
 
 type Item struct {
@@ -108,12 +110,13 @@ func (i Item) NeedsMetadata() bool {
 }
 
 type Batch struct {
-	ID      string
-	Library string
-	Source  string
-	Created time.Time
-	Items   []Item
-	Handoff *Handoff `json:",omitempty"`
+	ID         string
+	Library    string
+	Source     string
+	Created    time.Time
+	Items      []Item
+	Handoff    *Handoff `json:",omitempty"`
+	RecordOnly bool     `json:",omitempty"`
 }
 
 // Handoff persists the source and expected bytes alongside the destination library.
@@ -123,6 +126,7 @@ type Handoff struct {
 }
 
 type Summary struct {
+	RecordOnly                                                                                     bool `json:",omitempty"`
 	ID                                                                                             string
 	Source                                                                                         string
 	Created                                                                                        time.Time
@@ -133,7 +137,7 @@ type Summary struct {
 }
 
 func (b *Batch) Summary() Summary {
-	s := Summary{ID: b.ID, Source: b.Source, Created: b.Created}
+	s := Summary{ID: b.ID, Source: b.Source, Created: b.Created, RecordOnly: b.RecordOnly}
 	for _, item := range b.Items {
 		if item.State != Unsupported {
 			s.Files++
@@ -169,7 +173,12 @@ func (b *Batch) Summary() Summary {
 	return s
 }
 
-func (s Summary) Pending() int { return s.Waiting + s.Review + s.Metadata + s.Failed }
+func (s Summary) Pending() int {
+	if s.RecordOnly {
+		return 0
+	}
+	return s.Waiting + s.Review + s.Metadata + s.Failed
+}
 
 func (b *Batch) Item(id string) *Item {
 	for n := range b.Items {
@@ -195,6 +204,12 @@ func LibraryKey(lib *calibre.Library) string {
 }
 
 type Store struct {
+	recoveryMu   sync.Mutex
+	recoveryWork sync.Mutex
+	recoveryDir  string
+	recoveryOnce sync.Once
+	recoveryErr  error
+
 	root   string
 	memory bool
 	once   sync.Once

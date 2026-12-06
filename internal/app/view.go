@@ -145,7 +145,7 @@ func (a *App) shortcuts(c *ui.Context) {
 }
 
 func (a *App) anyDialog() bool {
-	return a.editOpen || a.deleteOpen || a.welcome.notLib.open || a.welcome.create.open || a.settingsOpen || a.errorDetailsOpen || a.consent != nil ||
+	return a.batchRecovery.open || a.healthOpen || a.editOpen || a.deleteOpen || a.welcome.notLib.open || a.welcome.create.open || a.settingsOpen || a.errorDetailsOpen || a.consent != nil ||
 		a.act.form != nil || a.act.review != nil || a.dev != nil && a.dev.remove.open ||
 		a.conversion != nil && (a.conversion.form.open || a.conversion.pdf.open)
 }
@@ -463,9 +463,6 @@ func (a *App) recentLibraryRow(x ui.MenuItemContent, root string) {
 }
 
 func (a *App) sidebarFooter(c *ui.Context) {
-	if a.busy == "" && len(a.downloads) == 0 {
-		return
-	}
 	ui.Column(c).Padding(0, theme.Space8, theme.Space12, theme.Space8).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() {
 		widgets.Hairline(c)
 		if a.busy != "" {
@@ -497,9 +494,7 @@ func (a *App) sidebarFooter(c *ui.Context) {
 				})
 			})
 		}
-		if len(a.downloads) > 0 {
-			a.jobsButton(c)
-		}
+		a.jobsButton(c)
 	})
 }
 
@@ -624,8 +619,16 @@ func (a *App) viewTitle() string {
 	return locales.MainNavAllBooks()
 }
 
-// viewToggle is the ViewToggle component for the book layout.
 func (a *App) viewToggle(c *ui.Context) {
+	mode := a.settings.BookView()
+	if selected := bookViewToggle(c, mode); selected != mode {
+		a.settings.SetBookView(selected)
+		a.saveSettings()
+	}
+}
+
+// bookViewToggle is the shared ViewToggle component for book layouts.
+func bookViewToggle(c *ui.Context, current settings.BookView) settings.BookView {
 	options := [...]struct {
 		mode  settings.BookView
 		label string
@@ -635,7 +638,6 @@ func (a *App) viewToggle(c *ui.Context) {
 		{settings.BookViewCover, locales.MainViewCover(), icons.BookOpen},
 		{settings.BookViewList, locales.MainViewList(), icons.List},
 	}
-	current := a.settings.BookView()
 	sel := 0
 	for i, option := range options {
 		if option.mode == current {
@@ -657,10 +659,7 @@ func (a *App) viewToggle(c *ui.Context) {
 			s.TextColor(fg).Children(func() { ui.Icon(c, option.icon).FontSize(16) })
 		}
 	})
-	if options[sel].mode != current {
-		a.settings.SetBookView(options[sel].mode)
-		a.saveSettings()
-	}
+	return options[sel].mode
 }
 
 // ---- Main content

@@ -36,6 +36,8 @@ func (a *App) dialogs(c *ui.Context) {
 	a.reviewDialog(c)
 	a.exportDialog(c)
 	a.conversionDialogs(c)
+	a.libraryHealthDialog(c)
+	a.batchRecoveryDialog(c)
 	a.errorDetailsDialog(c)
 }
 

@@ -397,9 +397,14 @@ func (a *App) resultsList(c *ui.Context, p *plugin.Plugin, collection string) {
 // resultRow is the ResultRow component: a book a source found, and what
 // can be done with it.
 func (a *App) resultRow(c *ui.Context, p *plugin.Plugin, r plugin.Result) {
+	a.resultRowWithCover(c, p, r, a.resultCover(p.Manifest.ID, r))
+}
+
+func (a *App) resultRowWithCover(c *ui.Context, p *plugin.Plugin, r plugin.Result, bmp *ui.Bitmap) {
 	src := p.Manifest.ID
 	sel := a.gb.selected != nil && a.gb.selected.source == src && a.gb.selected.result.ID == r.ID
-	row := ui.ButtonBase(c).Padding(theme.Space10, theme.Space12).Gap(theme.Space16).Radius(theme.RadiusMD).AlignItems(ui.Center).Label(r.Title)
+	row := ui.ButtonBase(c).Padding(theme.Space10, theme.Space12).Gap(theme.Space16).Radius(theme.RadiusMD).
+		AlignItems(ui.Center).Label(r.Title).AccessSelected(sel)
 	switch {
 	case sel:
 		row.Background(pal().Selected).Border(1, pal().BorderSelected)
@@ -407,7 +412,7 @@ func (a *App) resultRow(c *ui.Context, p *plugin.Plugin, r plugin.Result) {
 		row.Background(pal().Hover)
 	}
 	row.OnClick(func() { a.gbSelect(src, r) }).Children(func() {
-		coverOf(c, &calibre.Book{Title: r.Title, Authors: r.Authors}, a.resultCover(src, r), 40, 58, true)
+		coverOf(c, &calibre.Book{Title: r.Title, Authors: r.Authors}, bmp, 40, 58, true)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space2).Children(func() {
 			t := ui.Text(c, r.Title).FontSize(14).FontWeight(500).SingleLine()
 			if sel {

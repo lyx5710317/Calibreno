@@ -9,6 +9,24 @@ import (
 	"testing"
 )
 
+func TestFailedBatchFormatRollbackKeepsDisplacedFile(t *testing.T) {
+	dir := t.TempDir()
+	backup := filepath.Join(dir, "displaced.epub")
+	if err := os.WriteFile(backup, []byte("displaced format"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(dir, "book.epub")
+	if err := os.Mkdir(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := restoreBatchFormatBackup(backup, dst); !errors.Is(err, ErrBatchFormatRollback) {
+		t.Fatalf("rollback error = %v", err)
+	}
+	if content, err := os.ReadFile(backup); err != nil || string(content) != "displaced format" {
+		t.Fatalf("displaced copy = %q, %v", content, err)
+	}
+}
+
 func TestFailedMetadataRenameKeepsOriginalBookFolder(t *testing.T) {
 	lib, err := Create(filepath.Join(t.TempDir(), "Library"))
 	if err != nil {

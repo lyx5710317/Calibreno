@@ -17,6 +17,8 @@ import (
 type Settings struct {
 	Library string   `json:"library"`
 	Recent  []string `json:"recent"`
+	// RecoveryDirectory holds new recovery snapshots. Existing records retain their paths.
+	RecoveryDirectory string `json:"recoveryDirectory,omitempty"`
 	// LibraryIDs are the folders of the libraries opened, by their ids,
 	// for book links.
 	LibraryIDs map[string]string `json:"libraryIds,omitempty"`
@@ -191,10 +193,31 @@ type AppUpdates struct {
 // OPDS is what the user set up of OPDS. Passwords aren't here: they are
 // kept in the system's credential store.
 type OPDS struct {
-	Catalogs []*Catalog `json:"catalogs,omitempty"`
+	Catalogs     []*Catalog `json:"catalogs,omitempty"`
+	BookViewMode BookView   `json:"bookView,omitempty"`
 	// NotInGetBooks keeps catalogs out of Get books' sources.
 	NotInGetBooks bool  `json:"notInGetBooks,omitempty"`
 	Share         Share `json:"share,omitzero"`
+}
+
+// BookView returns the saved OPDS layout, defaulting to its existing list.
+func (o *OPDS) BookView() BookView {
+	switch o.BookViewMode {
+	case BookViewGrid, BookViewCover:
+		return o.BookViewMode
+	default:
+		return BookViewList
+	}
+}
+
+// SetBookView updates the layout for all OPDS catalogs on this client.
+func (o *OPDS) SetBookView(mode BookView) {
+	switch mode {
+	case BookViewGrid, BookViewCover:
+		o.BookViewMode = mode
+	default:
+		o.BookViewMode = ""
+	}
 }
 
 // Catalog is an OPDS catalog the user added.

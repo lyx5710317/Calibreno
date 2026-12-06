@@ -48,6 +48,7 @@ func inspectSupportedPlugin(path string) (*plugin.Manifest, error) {
 
 // download is a book coming from a configured OPDS catalog into the library.
 type download struct {
+	taskID      string
 	plugin      *plugin.Plugin
 	result      plugin.Result
 	format      string
@@ -507,43 +508,40 @@ func (a *App) uninstallPlugin(id string) {
 
 // downloadBook imports r as format from a configured OPDS catalog.
 func (a *App) downloadBook(p *plugin.Plugin, r plugin.Result, format string) {
+	a.startBookDownload(p, r, format, "")
+}
+
+func (a *App) startBookDownload(p *plugin.Plugin, r plugin.Result, format, previous string) {
 	lib := a.lib
 	if lib == nil || p == nil || p.Native() == nil {
 		return
 	}
+	task, err := a.startOPDSActivity(lib, p, r, format, "desktop", previous)
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &download{plugin: p, result: r, format: strings.ToUpper(format), total: -1, cancel: cancel}
+	d := &download{taskID: task.id, plugin: p, result: r, format: strings.ToUpper(format), total: -1, cancel: cancel}
 	a.downloads = append(a.downloads, d)
 	hooks, after := a.importPlugins(), a.hookPlugins()
-	var warned []error
 	a.run(func() {
 		defer cancel()
-		id, err := func() (int64, error) {
-			dir, err := os.MkdirTemp("", "dalibre-download-")
-			if err != nil {
-				return 0, err
+		var warned []error
+		var last time.Time
+		id, err := downloadActivity(ctx, task, lib, p, r, d.format, func(done, total int64) {
+			if now := time.Now(); now.Sub(last) > 100*time.Millisecond || done == total {
+				last = now
+				a.post(func() { d.done, d.total = done, total })
 			}
-			defer os.RemoveAll(dir)
-			var last time.Time
-			file, err := p.Download(ctx, r, format, dir, func(done, total int64) {
-				if now := time.Now(); now.Sub(last) > 100*time.Millisecond || done == total {
-					last = now
-					a.post(func() { d.done, d.total = done, total })
-				}
-			})
-			if err != nil {
-				return 0, err
-			}
-			cover, _ := p.Cover(ctx, r) // the file's own cover comes first; a missing one is no failure
+		}, func(file string) (string, func()) {
 			file, done, errs := processImport(ctx, hooks, file)
-			defer done()
 			warned = errs
-			id, err := lib.ImportWith(file, resultMetadata(r), cover)
-			if err == nil {
-				afterAdd(ctx, lib, after, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), true)
-			}
-			return id, err
-		}()
+			return file, done
+		}, func() error { return a.checkActivityImport(ctx, lib, p) })
+		if err == nil {
+			afterAdd(ctx, lib, after, id, task.activityFormat(d.format), true)
+		}
 		a.post(func() {
 			for _, e := range warned {
 				a.toastError(e)
@@ -555,12 +553,14 @@ func (a *App) downloadBook(p *plugin.Plugin, r plugin.Result, format string) {
 				}
 				return
 			}
-			a.reload(func() {
-				a.query = catalog.Query{Sort: catalog.SortDateAdded, Descending: true}
-				a.chosen.Clear()
-				a.curID = id
-				a.toast("%s", locales.PluginsAddedBook(r.Title))
-			})
+			if a.lib == lib {
+				a.reload(func() {
+					a.query = catalog.Query{Sort: catalog.SortDateAdded, Descending: true}
+					a.chosen.Clear()
+					a.curID = id
+					a.toast("%s", locales.PluginsAddedBook(r.Title))
+				})
+			}
 		})
 	})
 }

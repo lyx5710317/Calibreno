@@ -58,6 +58,7 @@ var (
 
 // Info is what a reader said of itself.
 type Info struct {
+	ID   string // calibre device_store_uuid, when known
 	Name string // as "KOReader (Kobo_spaBW)"
 	App  string // as "KOReader"
 	// Extensions are the formats it reads, lower case, the one it likes
@@ -361,6 +362,9 @@ func (d *Device) handshake() error {
 	if err := d.ask(opSetCalibreDeviceInfo, di, nil); err != nil {
 		return err
 	}
+	d.state.Lock()
+	d.info.ID, _ = di["device_store_uuid"].(string)
+	d.state.Unlock()
 	if err := d.readFreeSpace(); err != nil {
 		return err
 	}
@@ -499,6 +503,12 @@ func (e *RefusedError) Error() string {
 // processed. It skips unreadable or refused books and returns their errors.
 // The sent count is reported after the reader responds following the stream.
 func (d *Device) Send(books []Book, progress func(done int)) (int, error) {
+	return d.SendTracked(books, progress, nil, nil)
+}
+
+// SendTracked reports the actual result of each stream within the original
+// batch exchange. A completed stream is separate from receipt verification.
+func (d *Device) SendTracked(books []Book, progress func(done int), start func(index int) error, finish func(index int, err error)) (int, error) {
 	// Told after the exchange ends, so whoever is told can start another.
 	defer d.s.changed()
 	d.begin()
@@ -506,7 +516,20 @@ func (d *Device) Send(books []Book, progress func(done int)) (int, error) {
 	var sent int
 	var errs []error
 	for i, b := range books {
+		if start != nil {
+			if err := start(i); err != nil {
+				// The first stream announced the full batch size. End the
+				// session if the next book cannot be recorded safely.
+				if i > 0 {
+					d.close()
+				}
+				return sent, errors.Join(append(errs, err)...)
+			}
+		}
 		err := d.sendBook(b, i, len(books))
+		if finish != nil {
+			finish(i, err)
+		}
 		var refused *RefusedError
 		var pathErr *os.PathError
 		switch {

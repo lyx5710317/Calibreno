@@ -23,6 +23,9 @@ func (a *App) toolsNav(c *ui.Context) {
 			widgets.Overline(c, strings.ToUpper(title))
 		})
 		r := a.act.results
+		a.navItem(c, "tool:library-health", icons.CheckCircle, locales.LibraryHealthTitle(), 0, a.healthOpen, nil, func() {
+			a.healthOpen = true
+		})
 		a.navItem(c, "tool:library-duplicates", icons.Copy, locales.LibraryDuplicateScan(), 0,
 			r != nil && r.duplicates != nil, nil, a.runLibraryDuplicateScan)
 		if a.conversionEnabled() {

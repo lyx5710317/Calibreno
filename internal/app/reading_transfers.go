@@ -18,6 +18,7 @@ import (
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/boox"
 	"dalibre/internal/calibre"
+	"dalibre/internal/taskhistory"
 )
 
 type readingTransfers struct {
@@ -149,6 +150,10 @@ func booxFileName(book *calibre.Book, format, original string) string {
 }
 
 func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
+	a.sendBooksToBOOXAttempt(ids, preferred, "")
+}
+
+func (a *App) sendBooksToBOOXAttempt(ids []int64, preferred, previous string) {
 	lib, t := a.lib, &a.readingTransfers
 	if a.settings.BOOXAddress == "" {
 		a.openTransferSettings(transferBOOX)
@@ -173,6 +178,11 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 	if len(books) == 0 {
 		return
 	}
+	history, err := a.beginTransferHistory(lib, "boox", transferTargetID(address), "BOOXDrop", "desktop", previous, transferHistoryItems(books))
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	send := t.send
 	ctx, cancel := context.WithCancel(context.Background())
 	t.sending = true
@@ -195,10 +205,13 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 			format := formatForBOOX(b.Formats, preferred)
 			if format == "" {
 				noFormat = append(noFormat, b.Title)
+				history.finish(i, taskhistory.Failed, "", "", "no_format")
 			} else if original, file, err := libraryFormatPaths(lib, b, format); err != nil {
 				failures = append(failures, failure{title: b.Title, err: err})
-			} else {
+				history.finish(i, taskhistory.Failed, format, format, "unreadable")
+			} else if history.sending(i, file, format, format) {
 				outcome, err := send(ctx, address, format, booxFileName(b, format, original), file)
+				history.complete(i, booxHistoryResult(outcome, err, format))
 				switch {
 				case errors.Is(err, context.Canceled):
 					pending = len(books) - i
@@ -218,6 +231,7 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 			}
 			a.post(func() { a.busyDone = i + 1 })
 		}
+		history.finishRemaining(ctx.Err() != nil)
 		a.post(func() {
 			t.sending = false
 			a.busy, a.busyDone, a.busyTotal, a.busyStop = "", 0, 0, nil
@@ -251,6 +265,21 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 			}
 		})
 	})
+}
+
+func booxHistoryError(err error) string {
+	switch {
+	case errors.Is(err, boox.ErrRejected):
+		return "rejected"
+	case errors.Is(err, boox.ErrFileChanged), errors.Is(err, boox.ErrBadFileName):
+		return "unreadable"
+	case errors.Is(err, boox.ErrUnsupportedFormat):
+		return "no_format"
+	case errors.Is(err, boox.ErrIncompatible), errors.Is(err, boox.ErrAddress), errors.Is(err, boox.ErrDisconnected), errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		return "connection"
+	default:
+		return "transfer"
+	}
 }
 
 func booxMessage(err error) string {

@@ -91,7 +91,10 @@ func (a *App) refreshBatchHistory() {
 				a.toastError(err)
 				return
 			}
-			a.batch.history = list
+			a.batch.history = slices.DeleteFunc(list, func(s batch.Summary) bool { return s.RecordOnly })
+			if a.jobsOpen {
+				a.refreshTaskHistory()
+			}
 		})
 	})
 }
@@ -103,6 +106,9 @@ func (a *App) openBatches() {
 	a.page = pageBatch
 	a.batch.mode = batchOverview
 	a.closeResults()
+	if a.batch.active != nil && a.batch.active.RecordOnly {
+		a.batch.active = nil
+	}
 	if a.batch.active != nil || a.batch.loading || a.batch.work {
 		return
 	}
@@ -119,6 +125,7 @@ func (a *App) openBatches() {
 				a.toastError(err)
 				return
 			}
+			list = slices.DeleteFunc(list, func(s batch.Summary) bool { return s.RecordOnly })
 			a.batch.history = list
 			if len(list) > 0 {
 				index := slices.IndexFunc(list, func(s batch.Summary) bool { return s.Pending() > 0 })
@@ -130,6 +137,10 @@ func (a *App) openBatches() {
 }
 
 func (a *App) selectBatch(id string) {
+	a.selectBatchView(id, batchOverview)
+}
+
+func (a *App) selectBatchView(id string, mode batchPage) {
 	if a.lib == nil || a.batch.work || a.batch.loading {
 		return
 	}
@@ -161,7 +172,10 @@ func (a *App) selectBatch(id string) {
 				a.toastError(err)
 			} else {
 				history := a.batch.history
-				a.batch = batchView{active: b, history: history}
+				if b.RecordOnly {
+					mode = batchResult
+				}
+				a.batch = batchView{active: b, history: history, mode: mode}
 				a.refreshBatchHistory()
 				a.reload(nil)
 			}

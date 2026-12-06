@@ -264,6 +264,7 @@ func (a *App) libraryPane(c *ui.Context) {
 				}
 			}
 		})
+		a.recoveryDirectorySettings(c)
 	})
 }
 

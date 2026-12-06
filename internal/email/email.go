@@ -69,6 +69,16 @@ const timeout = 5 * time.Minute
 // is told how many are sent. It stops at the first error, returning how
 // many were sent before it.
 func Send(ctx context.Context, s Server, msgs []Message, progress func(done int)) (int, error) {
+	return SendTracked(ctx, s, msgs, nil, progress)
+}
+
+// ErrSubmissionUnknown means the message was committed for sending but the
+// session ended before the server returned an acceptance or rejection.
+var ErrSubmissionUnknown = errors.New("email server did not confirm acceptance")
+
+// SendTracked lets callers durably record each message before transmission.
+// A non-nil start error stops the batch before that message is sent.
+func SendTracked(ctx context.Context, s Server, msgs []Message, start func(index int) error, progress func(done int)) (int, error) {
 	c, err := dial(ctx, s)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -83,8 +93,13 @@ func Send(ctx context.Context, s Server, msgs []Message, progress func(done int)
 		if err := ctx.Err(); err != nil {
 			return i, err
 		}
+		if start != nil {
+			if err := start(i); err != nil {
+				return i, err
+			}
+		}
 		if err := send(c, s.From, m); err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil && !errors.Is(err, ErrSubmissionUnknown) {
 				err = ctx.Err()
 			}
 			return i, err
@@ -217,7 +232,14 @@ func send(c *smtp.Client, from string, m Message) error {
 		// connection instead, so a partial attachment is not delivered.
 		return err
 	}
-	return w.Close()
+	if err := w.Close(); err != nil {
+		var response *textproto.Error
+		if !errors.As(err, &response) {
+			return errors.Join(ErrSubmissionUnknown, err)
+		}
+		return err
+	}
+	return nil
 }
 
 // Write writes m from from as a MIME message: its text, and its

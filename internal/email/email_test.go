@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -27,6 +28,11 @@ type received struct {
 // recipients in refuse. It returns its port and the messages it took,
 // read once the client quit.
 func fakeSMTP(t *testing.T, refuse string) (int, <-chan []received) {
+	t.Helper()
+	return fakeSMTPReceipt(t, refuse, true)
+}
+
+func fakeSMTPReceipt(t *testing.T, refuse string, receipt bool) (int, <-chan []received) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -70,6 +76,9 @@ func fakeSMTP(t *testing.T, refuse string) (int, <-chan []received) {
 					return
 				}
 				got = append(got, received{to, string(b)})
+				if !receipt {
+					return
+				}
 				tp.PrintfLine("250 ok")
 			case "QUIT":
 				tp.PrintfLine("221 bye")
@@ -163,6 +172,25 @@ func TestSendStopsAtARefusal(t *testing.T) {
 	// The client is closed on the error; the server sees the end.
 	if got := <-out; len(got) != 1 {
 		t.Errorf("server got %d messages, want 1", len(got))
+	}
+}
+
+func TestSendTrackedDoesNotRetryWhenReceiptIsLost(t *testing.T) {
+	port, out := fakeSMTPReceipt(t, "", false)
+	s := Server{Host: "127.0.0.1", Port: port, Security: None, From: "me@example.com"}
+	messages := []Message{{To: "reader@kindle.com", Subject: "Book one"}, {To: "reader@kindle.com", Subject: "Book two"}}
+	var inFlight []int
+	n, err := SendTracked(t.Context(), s, messages, func(i int) error {
+		inFlight = append(inFlight, i)
+		return nil
+	}, func(int) {
+		t.Error("an absent response must not report a sent message")
+	})
+	if n != 0 || !errors.Is(err, ErrSubmissionUnknown) || len(inFlight) != 1 || inFlight[0] != 0 {
+		t.Fatalf("sent %d, err %v, attempted %v", n, err, inFlight)
+	}
+	if taken := <-out; len(taken) != 1 {
+		t.Fatalf("server took %d messages, want 1", len(taken))
 	}
 }
 

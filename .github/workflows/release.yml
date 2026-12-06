@@ -1,6 +1,6 @@
 # Builds Calibreno for every platform when a version tag such as v0.2.0 is
 # pushed, then attaches packages to the draft release in this repository.
-# A manual run builds Windows installers for an existing release draft.
+# A manual run fills in missing packages for an existing release draft.
 #
 # Optional macOS signing secrets:
 #   MACOS_CERTIFICATE            the Developer ID Application certificate with its
@@ -80,10 +80,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON(github.event_name == 'workflow_dispatch'
-            && '[{"name":"Windows","os":"windows-latest","platform":"windows/amd64,windows/arm64"}]'
-            || '[{"name":"macOS","os":"macos-latest","platform":"darwin/arm64,darwin/amd64"},{"name":"Windows","os":"windows-latest","platform":"windows/amd64,windows/arm64"},{"name":"Linux","os":"ubuntu-latest","platform":"linux/amd64,linux/arm64"}]') }}
+        include:
+          - name: macOS
+            os: macos-latest
+            platform: darwin/universal
+          - name: Windows
+            os: windows-latest
+            platform: windows/amd64,windows/arm64
+          - name: Linux
+            os: ubuntu-latest
+            platform: linux/amd64,linux/arm64
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,6 +97,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Run macOS regression tests
+        if: runner.os == 'macOS'
+        run: go test -p 1 ./... -timeout 12m
       - name: Import the Developer ID certificate and the notary credentials
         if: runner.os == 'macOS'
         env:
@@ -164,6 +173,22 @@ jobs:
           # Check the exact runtime shipped alongside the Windows executable.
           & "$env:RUNNER_TEMP/calibreno-release/windows-amd64/book-conversion/pdf-ocr/pdf-ocr.exe" --check-runtime
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify the packaged macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version="${RELEASE_TAG#v}"
+          dmg="$RUNNER_TEMP/calibreno-release/darwin-universal/calibreno-$version.dmg"
+          hdiutil verify "$dmg"
+          mount="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"; rmdir "$mount"' EXIT
+          app="$mount/Calibreno.app"
+          plist="$app/Contents/Info.plist"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$executable"
+          codesign --verify --strict "$app"
       - name: Attach packages to the draft release
         shell: pwsh
         env:
@@ -186,7 +211,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $packages = @($packages | Where-Object { (Split-Path -Leaf $_) -notin $existing })
             if ($packages.Count -eq 0) {
-              Write-Output 'The draft already contains both Windows installers.'
+              Write-Output 'The draft already contains the packages for this platform.'
               exit 0
             }
             gh release upload "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" @packages

@@ -43,7 +43,9 @@ type Request struct {
 	Pages        []int         `json:"pages,omitempty"`
 	PDFAI        *pdfai.Config `json:"pdfAI,omitempty"`
 	PDFAIKey     string        `json:"-"`
-	sourceFormat string
+	// BeforePublish checkpoints the prepared output before the engine publishes it.
+	BeforePublish func(string) error `json:"-"`
+	sourceFormat  string
 }
 
 type Result struct {
@@ -253,6 +255,11 @@ func (e Engine) Convert(ctx context.Context, req Request, progress io.Writer) (R
 	}
 	if err != nil || output == "" {
 		return result, err
+	}
+	if req.BeforePublish != nil {
+		if err := req.BeforePublish(req.Output); err != nil {
+			return result, err
+		}
 	}
 	return result, publishOutput(ctx, req.Output, output)
 }
