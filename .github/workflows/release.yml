@@ -25,6 +25,15 @@ on:
         description: Existing release tag, such as v0.8.1
         required: true
         type: string
+      platform:
+        description: Build all platforms or rebuild one platform
+        type: choice
+        default: all
+        options:
+          - all
+          - macOS
+          - Windows
+          - Linux
 
 permissions:
   contents: write # the draft release, and the uploads to it
@@ -75,21 +84,14 @@ jobs:
 
   build:
     needs: draft-release
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.platform }}
+    runs-on: ${{ fromJSON('{"macOS":"macos-latest","Windows":"windows-latest","Linux":"ubuntu-latest"}')[matrix.platform] }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS
-            os: macos-latest
-            platform: darwin/universal
-          - name: Windows
-            os: windows-latest
-            platform: windows/amd64,windows/arm64
-          - name: Linux
-            os: ubuntu-latest
-            platform: linux/amd64,linux/arm64
+        platform: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["macOS","Windows","Linux"]') }}
+    env:
+      TARGET_PLATFORMS: ${{ fromJSON('{"macOS":"darwin/universal","Windows":"windows/amd64,windows/arm64","Linux":"linux/amd64,linux/arm64"}')[matrix.platform] }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -164,7 +166,7 @@ jobs:
           node scripts/stage.mjs
       - name: Build the application packages
         shell: pwsh
-        run: go tool mygo build -platform "${{ matrix.platform }}" -o "$env:RUNNER_TEMP/calibreno-release" ./cmd/dalibre
+        run: go tool mygo build -platform "$env:TARGET_PLATFORMS" -o "$env:RUNNER_TEMP/calibreno-release" ./cmd/dalibre
       - name: Verify the packaged Windows x64 PDF runtime
         if: runner.os == 'Windows'
         shell: pwsh
@@ -187,7 +189,7 @@ jobs:
           plist="$app/Contents/Info.plist"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$executable"
+          lipo "$app/Contents/MacOS/$executable" -verify_arch arm64 x86_64
           codesign --verify --strict "$app"
       - name: Attach packages to the draft release
         shell: pwsh
@@ -195,7 +197,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $out = "$env:RUNNER_TEMP/calibreno-release"
-          $targets = "${{ matrix.platform }}".Split(",")
+          $targets = $env:TARGET_PLATFORMS.Split(",")
           $packages = @(
             foreach ($target in $targets) {
               $dir = Join-Path $out ($target.Replace("/", "-"))
