@@ -4,7 +4,7 @@ Each version's section is the release notes that Calibreno's update window
 shows, so write them for readers of the app. `mygo build` needs a
 `## <version>` section for the version in `cmd/dalibre/mygo.json`.
 
-## 0.8.4
+## 0.8.5
 
 - Windows 和 macOS 使用同一版本号发布。macOS 通用安装包支持 Apple Silicon 和 Intel。
 - 新增「任务记录」，统一查看传送、OPDS 入库、格式转换和导入批次。处理到一半退出时，可以重新打开应用核对任务结果。

@@ -18,6 +18,7 @@ interface Asset {
 }
 
 const platforms: { id: string; label: string; match: RegExp }[] = [
+  { id: "mac-universal", label: "macOS (Universal)", match: /^calibreno-\d+\.\d+\.\d+\.dmg$/i },
   { id: "mac-arm64", label: "macOS (Apple silicon)", match: /-arm64\.dmg$/ },
   { id: "mac-amd64", label: "macOS (Intel)", match: /-amd64\.dmg$/ },
   { id: "win-amd64", label: "Windows (x64)", match: /^calibreno-setup-.*-amd64\.exe$/ },

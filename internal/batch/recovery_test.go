@@ -84,6 +84,10 @@ func TestFormatRecoveryReopensAndFollowsBookRename(t *testing.T) {
 	}
 	entry := onlyRecovery(t, reopened, lib, b.ID)
 	path, err := reopened.RecoveryArtifact(entry)
+	first, rootErr := recoveryRealPath(first)
+	if rootErr != nil {
+		t.Fatal(rootErr)
+	}
 	if err != nil || !recoveryPathEqual(filepath.Dir(path), first) {
 		t.Fatalf("record did not retain old destination: %q %v", path, err)
 	}

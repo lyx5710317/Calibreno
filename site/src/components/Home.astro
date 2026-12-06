@@ -470,7 +470,9 @@ const eyebrow = (n: number, text: string) => `${String(n).padStart(2, "0")} · $
       {
         const ua = navigator.userAgent;
         const arch = /ARM|AArch64/i.test(ua) ? "arm64" : "amd64";
-        const id = /Windows/.test(ua) ? `win-${arch}` : /Linux|X11/.test(ua) && !/Android/.test(ua) ? `linux-${arch}` : null;
+        const id = /Windows/.test(ua) ? `win-${arch}`
+          : /Macintosh/.test(ua) ? "mac-universal"
+          : /Linux|X11/.test(ua) && !/Android/.test(ua) ? `linux-${arch}` : null;
         const link = id && document.querySelector<HTMLAnchorElement>(`[data-download="${id}"]`);
         const button = document.querySelector<HTMLAnchorElement>("#download");
         if (link && button) {
