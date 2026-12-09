@@ -135,6 +135,7 @@ func TestBookStatusFilterUsesSingleSelectionAndKeepsOtherFilters(t *testing.T) {
 		"The Dark Forest":        calibre.BookStatusRead,
 		"The Three-Body Problem": calibre.BookStatusReading,
 		"Piranesi":               calibre.BookStatusRead,
+		"Invisible Cities":       calibre.BookStatusDropped,
 		"红楼梦":                    calibre.BookStatusArchived,
 	} {
 		id := bookID(t, a, title)
@@ -179,8 +180,6 @@ func TestBookStatusFilterUsesSingleSelectionAndKeepsOtherFilters(t *testing.T) {
 		view.Key(0, ui.KeyEscape)
 	}
 
-	click(locales.CommonAuthor())
-	click(locales.FiltersPickerRowLabel("Liu Cixin", 2))
 	assertBooks := func(want ...string) {
 		t.Helper()
 		var names []string
@@ -209,6 +208,17 @@ func TestBookStatusFilterUsesSingleSelectionAndKeepsOtherFilters(t *testing.T) {
 	unrestricted := locales.FiltersPickerRowLabel(locales.FiltersAnyBookStatus(), len(samples))
 	read := locales.FiltersPickerRowLabel(locales.FiltersBookStatusRead(), 2)
 	reading := locales.FiltersPickerRowLabel(locales.BookStatusReading(), 2)
+	dropped := locales.FiltersPickerRowLabel(locales.BookStatusDropped(), 1)
+	click(locales.CommonBookStatus())
+	assertRadio(dropped, false)
+	choose(dropped)
+	assertBooks("Invisible Cities")
+	click(locales.CommonBookStatus())
+	assertRadio(dropped, true)
+	choose(unrestricted)
+
+	click(locales.CommonAuthor())
+	click(locales.FiltersPickerRowLabel("Liu Cixin", 2))
 	click(locales.CommonBookStatus())
 	assertRadio(unrestricted, true)
 	assertRadio(read, false)

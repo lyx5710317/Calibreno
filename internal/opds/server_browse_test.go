@@ -80,6 +80,9 @@ func TestServerUsesLibraryTypesStatusesAndRecentShelf(t *testing.T) {
 	if err := lib.SetBookStatus(read, calibre.BookStatusRead); err != nil {
 		t.Fatal(err)
 	}
+	if err := lib.SetBookStatus(older, calibre.BookStatusDropped); err != nil {
+		t.Fatal(err)
+	}
 	server := &Server{Library: func() *calibre.Library { return lib }, Locale: func() string { return "zh-Hans" }}
 	_, loaded, err := server.load()
 	if err != nil {
@@ -110,7 +113,26 @@ func TestServerUsesLibraryTypesStatusesAndRecentShelf(t *testing.T) {
 			t.Fatalf("%s did not return the persisted status and matching book: %+v", path, feed)
 		}
 	}
+	statuses, _ := requestCatalogFeed(t, server, "/opds/statuses", "")
+	if !slices.ContainsFunc(statuses.Entries, func(entry Entry) bool {
+		return entry.Title == "弃读" && entry.Content == "1 本书" && strings.HasSuffix(entry.Navigation().Href, "?name=dropped")
+	}) {
+		t.Fatalf("missing dropped status group: %+v", statuses.Entries)
+	}
+	for _, path := range []string{"/opds/statuses?name=dropped", "/opds/all?status=dropped"} {
+		feed, response := requestCatalogFeed(t, server, path, "")
+		if feed.Total != 1 || len(feed.Entries) != 1 || feed.Entries[0].Title != older.Title || feed.Entries[0].BookStatus != calibre.BookStatusDropped ||
+			!strings.Contains(response.Body.String(), `<category term="dropped" label="弃读" scheme="urn:calibreno:book-status"`) {
+			t.Fatalf("%s did not return the dropped book: %+v", path, feed)
+		}
+	}
 	search, _ := requestCatalogFeed(t, server, "/opds/search?q=Ursula&format=EPUB&status=read", "")
+	if !slices.ContainsFunc(search.Facets(), func(facet Link) bool {
+		address, err := url.Parse(facet.Href)
+		return err == nil && facet.FacetGroup == "书籍状态" && facet.Title == "弃读" && !facet.Active && address.Query().Get("status") == "dropped"
+	}) {
+		t.Fatalf("search did not expose the dropped status filter: %+v", search.Facets())
+	}
 	for _, facet := range search.Facets() {
 		address, err := url.Parse(facet.Href)
 		if err != nil {

@@ -15,6 +15,7 @@ const (
 	BookStatusWantToRead BookStatus = "want_to_read"
 	BookStatusReading    BookStatus = "reading"
 	BookStatusRead       BookStatus = "read"
+	BookStatusDropped    BookStatus = "dropped"
 	BookStatusArchived   BookStatus = "archived"
 )
 
@@ -23,7 +24,7 @@ var ErrInvalidBookStatus = errors.New("invalid book status")
 
 func (s BookStatus) valid() bool {
 	switch s {
-	case BookStatusWantToRead, BookStatusReading, BookStatusRead, BookStatusArchived:
+	case BookStatusWantToRead, BookStatusReading, BookStatusRead, BookStatusDropped, BookStatusArchived:
 		return true
 	default:
 		return false

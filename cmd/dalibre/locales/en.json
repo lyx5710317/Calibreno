@@ -188,6 +188,7 @@
   "bookStatusWantToRead": "Want to read",
   "bookStatusReading": "Reading",
   "bookStatusRead": "Read",
+  "bookStatusDropped": "Dropped",
   "bookStatusArchived": "Archived",
   "bookStatusChoose": "Choose status",
   "commonIdentifiers": "Identifiers",

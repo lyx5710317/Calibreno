@@ -188,6 +188,7 @@
   "bookStatusWantToRead": "想读",
   "bookStatusReading": "在读",
   "bookStatusRead": "已读",
+  "bookStatusDropped": "弃读",
   "bookStatusArchived": "存档",
   "bookStatusChoose": "选择状态",
   "commonIdentifiers": "标识符",

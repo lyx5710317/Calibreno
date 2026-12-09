@@ -1863,6 +1863,16 @@ func (msgs Messages) BookStatusRead() string {
 	return Catalog.Format(msgs.locale, "bookStatusRead", nil)
 }
 
+// BookStatusDropped says "Dropped"
+// in the language the app shows.
+func BookStatusDropped() string { return In(i18n.Locale()).BookStatusDropped() }
+
+// BookStatusDropped says "Dropped"
+// in the language of msgs.
+func (msgs Messages) BookStatusDropped() string {
+	return Catalog.Format(msgs.locale, "bookStatusDropped", nil)
+}
+
 // BookStatusArchived says "Archived"
 // in the language the app shows.
 func BookStatusArchived() string { return In(i18n.Locale()).BookStatusArchived() }

@@ -47,6 +47,8 @@ func (m Messages) LibraryBookStatusLabel(status string) string {
 		return m.BookStatusReading()
 	case "read":
 		return m.BookStatusRead()
+	case "dropped":
+		return m.BookStatusDropped()
 	case "archived":
 		return m.BookStatusArchived()
 	default:

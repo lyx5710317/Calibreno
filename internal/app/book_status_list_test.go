@@ -47,6 +47,7 @@ func TestListBookStatusPicker(t *testing.T) {
 		{locales.BookStatusWantToRead(), calibre.BookStatusWantToRead},
 		{locales.BookStatusReading(), calibre.BookStatusReading},
 		{locales.BookStatusRead(), calibre.BookStatusRead},
+		{locales.BookStatusDropped(), calibre.BookStatusDropped},
 		{locales.BookStatusArchived(), calibre.BookStatusArchived},
 	}
 	labels := make([]string, len(options))

@@ -34,7 +34,7 @@ var browseDimensions = [...]browseDimension{
 const uncategorizedType = "uncategorized"
 
 var libraryStatuses = [...]calibre.BookStatus{
-	calibre.BookStatusWantToRead, calibre.BookStatusReading, calibre.BookStatusRead, calibre.BookStatusArchived,
+	calibre.BookStatusWantToRead, calibre.BookStatusReading, calibre.BookStatusRead, calibre.BookStatusDropped, calibre.BookStatusArchived,
 }
 
 func browseGroup(route string) *browseDimension {

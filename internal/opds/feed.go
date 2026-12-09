@@ -223,7 +223,7 @@ func Parse(r io.Reader, base string) (*Feed, error) {
 			if c.Scheme == bookStatusScheme {
 				status := calibre.BookStatus(c.Term)
 				switch status {
-				case calibre.BookStatusWantToRead, calibre.BookStatusReading, calibre.BookStatusRead, calibre.BookStatusArchived:
+				case calibre.BookStatusWantToRead, calibre.BookStatusReading, calibre.BookStatusRead, calibre.BookStatusDropped, calibre.BookStatusArchived:
 					if e.BookStatus == "" {
 						e.BookStatus = status
 					}

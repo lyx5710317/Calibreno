@@ -18,6 +18,7 @@ var bookStatusChoices = [...]struct {
 	{calibre.BookStatusWantToRead, locales.BookStatusWantToRead},
 	{calibre.BookStatusReading, locales.BookStatusReading},
 	{calibre.BookStatusRead, locales.BookStatusRead},
+	{calibre.BookStatusDropped, locales.BookStatusDropped},
 	{calibre.BookStatusArchived, locales.BookStatusArchived},
 }
 

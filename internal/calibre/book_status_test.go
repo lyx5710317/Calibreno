@@ -21,7 +21,7 @@ func TestBookStatusPersistsSeparately(t *testing.T) {
 	if book.Status != "" {
 		t.Fatalf("unassigned book inherited a plugin status: %q", book.Status)
 	}
-	for _, status := range []BookStatus{BookStatusWantToRead, BookStatusReading, BookStatusRead, BookStatusArchived} {
+	for _, status := range []BookStatus{BookStatusWantToRead, BookStatusReading, BookStatusRead, BookStatusArchived, BookStatusDropped} {
 		if err := lib.SetBookStatus(book, status); err != nil {
 			t.Fatal(err)
 		}
@@ -38,8 +38,8 @@ func TestBookStatusPersistsSeparately(t *testing.T) {
 	if err != nil || len(books) != 1 {
 		t.Fatalf("reopened books = %v, %v", books, err)
 	}
-	if books[0].Status != BookStatusArchived {
-		t.Fatalf("reopened status = %q, want archived", books[0].Status)
+	if books[0].Status != BookStatusDropped {
+		t.Fatalf("reopened status = %q, want dropped", books[0].Status)
 	}
 	if err := reopened.SetBookStatus(books[0], BookStatusRead); err == nil {
 		t.Fatal("read-only library accepted a status update")

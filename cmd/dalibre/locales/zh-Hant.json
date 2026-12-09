@@ -73,6 +73,7 @@
   "bookStatusWantToRead": "想讀",
   "bookStatusReading": "在讀",
   "bookStatusRead": "已讀",
+  "bookStatusDropped": "棄讀",
   "bookStatusArchived": "存檔",
   "bookStatusChoose": "選擇狀態",
   "commonIdentifiers": "識別碼",
