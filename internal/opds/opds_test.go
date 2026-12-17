@@ -3,10 +3,13 @@ package opds
 import (
 	"context"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -52,8 +55,23 @@ func TestServerRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	get := plainGet("randy", "pw")
 
-	if resp, _ := plainGet("", "")(ctx, srv.URL+"/opds"); resp.StatusCode != 401 {
-		t.Fatalf("without a password: %d", resp.StatusCode)
+	unauthorized, err := plainGet("", "")(ctx, srv.URL+"/opds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unauthorized.Body.Close()
+	if unauthorized.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("without a password: %d", unauthorized.StatusCode)
+	}
+	if got := unauthorized.Header.Get("WWW-Authenticate"); got != `Basic realm="Calibreno", charset="UTF-8"` {
+		t.Errorf("OPDS sign-in challenge %q", got)
+	}
+	root, err := Fetch(ctx, get, srv.URL+"/opds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root.ID != "urn:dalibre:root" {
+		t.Errorf("catalog ID changed: %q", root.ID)
 	}
 
 	src := &Source{Root: srv.URL + "/opds"}
@@ -65,12 +83,12 @@ func TestServerRoundTrip(t *testing.T) {
 	for _, c := range cs {
 		titles = append(titles, c.Title)
 	}
-	if got := strings.Join(titles, ","); got != "New books,By author,By series,By tag,All books" {
+	if got := strings.Join(titles, ","); got != "All books,Recently added,By format,By book type,By book status,By author,By series,By tag" {
 		t.Fatalf("collections %s", got)
 	}
 
 	// By author is a navigation feed; one author's books an acquisition feed.
-	f, err := Fetch(ctx, get, cs[1].ID)
+	f, err := Fetch(ctx, get, cs[5].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +125,33 @@ func TestServerRoundTrip(t *testing.T) {
 	resp.Body.Close()
 	if string(body) != "epub of The Left Hand of Darkness" {
 		t.Errorf("file %q", body)
+	}
+
+	missingPage := srv.URL + "/opds/all?page=" + strconv.Itoa(math.MaxInt)
+	f, err = Fetch(ctx, get, missingPage)
+	if err != nil || len(f.Entries) != 0 {
+		t.Fatalf("out-of-range page: feed=%+v, err=%v", f, err)
+	}
+}
+
+func TestSearchTemplateEscapesPathAndQueryTerms(t *testing.T) {
+	const terms = "三体 + Books/2026"
+	address := FillTemplate("https://example.test/search/{searchTerms}?q={searchTerms}", terms)
+	u, err := url.Parse(address)
+	if err != nil || u.Path != "/search/"+terms || u.Query().Get("q") != terms || !strings.Contains(u.EscapedPath(), "Books%2F2026") {
+		t.Fatalf("incorrect URL for search terms: %q, %v", address, err)
+	}
+}
+
+func TestEntryResultPrefersCompleteBookOverPreviewOfSameFormat(t *testing.T) {
+	r, ok := EntryResult(Entry{Title: "Book", Links: []Link{
+		{Rel: RelAcquisition + "/sample", Type: "application/epub+zip", Href: "https://example.test/sample.epub"},
+		{Rel: RelAcquisition + "/open-access", Type: "application/epub+zip", Href: "https://example.test/book.epub", Length: 2048},
+		{Rel: RelAcquisition + "/preview", Type: "application/pdf", Href: "https://example.test/preview.pdf"},
+	}})
+	if !ok || len(r.Formats) != 2 || r.Formats[0].URL != "https://example.test/book.epub" ||
+		r.Formats[0].Size != 2048 || r.Formats[1].URL != "https://example.test/preview.pdf" || r.ID != r.Formats[0].URL {
+		t.Fatalf("unexpected result formats: %+v", r)
 	}
 }
 

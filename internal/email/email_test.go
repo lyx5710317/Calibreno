@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // received is a message the fake server took.
@@ -26,6 +28,11 @@ type received struct {
 // recipients in refuse. It returns its port and the messages it took,
 // read once the client quit.
 func fakeSMTP(t *testing.T, refuse string) (int, <-chan []received) {
+	t.Helper()
+	return fakeSMTPReceipt(t, refuse, true)
+}
+
+func fakeSMTPReceipt(t *testing.T, refuse string, receipt bool) (int, <-chan []received) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -69,6 +76,9 @@ func fakeSMTP(t *testing.T, refuse string) (int, <-chan []received) {
 					return
 				}
 				got = append(got, received{to, string(b)})
+				if !receipt {
+					return
+				}
 				tp.PrintfLine("250 ok")
 			case "QUIT":
 				tp.PrintfLine("221 bye")
@@ -162,5 +172,72 @@ func TestSendStopsAtARefusal(t *testing.T) {
 	// The client is closed on the error; the server sees the end.
 	if got := <-out; len(got) != 1 {
 		t.Errorf("server got %d messages, want 1", len(got))
+	}
+}
+
+func TestSendTrackedDoesNotRetryWhenReceiptIsLost(t *testing.T) {
+	port, out := fakeSMTPReceipt(t, "", false)
+	s := Server{Host: "127.0.0.1", Port: port, Security: None, From: "me@example.com"}
+	messages := []Message{{To: "reader@kindle.com", Subject: "Book one"}, {To: "reader@kindle.com", Subject: "Book two"}}
+	var inFlight []int
+	n, err := SendTracked(t.Context(), s, messages, func(i int) error {
+		inFlight = append(inFlight, i)
+		return nil
+	}, func(int) {
+		t.Error("an absent response must not report a sent message")
+	})
+	if n != 0 || !errors.Is(err, ErrSubmissionUnknown) || len(inFlight) != 1 || inFlight[0] != 0 {
+		t.Fatalf("sent %d, err %v, attempted %v", n, err, inFlight)
+	}
+	if taken := <-out; len(taken) != 1 {
+		t.Fatalf("server took %d messages, want 1", len(taken))
+	}
+}
+
+func TestSendCancelDuringHandshake(t *testing.T) {
+	ln, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ln.SetDeadline(time.Now().Add(2 * time.Second))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		s := Server{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: TLS, From: "me@example.com"}
+		_, err := Send(ctx, s, []Message{{To: "reader@kindle.com"}}, nil)
+		done <- err
+	}()
+	peer, err := ln.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	// Wait for the beginning of the TLS handshake, then withhold its reply.
+	peer.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := peer.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != context.Canceled {
+			t.Fatalf("Send = %v; want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Cancel did not stop SMTP handshake")
+	}
+}
+
+func TestSendDoesNotCommitIncompleteMessage(t *testing.T) {
+	port, out := fakeSMTP(t, "")
+	s := Server{Host: "127.0.0.1", Port: port, Security: None, From: "me@example.com"}
+	msg := Message{To: "reader@kindle.com", Attachment: &Attachment{Path: filepath.Join(t.TempDir(), "missing.epub")}}
+	if n, err := Send(context.Background(), s, []Message{msg}, nil); n != 0 || !os.IsNotExist(err) {
+		t.Fatalf("Send = %d, %v; want a missing-attachment error", n, err)
+	}
+	if got := <-out; len(got) != 0 {
+		t.Fatalf("server accepted %d incomplete messages", len(got))
 	}
 }

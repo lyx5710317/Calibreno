@@ -30,6 +30,8 @@ const (
 	ByTag
 	ByPublisher
 	ByLanguage
+	ByBookType
+	ByBookStatus
 )
 
 // Filter narrows the books to those with a value.
@@ -73,11 +75,21 @@ func (k SortKey) Label() string {
 
 // Query is everything that decides which books show, in which order.
 type Query struct {
-	Shelf      Shelf
-	Filter     Filter
-	Search     string
-	Sort       SortKey
-	Descending bool
+	Shelf       Shelf
+	Filter      Filter // The original exact filter used by API callers.
+	Facets      []Filter
+	MatchAnyTag bool
+	Search      string
+	Sort        SortKey
+	Descending  bool
+}
+
+// Equal compares the search and selection used to cache a view.
+func (q Query) Equal(other Query) bool {
+	return q.Shelf == other.Shelf && q.Filter == other.Filter &&
+		q.MatchAnyTag == other.MatchAnyTag && q.Search == other.Search &&
+		q.Sort == other.Sort && q.Descending == other.Descending &&
+		slices.Equal(q.Facets, other.Facets)
 }
 
 // RecentDays is how far back "Recently added" reaches.
@@ -86,12 +98,13 @@ const RecentDays = 30
 // Apply returns the books the query selects, ordered.
 func Apply(books []*calibre.Book, q Query, now time.Time) []*calibre.Book {
 	terms := strings.Fields(strings.ToLower(q.Search))
+	facets := newFacetMatcher(q.Facets, q.MatchAnyTag)
 	out := make([]*calibre.Book, 0, len(books))
 	for _, b := range books {
 		if q.Shelf == RecentlyAdded && now.Sub(b.Timestamp) > RecentDays*24*time.Hour {
 			continue
 		}
-		if !matchFilter(b, q.Filter) || !matchSearch(b, terms) {
+		if !matchFilter(b, q.Filter) || !facets.matches(b) || !matchSearch(b, terms) {
 			continue
 		}
 		out = append(out, b)
@@ -127,6 +140,13 @@ func matchFilter(b *calibre.Book, f Filter) bool {
 		return strings.EqualFold(b.Publisher, f.Value)
 	case ByLanguage:
 		return containsFold(b.Languages, f.Value)
+	case ByBookType:
+		if f.Value == "" {
+			return len(b.BookTypeIDs) == 0
+		}
+		return slices.Contains(b.BookTypeIDs, f.Value)
+	case ByBookStatus:
+		return f.Value != "" && b.Status == calibre.BookStatus(f.Value)
 	}
 	return true
 }
@@ -181,15 +201,28 @@ type Count struct {
 // Counts are the sidebar's numbers.
 type Counts struct {
 	All, Recent                 int
+	Uncategorized               int
 	Formats, Authors, Series    []Count
 	Tags, Publishers, Languages []Count
+	TagBranches                 []Count
+	BookTypes                   []Count
+	BookStatuses                map[calibre.BookStatus]int
+	tagBranchChildren           map[string][]Count
 }
 
-// Tally counts the books by format, author, series, tag, publisher and
-// language. Formats are ordered EPUB, PDF, MOBI, AZW3 first.
+// TagChildren lists the immediate children of a tag branch. The empty string
+// lists top-level tags. It shares the immutable tally with the flat picker.
+func (c *Counts) TagChildren(parent string) []Count {
+	return c.tagBranchChildren[strings.ToLower(parent)]
+}
+
+// Tally counts books for the sidebar filters. Formats are ordered EPUB, PDF,
+// MOBI, AZW3 first.
 func Tally(books []*calibre.Book, now time.Time) Counts {
 	c := Counts{All: len(books)}
 	maps := map[string]map[string]int{}
+	branches := map[string]Count{}
+	seenBranches := map[string]struct{}{}
 	add := func(kind, v string) {
 		if v == "" {
 			return
@@ -212,8 +245,22 @@ func Tally(books []*calibre.Book, now time.Time) Counts {
 			add("author", a)
 		}
 		add("series", b.Series)
+		clear(seenBranches)
 		for _, t := range b.Tags {
 			add("tag", t)
+			countTagBranches(branches, seenBranches, t)
+		}
+		if len(b.BookTypeIDs) == 0 {
+			c.Uncategorized++
+		}
+		for _, id := range b.BookTypeIDs {
+			add("bookType", id)
+		}
+		if b.Status != "" {
+			if c.BookStatuses == nil {
+				c.BookStatuses = make(map[calibre.BookStatus]int)
+			}
+			c.BookStatuses[b.Status]++
 		}
 		add("publisher", b.Publisher)
 		for _, l := range b.Languages {
@@ -243,5 +290,20 @@ func Tally(books []*calibre.Book, now time.Time) Counts {
 	})
 	c.Authors, c.Series, c.Tags = sorted("author"), sorted("series"), sorted("tag")
 	c.Publishers, c.Languages = sorted("publisher"), sorted("language")
+	c.BookTypes = sorted("bookType")
+	if len(branches) > 0 {
+		c.TagBranches = make([]Count, 0, len(branches))
+		for _, branch := range branches {
+			c.TagBranches = append(c.TagBranches, branch)
+		}
+		slices.SortFunc(c.TagBranches, func(a, b Count) int {
+			return cmp.Compare(strings.ToLower(a.Value), strings.ToLower(b.Value))
+		})
+		c.tagBranchChildren = make(map[string][]Count)
+		for _, branch := range c.TagBranches {
+			parent := strings.ToLower(TagParent(branch.Value))
+			c.tagBranchChildren[parent] = append(c.tagBranchChildren[parent], branch)
+		}
+	}
 	return c
 }

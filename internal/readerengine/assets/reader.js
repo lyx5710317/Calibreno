@@ -12,6 +12,8 @@ let toc = []
 let position = null
 let pendingPosition = null
 let saving = null
+let saveTimer = null
+let finishing = null
 let fontSize = 100
 let pageMode = 'single'
 let writingMode = 'original'
@@ -21,6 +23,7 @@ let layoutAnchor = null
 let activeHref = ''
 let rightToLeft = false
 let navigation = Promise.resolve()
+let turningWithKeyboard = false
 
 async function request(path, options) {
     const response = await fetch(path, options)
@@ -28,38 +31,56 @@ async function request(path, options) {
     return response
 }
 
-function tableOfContents(items = []) {
-    return items.filter(item => typeof item.label === 'string').map(item => ({
-        label: item.label,
-        href: typeof item.href === 'string' ? item.href : '',
-        children: tableOfContents(item.subitems ?? []),
-    }))
+function tableOfContents(items) {
+    const chapters = []
+    const stack = [{ items, index: 0 }]
+    while (stack.length) {
+        const group = stack.at(-1)
+        if (group.index >= group.items.length) {
+            stack.pop()
+            continue
+        }
+        const item = group.items[group.index++]
+        if (typeof item?.label !== 'string') continue
+        chapters.push({
+            label: item.label,
+            href: typeof item.href === 'string' ? item.href : '',
+            depth: stack.length - 1,
+        })
+        if (item.subitems?.length) stack.push({ items: item.subitems, index: 0 })
+    }
+    return chapters
 }
 
-function flush() {
+function writePosition() {
     if (!saving && pendingPosition) {
-        saving = (async () => {
-            try {
-                while (pendingPosition) {
-                    const newest = pendingPosition
-                    pendingPosition = null
-                    try {
-                        await request('./position', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(newest),
-                        })
-                    } catch (err) {
-                        pendingPosition ??= newest
-                        throw err
-                    }
-                }
-            } finally {
-                saving = null
-            }
-        })()
+        const newest = pendingPosition
+        pendingPosition = null
+        saving = request('./position', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newest),
+        }).catch(err => {
+            pendingPosition ??= newest
+            throw err
+        }).finally(() => { saving = null })
     }
     return saving ?? Promise.resolve()
+}
+
+function schedulePositionSave() {
+    if (saveTimer !== null || finishing) return
+    // Coalesce rapid scroll events while still saving periodically during a long gesture.
+    saveTimer = setTimeout(() => {
+        saveTimer = null
+        const scheduled = pendingPosition
+        void writePosition().then(() => {
+            if (pendingPosition) schedulePositionSave()
+        }).catch(err => {
+            console.warn('Could not save reading position', err)
+            if (pendingPosition && pendingPosition !== scheduled) schedulePositionSave()
+        })
+    }, 350)
 }
 
 view.addEventListener('relocate', ({ detail }) => {
@@ -76,7 +97,7 @@ view.addEventListener('relocate', ({ detail }) => {
 function savePosition() {
     if (!position?.locator) return
     pendingPosition = position
-    void flush().catch(err => console.warn('Could not save reading position', err))
+    schedulePositionSave()
 }
 
 view.addEventListener('external-link', event => event.preventDefault())
@@ -108,7 +129,10 @@ function keyboard(event) {
         default: return
     }
     event.preventDefault()
+    if (turningWithKeyboard) return
+    turningWithKeyboard = true
     void navigate(turn).catch(err => console.warn('Could not turn the page', err))
+        .finally(() => { turningWithKeyboard = false })
 }
 
 const turnWithWheel = direction => navigate(() => direction > 0 ? view.next() : view.prev())
@@ -222,16 +246,37 @@ function setWritingMode(writing) {
 }
 
 function navigate(action) {
+    if (finishing) return finishing
     const task = navigation.catch(() => {}).then(action)
     navigation = task
     return task
 }
 
+async function flushPosition() {
+    view.renderer?.flushWheelPosition?.()
+    clearTimeout(saveTimer)
+    saveTimer = null
+    // Retry the newest position if an earlier background write failed.
+    await saving?.catch(() => {})
+    do {
+        await writePosition()
+    } while (pendingPosition)
+}
+
+// Sync must wait for page turns and fail on write errors, while leaving the
+// navigation queue and periodic saving active for the rest of this session.
+function checkpoint() {
+    if (finishing || state !== 'ready') return false
+    return navigate(async () => {
+        await flushPosition()
+        return true
+    })
+}
+
 function finish() {
-    return navigation.catch(() => {}).then(() => {
-        view.renderer?.flushWheelPosition?.()
-        return flush()
-    }).then(() => snapshot(false))
+    finishing ??= navigation.catch(() => {}).then(flushPosition)
+        .catch(err => console.warn('Could not save reading position', err)).then(() => snapshot(false))
+    return finishing
 }
 
 async function restore(saved) {
@@ -277,20 +322,16 @@ async function start() {
 
 function snapshot(includeTOC) {
     return JSON.stringify({
-        status: state, error, toc: includeTOC ? toc : undefined, position,
+        status: state, error, toc: includeTOC && state === 'ready' ? toc : undefined,
+        progress: position?.fraction,
         fontSize, fixedLayout: view.isFixedLayout, activeHref, rightToLeft,
         pageMode, writingMode, canSetWritingMode, doubleSpread: !!view.renderer?.doubleSpread,
     })
 }
 
 globalThis.calibrenoReader = Object.freeze({
-    get state() { return state },
-    get error() { return error },
-    get toc() { return toc },
-    get position() { return position },
-    get fixedLayout() { return view.isFixedLayout },
-    get fontSize() { return fontSize },
     snapshot,
+    checkpoint,
     passage: (chapter, part) => JSON.stringify(state === 'ready' && !reflowing ? passage(view, chapter, part) : null),
     locations: points => JSON.stringify(points.map(point => {
         if (!point) return null
@@ -320,7 +361,6 @@ globalThis.calibrenoReader = Object.freeze({
     setPageMode,
     setWritingMode,
     nativeWheel: input => handleWheel(input),
-    flush,
     finish,
 })
 

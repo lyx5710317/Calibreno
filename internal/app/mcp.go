@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,10 +24,11 @@ import (
 
 // mcpState is the MCP server, while it runs or failed to start.
 type mcpState struct {
-	server *http.Server
-	mcp    *mcp.Server
-	port   int
-	err    error
+	server   *http.Server
+	listener net.Listener
+	mcp      *mcp.Server
+	port     int
+	err      error
 }
 
 // applyMCP starts, stops or restarts the MCP server to match the
@@ -38,42 +40,44 @@ func (a *App) applyMCP() {
 		a.saveSettings()
 	}
 	port := cfg.ServerPort()
-	if cur := a.mcpSrv; cur != nil && cur.server != nil {
-		if cfg.On && cur.port == port {
-			cur.mcp.SetAllowChanges(cfg.AllowsChanges())
-			cur.mcp.SetToken(cfg.Token)
-			return
-		}
-		srv := cur.server
-		go srv.Close()
+	if cur := a.mcpSrv; cfg.On && cur != nil && cur.server != nil && cur.port == port {
+		cur.mcp.SetAllowChanges(cfg.AllowsChanges())
+		cur.mcp.SetAIMemoryEnabled(a.aiMemoryGrant.Load() != nil)
+		cur.mcp.SetToken(cfg.Token)
+		return
 	}
-	a.mcpSrv = nil
+	a.ShutdownMCP()
 	if !cfg.On {
 		return
 	}
-	st := &mcpState{port: port}
+	// Bind the numeric loopback address before returning to the event loop.
+	// A queued start can otherwise bind after a stop, and race the next start
+	// for the same port or begin serving with the previous token.
+	ln, err := mcp.Listen(port)
+	st := &mcpState{port: port, err: err}
 	a.mcpSrv = st
+	if err != nil {
+		return
+	}
 	s := mcp.New(mcpHost{a}, a.au.version, cfg.AllowsChanges())
+	s.SetAIMemoryEnabled(a.aiMemoryGrant.Load() != nil)
 	s.SetToken(cfg.Token)
 	s.OnUse = func() { a.post(func() {}) } // the status shows who calls what
-	a.run(func() {
-		ln, err := mcp.Listen(port)
-		srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
-		a.post(func() {
-			if a.mcpSrv != st {
-				if ln != nil {
-					ln.Close()
-				}
-				return
-			}
-			if err != nil {
-				st.err = err
-				return
-			}
-			st.server, st.mcp = srv, s
-			go srv.Serve(ln)
-		})
-	})
+	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	st.server, st.listener, st.mcp = srv, ln, s
+	go srv.Serve(ln)
+}
+
+// ShutdownMCP stops accepting calls, cancels jobs and cleans up test files.
+func (a *App) ShutdownMCP() {
+	st := a.mcpSrv
+	a.mcpSrv = nil
+	if st != nil && st.server != nil {
+		st.mcp.Close()
+		// Serve may not yet have registered this listener with http.Server.
+		st.listener.Close()
+		st.server.Close()
+	}
 }
 
 // mcpStatus is how the MCP server is, as Settings shows it.
@@ -169,19 +173,34 @@ func (h mcpHost) Changed(ids ...int64) {
 
 func (h mcpHost) Trash() func(path string) error { return h.a.trash }
 
-// onMain runs fn on the main thread and waits for it.
+// onMain runs fn on the main thread. Cancelled work that is still queued
+// is skipped. A callback that has started finishes before its caller returns.
 func (h mcpHost) onMain(ctx context.Context, fn func()) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	started := make(chan struct{})
 	done := make(chan struct{})
+	var ran bool
 	h.a.post(func() {
-		fn()
-		close(done)
+		close(started)
+		defer close(done)
+		if ctx.Err() == nil {
+			fn()
+			ran = true
+		}
 	})
 	select {
 	case <-done:
-		return true
 	case <-ctx.Done():
-		return false
+		select {
+		case <-started:
+			<-done
+		default:
+			return false
+		}
 	}
+	return ran
 }
 
 func (h mcpHost) BookSources(ctx context.Context) []*plugin.Plugin {
@@ -194,17 +213,25 @@ func (h mcpHost) BookSources(ctx context.Context) []*plugin.Plugin {
 
 // Added calls the hooks for a file an agent added, as adding books in the
 // window does.
-func (h mcpHost) Added(ctx context.Context, id int64, format string, newBook bool) {
+func (h mcpHost) Added(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool) {
 	var after []*plugin.Plugin
-	if lib := h.Library(); lib != nil && h.onMain(ctx, func() { after = h.a.hookPlugins() }) {
+	if lib != nil && h.onMain(ctx, func() {
+		if h.a.lib == lib {
+			after = h.a.hookPlugins()
+		}
+	}) && len(after) != 0 {
 		afterAdd(ctx, lib, after, id, format, newBook)
 	}
 }
 
 // FormatRemoved calls the postdelete hooks for a format an agent removed.
-func (h mcpHost) FormatRemoved(ctx context.Context, id int64, format string) {
+func (h mcpHost) FormatRemoved(ctx context.Context, lib *calibre.Library, id int64, format string) {
 	var after []*plugin.Plugin
-	if lib := h.Library(); lib != nil && h.onMain(ctx, func() { after = h.a.hookPlugins() }) {
+	if lib != nil && h.onMain(ctx, func() {
+		if h.a.lib == lib {
+			after = h.a.hookPlugins()
+		}
+	}) && len(after) != 0 {
 		runHooks(ctx, lib, after, plugin.HookPostDelete, id, format)
 	}
 }
@@ -228,32 +255,33 @@ func (h mcpHost) MetadataSources(ctx context.Context) []*plugin.Plugin {
 }
 
 // Download adds r to the library as Get books' downloadBook does.
-func (h mcpHost) Download(ctx context.Context, p *plugin.Plugin, r plugin.Result, format string) (int64, error) {
+func (h mcpHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string, beforeImport func() error) (int64, error) {
 	if p == nil || p.Native() == nil {
 		return 0, errors.New(locales.PluginsStatusDownloadUnsupported())
 	}
-	lib := h.Library()
-	if lib == nil {
-		return 0, errors.New("no library is open in " + Name)
+	if h.Library() != lib {
+		return 0, errors.New("the open library changed during download")
 	}
-	dir, err := os.MkdirTemp("", "dalibre-download-")
+	task, err := h.a.startOPDSActivity(lib, p, r, format, "mcp", "")
 	if err != nil {
 		return 0, err
 	}
-	defer os.RemoveAll(dir)
-	file, err := p.Download(ctx, r, format, dir, nil)
+	id, err := downloadActivity(ctx, task, lib, p, r, format, nil, func(file string) (string, func()) {
+		file, done, _ := h.ProcessImport(ctx, file)
+		return file, done
+	}, func() error {
+		if err := beforeImport(); err != nil {
+			return err
+		}
+		return h.a.checkActivityImport(ctx, lib, p)
+	})
 	if err != nil {
 		return 0, err
 	}
-	cover, _ := p.Cover(ctx, r) // the file's own cover comes first; a missing one is no failure
-	file, done, _ := h.ProcessImport(ctx, file)
-	defer done()
-	id, err := lib.ImportWith(file, resultMetadata(r), cover)
-	if err != nil {
-		return 0, err
+	h.Added(ctx, lib, id, task.activityFormat(format), true)
+	if h.Library() == lib {
+		h.Changed()
 	}
-	h.Added(ctx, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), true)
-	h.Changed()
 	return id, nil
 }
 

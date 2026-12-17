@@ -1,4 +1,4 @@
-// Command dalibre is a desktop e-book manager that reads and writes
+// Command Calibreno is a desktop e-book manager that reads and writes
 // calibre libraries.
 package main
 
@@ -36,8 +36,9 @@ func main() {
 		log.Fatal(err)
 	}
 	if runtime.GOOS == "windows" && !mygo.IsDev() {
-		// The portable zip has no installer to register the scheme.
+		// The portable zip has no installer to register the schemes.
 		_ = mygo.App.RegisterURLScheme(app.LinkScheme)
+		_ = mygo.App.RegisterURLScheme(app.LegacyLinkScheme)
 	}
 	a := app.New(settings.DefaultPath())
 	app.ApplyAppearance(a.Appearance())
@@ -68,8 +69,14 @@ func main() {
 		})
 	})
 	err := mygo.App.Run()
+	a.ShutdownMCP()
+	a.ShutdownAIMemory()
+	a.ShutdownMCPTransfer()
 	a.ShutdownConversion()
 	a.ShutdownUSBTransfer()
+	a.ShutdownWeRead()
+	a.ShutdownBatchRecovery()
+	a.ShutdownTaskHistory()
 	a.ShutdownReader()
 	if err != nil {
 		log.Fatal(err)

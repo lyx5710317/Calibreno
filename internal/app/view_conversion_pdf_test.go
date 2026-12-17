@@ -66,3 +66,17 @@ func TestPDFReviewNavigationAndRerun(t *testing.T) {
 		t.Fatalf("back calls = %d, open = %v, err = %v", back, state.open, err)
 	}
 }
+
+func TestPDFReviewResetsPageOutsideCurrentDocument(t *testing.T) {
+	s := &conversionSession{
+		form: conversionDialogState{open: true},
+		pdf:  pdfReviewState{page: 9, summary: bookconvert.PDFWorkspaceSummary{Total: 2, Saved: []int{2}}},
+	}
+	queued := false
+	a := &App{conversion: s, run: func(func()) { queued = true }}
+	a.openConversionPDF(s)
+	if !s.pdf.open || s.form.open || s.pdf.page != 2 || !queued {
+		t.Fatalf("review did not load a valid page: open=%t form=%t page=%d queued=%t", s.pdf.open, s.form.open, s.pdf.page, queued)
+	}
+	t.Cleanup(s.loadPage)
+}

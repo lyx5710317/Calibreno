@@ -85,6 +85,83 @@ func cleanList(in []string) []string {
 	return out
 }
 
+// PreviewMetadata resolves the values a metadata write would show in the
+// library, including the spelling of existing authors, tags and other names.
+func (l *Library) PreviewMetadata(m Metadata) (Metadata, error) {
+	return l.previewMetadata(m, false)
+}
+
+// PreviewRecoveryMetadata retains an explicit Calibre series position, including zero.
+func (l *Library) PreviewRecoveryMetadata(m Metadata) (Metadata, error) {
+	return l.previewMetadata(m, true)
+}
+
+func (l *Library) previewMetadata(m Metadata, preserveSeriesIndex bool) (Metadata, error) {
+	seriesIndex := m.SeriesIndex
+	m.normalize()
+	if preserveSeriesIndex {
+		m.SeriesIndex = seriesIndex
+	}
+	lookup := func(table, column, value string) (string, error) {
+		if value == "" {
+			return "", nil
+		}
+		var stored string
+		err := l.db.QueryRow(`SELECT `+column+` FROM `+table+` WHERE `+column+` = ?`, value).Scan(&stored)
+		if errors.Is(err, sql.ErrNoRows) {
+			return value, nil
+		}
+		return stored, err
+	}
+	for i, name := range m.Authors {
+		stored, err := lookup("authors", "name", storedAuthor(name))
+		if err != nil {
+			return Metadata{}, err
+		}
+		m.Authors[i] = AuthorName(stored)
+	}
+	for _, names := range []struct {
+		table, column string
+		values        []string
+	}{
+		{"tags", "name", m.Tags},
+		{"languages", "lang_code", m.Languages},
+	} {
+		for i, value := range names.values {
+			stored, err := lookup(names.table, names.column, value)
+			if err != nil {
+				return Metadata{}, err
+			}
+			names.values[i] = stored
+		}
+	}
+	var err error
+	if m.Series, err = lookup("series", "name", m.Series); err != nil {
+		return Metadata{}, err
+	}
+	if m.Publisher, err = lookup("publishers", "name", m.Publisher); err != nil {
+		return Metadata{}, err
+	}
+	m.Pubdate = parseTime(formatTime(m.Pubdate))
+	identifiers := make(map[string]string, len(m.Identifiers))
+	for kind, value := range m.Identifiers {
+		kind, value = cleanIdentifier(kind, value)
+		if kind == "" || value == "" {
+			continue
+		}
+		if _, exists := identifiers[kind]; exists {
+			return Metadata{}, fmt.Errorf("duplicate identifier %q", kind)
+		}
+		identifiers[kind] = value
+	}
+	m.Identifiers = identifiers
+	return m, nil
+}
+
+func cleanIdentifier(kind, value string) (string, string) {
+	return strings.ToLower(strings.TrimSpace(kind)), strings.TrimSpace(value)
+}
+
 // itemID returns the id of the row of table whose column equals value
 // (case-insensitively, as calibre's columns collate), creating it.
 func itemID(tx *sql.Tx, table, column, value string, extra map[string]any) (int64, error) {
@@ -164,32 +241,14 @@ func setMetadata(tx *sql.Tx, id int64, m *Metadata, now time.Time) error {
 			return err
 		}
 	}
-	// Ratings: a link only for a rating above zero, as calibre stores it.
-	if _, err := tx.Exec(`DELETE FROM books_ratings_link WHERE book = ?`, id); err != nil {
+	if err := setRating(tx, id, m.Rating); err != nil {
 		return err
-	}
-	if m.Rating > 0 {
-		var rid int64
-		err := tx.QueryRow(`SELECT id FROM ratings WHERE rating = ?`, m.Rating).Scan(&rid)
-		if errors.Is(err, sql.ErrNoRows) {
-			res, err2 := tx.Exec(`INSERT INTO ratings(rating) VALUES(?)`, m.Rating)
-			if err2 != nil {
-				return err2
-			}
-			rid, err = res.LastInsertId()
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`INSERT INTO books_ratings_link(book, rating) VALUES(?, ?)`, id, rid); err != nil {
-			return err
-		}
 	}
 	if _, err := tx.Exec(`DELETE FROM identifiers WHERE book = ?`, id); err != nil {
 		return err
 	}
 	for typ, val := range m.Identifiers {
-		typ, val = strings.ToLower(strings.TrimSpace(typ)), strings.TrimSpace(val)
+		typ, val = cleanIdentifier(typ, val)
 		if typ == "" || val == "" {
 			continue
 		}
@@ -208,6 +267,62 @@ func setMetadata(tx *sql.Tx, id int64, m *Metadata, now time.Time) error {
 	// calibre rewrites metadata.opf for dirtied books the next time it runs.
 	_, err := tx.Exec(`INSERT OR IGNORE INTO metadata_dirtied(book) VALUES(?)`, id)
 	return err
+}
+
+// setRating keeps a link only for a rating above zero, as calibre stores it.
+func setRating(tx *sql.Tx, id int64, rating int) error {
+	if _, err := tx.Exec(`DELETE FROM books_ratings_link WHERE book = ?`, id); err != nil || rating <= 0 {
+		return err
+	}
+	var ratingID int64
+	err := tx.QueryRow(`SELECT id FROM ratings WHERE rating = ?`, rating).Scan(&ratingID)
+	if errors.Is(err, sql.ErrNoRows) {
+		result, insertErr := tx.Exec(`INSERT INTO ratings(rating) VALUES(?)`, rating)
+		if insertErr != nil {
+			return insertErr
+		}
+		ratingID, err = result.LastInsertId()
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO books_ratings_link(book, rating) VALUES(?, ?)`, id, ratingID)
+	return err
+}
+
+// SetRating saves a calibre rating (0–10) for the same book identity.
+// A zero rating clears the link. Other metadata and file names are preserved.
+func (l *Library) SetRating(book *Book, rating int) error {
+	if book == nil || book.ID <= 0 || book.UUID == "" {
+		return ErrBookChanged
+	}
+	if rating < 0 || rating > 10 {
+		return errors.New("rating must be between 0 and 10")
+	}
+	tx, err := l.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`UPDATE books SET last_modified = ? WHERE id = ? AND uuid = ?`, formatTime(time.Now()), book.ID, book.UUID)
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if matched != 1 {
+		return ErrBookChanged
+	}
+	if err := setRating(tx, book.ID, rating); err != nil {
+		return err
+	}
+	// Calibre can refresh its backup without losing OPF fields we don't read.
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO metadata_dirtied(book) VALUES(?)`, book.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // removeUnused deletes authors, tags, series and publishers no book uses,
@@ -233,24 +348,62 @@ func (l *Library) UpdateMetadata(id int64, m Metadata) error {
 	if err != nil {
 		return err
 	}
-	return l.updateMetadata(old, m, false)
+	return l.updateMetadata(old, m, false, nil, "")
 }
 
 // UpdateMetadataChecked refuses edits based on a stale preview.
 func (l *Library) UpdateMetadataChecked(old *Book, m Metadata) error {
-	return l.updateMetadata(old, m, true)
+	return l.updateMetadata(old, m, true, nil, "")
 }
 
-func (l *Library) updateMetadata(old *Book, m Metadata, check bool) error {
+// UpdateRecoveryMetadataChecked restores a stored title sort together with
+// its title, while retaining the normal checked metadata and layout write.
+func (l *Library) UpdateRecoveryMetadataChecked(old *Book, m Metadata, titleSort *string) error {
+	return l.updateMetadataWithSort(old, m, true, nil, "", titleSort, true)
+}
+
+func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus) error {
+	return l.updateMetadataWithSort(old, m, check, types, status, nil, false)
+}
+
+func (l *Library) updateMetadataWithSort(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus, titleSort *string, preserveSeriesIndex bool) error {
+	if old == nil || old.ID <= 0 {
+		return ErrBookChanged
+	}
+	seriesIndex := m.SeriesIndex
 	m.normalize()
+	if preserveSeriesIndex {
+		m.SeriesIndex = seriesIndex
+	}
 	id := old.ID
 	tx, err := l.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	oldPath := old.Path
 	if check {
 		if err := checkBookVersion(tx, old); err != nil {
+			return err
+		}
+	} else {
+		// Another unchecked edit may have renamed the folder after Book loaded
+		// it. Move from the current folder using the same write lock.
+		err := tx.QueryRow(`SELECT path FROM books WHERE id = ? AND IFNULL(uuid, '') = ?`, id, old.UUID).Scan(&oldPath)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrBookChanged
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if types != nil {
+		if err := types.apply(tx, old); err != nil {
+			return err
+		}
+	}
+	if status != "" {
+		if err := setBookStatus(tx, old, status); err != nil {
 			return err
 		}
 	}
@@ -258,10 +411,15 @@ func (l *Library) updateMetadata(old *Book, m Metadata, check bool) error {
 	if err := setMetadata(tx, id, &m, now); err != nil {
 		return err
 	}
+	if titleSort != nil {
+		if _, err := tx.Exec("UPDATE books SET sort = ? WHERE id = ?", *titleSort, id); err != nil {
+			return err
+		}
+	}
 	if err := removeUnused(tx); err != nil {
 		return err
 	}
-	undo, err := l.relocate(tx, id, old.Path, m.Title, m.Authors[0])
+	undo, oldParent, err := l.relocate(tx, id, oldPath, m.Title, m.Authors[0])
 	if err != nil {
 		return err
 	}
@@ -269,13 +427,16 @@ func (l *Library) updateMetadata(old *Book, m Metadata, check bool) error {
 		undo()
 		return err
 	}
+	if oldParent != "" {
+		removeIfEmpty(oldParent, l.Root)
+	}
 	l.writeOPFBestEffort(id)
 	return nil
 }
 
 // relocate moves the book's folder and files to the names for title and
-// author, inside tx, and returns a function that moves them back.
-func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) (undo func(), err error) {
+// author, inside tx. Keep the old parent available for rollback until commit.
+func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) (undo func(), oldParent string, err error) {
 	undo = func() {}
 	keep := l.keepNames.Load()
 	newPath := BookPath(id, title, author, keep)
@@ -283,17 +444,20 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 	var files []file
 	rows, err := tx.Query(`SELECT format, name FROM data WHERE book = ?`, id)
 	if err != nil {
-		return undo, err
+		return undo, "", err
 	}
 	for rows.Next() {
 		var f file
 		if err := rows.Scan(&f.format, &f.name); err != nil {
 			rows.Close()
-			return undo, err
+			return undo, "", err
 		}
 		files = append(files, f)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return undo, "", err
+	}
 	newName := BookFileName(title, author, keep)
 	if newPath == oldPath {
 		same := true
@@ -301,7 +465,7 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 			same = same && f.name == newName
 		}
 		if same {
-			return undo, nil
+			return undo, "", nil
 		}
 	}
 
@@ -316,18 +480,18 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 	if newPath != oldPath && oldPath != "" {
 		if _, err := os.Stat(oldDir); err == nil {
 			if err := os.MkdirAll(filepath.Dir(newDir), 0o755); err != nil {
-				return undo, err
+				return undo, "", err
 			}
 			if err := os.Rename(oldDir, newDir); err != nil {
-				return undo, fmt.Errorf("move book folder: %w", err)
+				return undo, "", fmt.Errorf("move book folder: %w", err)
 			}
 			moves = append(moves, [2]string{oldDir, newDir})
-			removeIfEmpty(filepath.Dir(oldDir), l.Root)
+			oldParent = filepath.Dir(oldDir)
 		}
 	}
 	if err := os.MkdirAll(newDir, 0o755); err != nil {
 		undo()
-		return func() {}, err
+		return func() {}, "", err
 	}
 	for _, f := range files {
 		ext := "." + strings.ToLower(f.format)
@@ -336,7 +500,7 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 			if _, err := os.Stat(from); err == nil {
 				if err := os.Rename(from, to); err != nil {
 					undo()
-					return func() {}, err
+					return func() {}, "", err
 				}
 				moves = append(moves, [2]string{from, to})
 			}
@@ -344,13 +508,13 @@ func (l *Library) relocate(tx *sql.Tx, id int64, oldPath, title, author string) 
 	}
 	if _, err := tx.Exec(`UPDATE books SET path = ? WHERE id = ?`, newPath, id); err != nil {
 		undo()
-		return func() {}, err
+		return func() {}, "", err
 	}
 	if _, err := tx.Exec(`UPDATE data SET name = ? WHERE book = ?`, newName, id); err != nil {
 		undo()
-		return func() {}, err
+		return func() {}, "", err
 	}
-	return undo, nil
+	return undo, oldParent, nil
 }
 
 func removeIfEmpty(dir, root string) {
@@ -470,43 +634,74 @@ func (l *Library) addBook(nb NewBook, restore bool) (int64, error) {
 
 // AddFormat adds or replaces one format of a book.
 func (l *Library) AddFormat(id int64, file string) error {
-	b, err := l.Book(id)
+	format := strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), "."))
+	if format == "" {
+		return fmt.Errorf("%s has no extension", file)
+	}
+	// Stage potentially large inputs without holding the database write lock.
+	tmp, size, err := copyToTemp(file, l.Root)
 	if err != nil {
 		return err
 	}
-	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(file), "."))
-	name := BookFileName(b.Title, firstOr(b.Authors, "Unknown"), l.keepNames.Load())
-	if err := os.MkdirAll(l.Dir(b), 0o755); err != nil {
-		return err
-	}
-	dst := filepath.Join(l.Dir(b), name+"."+ext)
-	tmp := dst + ".part"
-	size, err := copyFile(file, tmp)
-	if err != nil {
-		os.Remove(tmp)
-		return err
-	}
+	defer os.Remove(tmp)
 	tx, err := l.db.Begin()
 	if err != nil {
-		os.Remove(tmp)
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`INSERT INTO data(book, format, uncompressed_size, name) VALUES(?, ?, ?, ?)
+	dst, name, tracked, err := l.bookFormatTarget(tx, id, format, true)
+	if err != nil {
+		return err
+	}
+	result, err := tx.Exec(`INSERT INTO data(book, format, uncompressed_size, name) VALUES(?, ?, ?, ?)
 		ON CONFLICT(book, format) DO UPDATE SET uncompressed_size = excluded.uncompressed_size, name = excluded.name`,
-		id, strings.ToUpper(ext), size, name); err != nil {
-		os.Remove(tmp)
+		id, format, size, name)
+	if err := checkFormatChange(result, err); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE books SET last_modified = ? WHERE id = ?`, formatTime(time.Now()), id); err != nil {
-		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, dst); err != nil {
-		os.Remove(tmp)
+	var backup string
+	if tracked {
+		backup, err = parkFormat(dst)
+		if err != nil {
+			return err
+		}
+	} else if _, err := os.Lstat(dst); err == nil {
+		return ErrBookChanged
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return tx.Commit()
+	if err := moveStagedFormat(tmp, dst); err != nil {
+		return errors.Join(err, restoreFormat(backup, dst))
+	}
+	if err := tx.Commit(); err != nil {
+		if backup == "" {
+			return errors.Join(err, os.Remove(dst))
+		}
+		return errors.Join(err, restoreFormat(backup, dst))
+	}
+	if backup != "" {
+		// The format is committed. Failed cleanup only leaves a temporary copy.
+		_ = os.Remove(backup)
+	}
+	return nil
+}
+
+func moveStagedFormat(source, target string) error {
+	err := os.Rename(source, target)
+	if err == nil {
+		return nil
+	}
+	// A book folder can use a different filesystem from the library root.
+	// Stage a local copy before retrying the rename there.
+	local, _, copyErr := copyToTemp(source, filepath.Dir(target))
+	if copyErr != nil {
+		return errors.Join(err, copyErr)
+	}
+	defer os.Remove(local)
+	return os.Rename(local, target)
 }
 
 // FormatRewritten records that a format's file was written in place, as
@@ -517,7 +712,8 @@ func (l *Library) FormatRewritten(id int64, format string, size int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE data SET uncompressed_size = ? WHERE book = ? AND format = ?`, size, id, strings.ToUpper(format)); err != nil {
+	result, err := tx.Exec(`UPDATE data SET uncompressed_size = ? WHERE book = ? AND format = ?`, size, id, strings.ToUpper(format))
+	if err := checkFormatChange(result, err); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE books SET last_modified = ? WHERE id = ?`, formatTime(time.Now()), id); err != nil {
@@ -528,22 +724,127 @@ func (l *Library) FormatRewritten(id int64, format string, size int64) error {
 
 // RemoveFormat deletes one format of a book, file and record.
 func (l *Library) RemoveFormat(id int64, format string) error {
-	b, err := l.Book(id)
+	format = strings.ToUpper(format)
+	tx, err := l.db.Begin()
 	if err != nil {
 		return err
 	}
-	var name string
-	if err := l.db.QueryRow(`SELECT name FROM data WHERE book = ? AND format = ?`, id, format).Scan(&name); err != nil {
+	defer tx.Rollback()
+	dst, _, _, err := l.bookFormatTarget(tx, id, format, false)
+	if err != nil {
 		return err
 	}
-	if _, err := l.db.Exec(`DELETE FROM data WHERE book = ? AND format = ?`, id, format); err != nil {
+	result, err := tx.Exec(`DELETE FROM data WHERE book = ? AND format = ?`, id, format)
+	if err := checkFormatChange(result, err); err != nil {
 		return err
 	}
-	err = os.Remove(filepath.Join(l.Dir(b), name+"."+strings.ToLower(format)))
+	if _, err := tx.Exec(`UPDATE books SET last_modified = ? WHERE id = ?`, formatTime(time.Now()), id); err != nil {
+		return err
+	}
+	backup, err := parkFormat(dst)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return errors.Join(err, restoreFormat(backup, dst))
+	}
+	if backup != "" {
+		_ = os.Remove(backup)
+	}
+	return nil
+}
+
+func checkFormatChange(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if matched != 1 {
+		return ErrBookChanged
+	}
+	return nil
+}
+
+// bookFormatTarget reads the path and format name under the write lock, so
+// concurrent changes to the book's metadata cannot leave a stale destination.
+func (l *Library) bookFormatTarget(tx *sql.Tx, id int64, format string, add bool) (path, name string, tracked bool, err error) {
+	var relative, title, author string
+	var stored sql.NullString
+	err = tx.QueryRow(`SELECT b.path, b.title, coalesce((
+		SELECT a.name FROM books_authors_link l JOIN authors a ON a.id = l.author
+		WHERE l.book = b.id ORDER BY l.id LIMIT 1
+	), 'Unknown'), f.name FROM books b
+	LEFT JOIN data f ON f.book = b.id AND f.format = ? WHERE b.id = ?`, format, id).
+		Scan(&relative, &title, &author, &stored)
+	if err != nil {
+		return "", "", false, err
+	}
+	name = stored.String
+	if !stored.Valid {
+		if !add {
+			return "", "", false, sql.ErrNoRows
+		}
+		name = BookFileName(title, AuthorName(author), l.keepNames.Load())
+	}
+	relative = filepath.FromSlash(relative)
+	filename := name + "." + strings.ToLower(format)
+	if name == "" || format == "" || !filepath.IsLocal(relative) || filepath.Clean(relative) == "." ||
+		filepath.Base(filename) != filename || !filepath.IsLocal(filename) {
+		return "", "", false, ErrLibraryFileOutside
+	}
+	dir := filepath.Join(l.Root, relative)
+	if add {
+		root, err := os.OpenRoot(l.Root)
+		if err != nil {
+			return "", "", false, err
+		}
+		defer root.Close()
+		if err := root.MkdirAll(relative, 0o755); err != nil {
+			return "", "", false, err
+		}
+	}
+	if _, err := l.ResolveLibraryDirectory(dir); err != nil && (add || !errors.Is(err, os.ErrNotExist)) {
+		return "", "", false, err
+	}
+	return filepath.Join(dir, filename), name, stored.Valid, nil
+}
+
+// parkFormat retains the original file until its database change is committed.
+func parkFormat(path string) (string, error) {
+	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		err = nil
+		return "", nil
 	}
-	return err
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+		return "", fmt.Errorf("format path is not a regular file: %s", path)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".calibreno-format-*")
+	if err != nil {
+		return "", err
+	}
+	backup := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		os.Remove(backup)
+		return "", err
+	}
+	if err := os.Rename(path, backup); err != nil {
+		os.Remove(backup)
+		return "", err
+	}
+	return backup, nil
+}
+
+func restoreFormat(backup, path string) error {
+	if backup == "" {
+		return nil
+	}
+	return os.Rename(backup, path)
 }
 
 // SetCover replaces the book's cover with an image in any format
@@ -563,21 +864,28 @@ func (l *Library) SetCover(id int64, img []byte) error {
 	return err
 }
 
-// TrashDir is where removed books go when no trash function is given,
-// inside the library, so that a removal can be undone by hand.
+// TrashDir holds removed books before they go to the system trash and
+// keeps them recoverable if the system trash is unavailable.
 const TrashDir = ".dalibre-trash"
 
 // hasTable reports whether the library's database has table name.
-func hasTable(tx *sql.Tx, name string) (bool, error) {
+func hasTable(db queryRower, name string) (bool, error) {
 	var n int
-	err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
+	err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
 	return n > 0, err
 }
 
-// RemoveBooks deletes books from the database, then hands each book's
-// folder to trash, as the system's Recycle Bin; with a nil trash the
-// folders move to the library's TrashDir.
-func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error {
+// RemoveBooks moves book folders to the library trash before committing
+// their database deletion. After commit, it can hand them to the system trash.
+func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) (err error) {
+	if len(ids) == 0 {
+		return nil
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	type moved struct{ from, to string }
 	var dirs []moved
 	stamp := time.Now().Format("20060102-150405")
@@ -586,6 +894,15 @@ func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error 
 		return err
 	}
 	defer tx.Rollback()
+	defer func() {
+		if err == nil {
+			return
+		}
+		for i := len(dirs) - 1; i >= 0; i-- {
+			d := dirs[i]
+			err = errors.Join(err, root.Rename(d.to, d.from))
+		}
+	}()
 	for _, id := range ids {
 		var path string
 		if err := tx.QueryRow(`SELECT path FROM books WHERE id = ?`, id).Scan(&path); err != nil {
@@ -596,7 +913,7 @@ func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error 
 		}
 		// Tables newer calibres added, which older libraries don't have:
 		// books_pages_link came with calibre 8.
-		for _, table := range []string{"books_pages_link", "metadata_dirtied", "annotations_dirtied"} {
+		for _, table := range []string{"books_pages_link", "book_storage", "metadata_dirtied", "annotations_dirtied"} {
 			if ok, err := hasTable(tx, table); err != nil {
 				return err
 			} else if !ok {
@@ -606,12 +923,38 @@ func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error 
 				return err
 			}
 		}
-		if path != "" {
-			dirs = append(dirs, moved{
-				from: filepath.Join(l.Root, filepath.FromSlash(path)),
-				to:   filepath.Join(l.Root, TrashDir, fmt.Sprintf("%s-%d", stamp, id)),
-			})
+		if path == "" {
+			continue
 		}
+		from := filepath.FromSlash(path)
+		if !filepath.IsLocal(from) || filepath.Clean(from) == "." || strings.EqualFold(from, TrashDir) {
+			return ErrLibraryFileOutside
+		}
+		info, err := root.Lstat(from)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+			return fmt.Errorf("book path is not a directory: %s", path)
+		}
+		if err := root.MkdirAll(TrashDir, 0o755); err != nil {
+			return err
+		}
+		trashInfo, err := root.Lstat(TrashDir)
+		if err != nil {
+			return err
+		}
+		if !trashInfo.IsDir() {
+			return fmt.Errorf("library trash is not a directory: %s", TrashDir)
+		}
+		to := filepath.Join(TrashDir, fmt.Sprintf("%s-%d-%s", stamp, id, newUUID()))
+		if err := root.Rename(from, to); err != nil {
+			return err
+		}
+		dirs = append(dirs, moved{from, to})
 	}
 	if err := removeUnused(tx); err != nil {
 		return err
@@ -619,30 +962,14 @@ func (l *Library) RemoveBooks(ids []int64, trash func(path string) error) error 
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	var errs []error
 	for _, d := range dirs {
-		if _, err := os.Stat(d.from); err != nil {
-			continue
-		}
 		if trash != nil {
-			if err := trash(d.from); err != nil {
-				errs = append(errs, err)
-			} else {
-				removeIfEmpty(filepath.Dir(d.from), l.Root)
-			}
-			continue
+			// If system trash fails, the staged folder remains recoverable.
+			_ = trash(filepath.Join(l.Root, d.to))
 		}
-		if err := os.MkdirAll(filepath.Dir(d.to), 0o755); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if err := os.Rename(d.from, d.to); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		removeIfEmpty(filepath.Dir(d.from), l.Root)
+		removeIfEmpty(filepath.Dir(filepath.Join(l.Root, d.from)), l.Root)
 	}
-	return errors.Join(errs...)
+	return nil
 }
 
 func firstOr(s []string, def string) string {

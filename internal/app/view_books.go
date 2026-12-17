@@ -24,17 +24,22 @@ import (
 const (
 	shelfBayH   = 228 // the tallest cover, lifted, with air above it
 	shelfPlankH = 12  // a board: lit top, front face, bottom lip
-	shelfLabelH = 76
+	shelfLabelH = 56
 	// shelfReach is how far a slot's board and shadows reach past its cell,
 	// over the cell's border and half the gap, so the boards of a row join.
 	shelfReach = 6
 	gridCellH  = shelfBayH + shelfPlankH + shelfLabelH + 4 // + the cell's border
 
 	coverMinH, coverMaxH = 160, 210
+
+	compactCoverW = 96
+	compactCoverH = 134
+	compactGap    = theme.Space4
+	compactCellW  = compactCoverW + 4 // space for GridView's selection border
+	compactCellH  = compactCoverH + 4
 )
 
-// shelf is a list of books the grid and the list show: the library's, or
-// a reader's. It holds where their state is and what a book does.
+// shelf holds the books' view state and actions for the library or a reader.
 type shelf struct {
 	grid      *ui.GridState
 	table     *ui.ListState
@@ -47,6 +52,8 @@ type shelf struct {
 	menu   func(b *calibre.Book) func(m *ui.Menu)
 	cover  func(b *calibre.Book, height int) *ui.Bitmap
 	open   func(b *calibre.Book)
+	rating func(c *ui.Context, b *calibre.Book)
+	status func(c *ui.Context, b *calibre.Book)
 	// reader is the reader the book is on, for its obi; nil on a reader's own
 	// page.
 	reader func(b *calibre.Book) string
@@ -61,25 +68,56 @@ func (a *App) libraryShelf() shelf {
 		sorted: a.saveSettings, menu: a.bookMenu, cover: a.cover,
 		reader: func(b *calibre.Book) string { return a.readerName(b.ID) },
 		open:   func(b *calibre.Book) { a.openBook(b, "") },
+		rating: a.ratingCell,
+		status: a.bookStatusCell,
 	}
 }
 
-func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book) {
+func (a *App) bookView(c *ui.Context, s shelf, shown []*calibre.Book) {
+	mode := a.settings.BookView()
+	if mode == settings.BookViewList {
+		a.listView(c, s, shown)
+		return
+	}
+	a.gridView(c, s, shown, mode == settings.BookViewCover)
+}
+
+func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book, coversOnly bool) {
 	s.grid.Key = func(i int) any { return shown[i].ID }
 	s.grid.Selection = s.chosen
 	s.grid.Selected = s.cur
 	s.grid.Label = func(i int) string { return shown[i].Title }
-	// The grid tints and outlines its chosen cells; on the shelf a book
-	// shows it by being pulled out instead, so its cells stay clear.
 	base := c.Theme()
 	tt := *base
-	tt.Accent, tt.InactiveAccent, tt.SurfaceHover, tt.SurfacePressed, tt.Border = ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent
-	tt.Radius = 0
+	width, height := float32(theme.CardW), float32(gridCellH)
+	if coversOnly {
+		width, height = compactCellW, compactCellH
+		tt.Spacing = compactGap / 2 // GridView uses two spacing units between cells.
+	} else {
+		// On the shelf a chosen book is pulled out, so its cell stays clear.
+		tt.Accent, tt.InactiveAccent, tt.SurfaceHover, tt.SurfacePressed, tt.Border = ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent
+		tt.Radius = 0
+	}
 	var g ui.Element
 	ui.Themed(c, &tt).Grow(1).MinHeight(0).Background(ui.Transparent).AlignItems(ui.Stretch).Children(func() {
-		g = ui.GridView(c, s.grid, len(shown), theme.CardW, gridCellH, func(i int) {
-			a.shelfSlot(c, s, base, shown[i], i == len(shown)-1)
+		g = ui.GridView(c, s.grid, len(shown), width, height, func(i int) {
+			b := shown[i]
+			if coversOnly {
+				compactCoverSlot(c, s, b)
+			} else {
+				a.shelfSlot(c, s, base, b, i == len(shown)-1)
+			}
 		}).Grow(1).Margin(theme.Space8, theme.Space32, 0, theme.Space32).Label(locales.BooksLabel())
+		if coversOnly {
+			padding := compactGridPadding(g.LayoutBounds().W)
+			g.PaddingEnd(padding).Draw(func(_ *ui.Painter, r ui.Rect) {
+				// The width can change without changing the number of columns.
+				// Rebuild when the padding computed from the old width no longer fits.
+				if compactGridPadding(r.W) != padding {
+					c.Invalidate()
+				}
+			})
+		}
 	})
 	a.gridBounds = g.Bounds()
 	if g.Submitted() {
@@ -87,6 +125,29 @@ func (a *App) gridView(c *ui.Context, s shelf, shown []*calibre.Book) {
 			s.open(shown[i])
 		}
 	}
+}
+
+// compactGridPadding keeps the cells at a fixed pitch and clears the overlay scrollbar.
+func compactGridPadding(viewportWidth float32) float32 {
+	available := viewportWidth - theme.Space8
+	cols := max(1, int((available+compactGap)/(compactCellW+compactGap)))
+	used := float32(cols)*compactCellW + float32(cols-1)*compactGap
+	return max(0, viewportWidth-used)
+}
+
+func compactCoverSlot(c *ui.Context, s shelf, b *calibre.Book) {
+	ui.Column(c).Fill().Center().Tooltip(b.Title).ContextMenu(s.menu(b)).Children(func() {
+		bmp := s.cover(b, compactCoverH*2)
+		w, h := float32(compactCoverW), float32(compactCoverH)
+		if bmp != nil {
+			bw, bh := bmp.Size()
+			if bw > 0 && bh > 0 {
+				scale := min(w/float32(bw), h/float32(bh))
+				w, h = float32(bw)*scale, float32(bh)*scale
+			}
+		}
+		coverOf(c, b, bmp, w, h, false)
+	})
 }
 
 // shelfSlot builds a book standing on its board, with its title below; the
@@ -183,10 +244,18 @@ func (a *App) shelfSlotBody(c *ui.Context, s shelf, b *calibre.Book, chosen bool
 			}
 			// As wide as the cover, under it.
 			ui.Column(c).Width(theme.CoverW).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
-				title := ui.Text(c, b.Title).FontWeight(500).FontSize(13).FixedLineHeight(18).SingleLine()
-				if chosen {
-					title.TextColor(p.TextAccent)
-				}
+				ui.Row(c).Height(18).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
+					title := ui.Text(c, b.Title).FontWeight(500).FontSize(13).FixedLineHeight(18).
+						MinWidth(0).Shrink(1).SingleLine().Tooltip(b.Title)
+					if chosen {
+						title.TextColor(p.TextAccent)
+					}
+					if s.status != nil && !a.settings.HideGridBookStatus {
+						if status := a.bookStatus(b); status != "" {
+							bookStatusBadge(c, status)
+						}
+					}
+				})
 				ui.Text(c, strings.Join(b.Authors, ", ")).FontSize(12).TextColor(p.TextTertiary).SingleLine()
 			})
 		})
@@ -214,7 +283,7 @@ func tableColumns() []ui.TableColumn {
 		{ID: "title", Title: locales.CommonTitle(), Sortable: true, MinWidth: 160, RowHeader: true},
 		{ID: "author", Title: locales.CommonAuthor(), Width: 130, Sortable: true},
 		{ID: "series", Title: locales.CommonSeries(), Width: 110, Sortable: true},
-		{ID: "rating", Title: locales.CommonRating(), Width: 84, Sortable: true},
+		{ID: "rating", Title: locales.CommonRating(), Width: 90, MinWidth: 90, Sortable: true},
 		{ID: "formats", Title: locales.BooksColFormats(), Width: 140},
 		{ID: "size", Title: locales.BooksColSize(), Width: 76, Align: ui.End, Sortable: true},
 		{ID: "added", Title: locales.BooksColAdded(), Width: 96, Align: ui.End, Sortable: true},
@@ -240,21 +309,22 @@ var columnSort = map[string]catalog.SortKey{
 
 // columnShown reports whether the list shows the column: as the user
 // chose, else as it does by default. Title always shows.
-func (a *App) columnShown(col ui.TableColumn) bool {
+func (a *App) columnShown(col ui.TableColumn, byDefault bool) bool {
 	if col.Fixed || col.RowHeader {
 		return true
 	}
 	if on, ok := a.settings.ListColumns.Show[col.ID]; ok {
 		return on
 	}
-	return slices.ContainsFunc(tableColumns(), func(d ui.TableColumn) bool { return d.ID == col.ID })
+	return byDefault
 }
 
 // listColumns are the columns the list shows.
-func (a *App) listColumns() []ui.TableColumn {
+func (a *App) listColumns(defaults []ui.TableColumn) []ui.TableColumn {
+	count := len(defaults)
 	var cols []ui.TableColumn
-	for _, col := range append(tableColumns(), moreColumns()...) {
-		if a.columnShown(col) {
+	for i, col := range append(defaults, moreColumns()...) {
+		if a.columnShown(col, i < count) {
 			cols = append(cols, col)
 		}
 	}
@@ -263,16 +333,16 @@ func (a *App) listColumns() []ui.TableColumn {
 
 // columnsMenu is the list header's menu: a column to show or hide each,
 // and Reset columns.
-func (a *App) columnsMenu(m *ui.Menu, _ int) {
-	defaults := len(tableColumns())
-	for i, col := range append(tableColumns(), moreColumns()...) {
+func (a *App) columnsMenu(m *ui.Menu, defaults []ui.TableColumn) {
+	count := len(defaults)
+	for i, col := range append(defaults, moreColumns()...) {
 		if col.Fixed {
 			continue
 		}
-		if i == defaults {
+		if i == count {
 			m.Separator()
 		}
-		on := a.columnShown(col)
+		on := a.columnShown(col, i < count)
 		it := m.Item(col.Title).Checked(on)
 		if col.RowHeader {
 			it.Disabled(true)
@@ -322,7 +392,14 @@ func (a *App) listView(c *ui.Context, s shelf, shown []*calibre.Book) {
 	}
 	before := *s.tableSort
 	a.columnsLayout(s)
-	cols := a.listColumns()
+	defaults := tableColumns()
+	if s.status != nil {
+		afterRating := slices.IndexFunc(defaults, func(col ui.TableColumn) bool { return col.ID == "rating" }) + 1
+		defaults = slices.Insert(defaults, afterRating, ui.TableColumn{
+			ID: bookStatusColumn, Title: locales.CommonBookStatus(), Width: 136, MinWidth: 128,
+		})
+	}
+	cols := a.listColumns(defaults)
 	s.table.Key = func(i int) any { return shown[i].ID }
 	s.table.Selection = s.chosen
 	s.table.Selected = s.cur
@@ -330,7 +407,7 @@ func (a *App) listView(c *ui.Context, s shelf, shown []*calibre.Book) {
 	s.table.RoundRows = true
 	s.table.Label = func(i int) string { return shown[i].Title }
 	s.table.CellMenu = func(m *ui.Menu, row, col int) { s.menu(shown[row])(m) }
-	s.table.HeaderMenu = a.columnsMenu
+	s.table.HeaderMenu = func(m *ui.Menu, _ int) { a.columnsMenu(m, defaults) }
 	// Chosen rows in the design's tint (bg/selected) with the usual text,
 	// rather than the accent with white text, so every column stays legible.
 	tt := *c.Theme()
@@ -371,6 +448,12 @@ func (a *App) columnsLayout(s shelf) {
 		}
 		a.saveSettingsSoon()
 	}
+	if s.status != nil && !slices.Contains(lc.Order, bookStatusColumn) {
+		if rating := slices.Index(lc.Order, "rating"); rating >= 0 {
+			lc.Order = slices.Insert(slices.Clone(lc.Order), rating+1, bookStatusColumn)
+			a.saveSettingsSoon()
+		}
+	}
 	s.table.Columns = ui.TableLayout{Order: lc.Order, Widths: lc.Widths}
 	*s.layout = s.table.Columns
 }
@@ -403,7 +486,13 @@ func (s shelf) bookCell(c *ui.Context, b *calibre.Book, id string) {
 			dash(c)
 		}
 	case "rating":
-		widgets.Stars(c, b.Rating, 12)
+		if s.rating != nil {
+			s.rating(c, b)
+		} else {
+			widgets.Stars(c, b.Rating, 12)
+		}
+	case bookStatusColumn:
+		s.status(c, b)
 	case "formats":
 		ui.Row(c).Gap(theme.Space4).Children(func() {
 			for _, f := range b.Formats {

@@ -37,6 +37,318 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// BookTypesTitle says "Book types"
+// in the language the app shows.
+func BookTypesTitle() string { return In(i18n.Locale()).BookTypesTitle() }
+
+// BookTypesTitle says "Book types"
+// in the language of msgs.
+func (msgs Messages) BookTypesTitle() string {
+	return Catalog.Format(msgs.locale, "bookTypesTitle", nil)
+}
+
+// BookTypesUncategorized says "Uncategorized"
+// in the language the app shows.
+func BookTypesUncategorized() string { return In(i18n.Locale()).BookTypesUncategorized() }
+
+// BookTypesUncategorized says "Uncategorized"
+// in the language of msgs.
+func (msgs Messages) BookTypesUncategorized() string {
+	return Catalog.Format(msgs.locale, "bookTypesUncategorized", nil)
+}
+
+// BookTypesHelp says "Choose one or more types."
+// in the language the app shows.
+func BookTypesHelp() string { return In(i18n.Locale()).BookTypesHelp() }
+
+// BookTypesHelp says "Choose one or more types."
+// in the language of msgs.
+func (msgs Messages) BookTypesHelp() string {
+	return Catalog.Format(msgs.locale, "bookTypesHelp", nil)
+}
+
+// BookTypesAddCustom says "Add custom type"
+// in the language the app shows.
+func BookTypesAddCustom() string { return In(i18n.Locale()).BookTypesAddCustom() }
+
+// BookTypesAddCustom says "Add custom type"
+// in the language of msgs.
+func (msgs Messages) BookTypesAddCustom() string {
+	return Catalog.Format(msgs.locale, "bookTypesAddCustom", nil)
+}
+
+// BookTypesCreate says "Add type"
+// in the language the app shows.
+func BookTypesCreate() string { return In(i18n.Locale()).BookTypesCreate() }
+
+// BookTypesCreate says "Add type"
+// in the language of msgs.
+func (msgs Messages) BookTypesCreate() string {
+	return Catalog.Format(msgs.locale, "bookTypesCreate", nil)
+}
+
+// BookTypesName says "Type name"
+// in the language the app shows.
+func BookTypesName() string { return In(i18n.Locale()).BookTypesName() }
+
+// BookTypesName says "Type name"
+// in the language of msgs.
+func (msgs Messages) BookTypesName() string {
+	return Catalog.Format(msgs.locale, "bookTypesName", nil)
+}
+
+// BookTypesSearch says "Search book types…"
+// in the language the app shows.
+func BookTypesSearch() string { return In(i18n.Locale()).BookTypesSearch() }
+
+// BookTypesSearch says "Search book types…"
+// in the language of msgs.
+func (msgs Messages) BookTypesSearch() string {
+	return Catalog.Format(msgs.locale, "bookTypesSearch", nil)
+}
+
+// BookTypesInvalidName says "Enter a valid type name."
+// in the language the app shows.
+func BookTypesInvalidName() string { return In(i18n.Locale()).BookTypesInvalidName() }
+
+// BookTypesInvalidName says "Enter a valid type name."
+// in the language of msgs.
+func (msgs Messages) BookTypesInvalidName() string {
+	return Catalog.Format(msgs.locale, "bookTypesInvalidName", nil)
+}
+
+// BookTypesDuplicate says "This type already exists. Select it from the list."
+// in the language the app shows.
+func BookTypesDuplicate() string { return In(i18n.Locale()).BookTypesDuplicate() }
+
+// BookTypesDuplicate says "This type already exists. Select it from the list."
+// in the language of msgs.
+func (msgs Messages) BookTypesDuplicate() string {
+	return Catalog.Format(msgs.locale, "bookTypesDuplicate", nil)
+}
+
+// BookTypesChanged says "Book types changed elsewhere. Reopen Edit metadata and try again."
+// in the language the app shows.
+func BookTypesChanged() string { return In(i18n.Locale()).BookTypesChanged() }
+
+// BookTypesChanged says "Book types changed elsewhere. Reopen Edit metadata and try again."
+// in the language of msgs.
+func (msgs Messages) BookTypesChanged() string {
+	return Catalog.Format(msgs.locale, "bookTypesChanged", nil)
+}
+
+// BookTypesUnavailable says "Book types are unavailable in this library."
+// in the language the app shows.
+func BookTypesUnavailable() string { return In(i18n.Locale()).BookTypesUnavailable() }
+
+// BookTypesUnavailable says "Book types are unavailable in this library."
+// in the language of msgs.
+func (msgs Messages) BookTypesUnavailable() string {
+	return Catalog.Format(msgs.locale, "bookTypesUnavailable", nil)
+}
+
+// BookTypesUnknown says "This book type is unavailable. Reopen Edit metadata and try again."
+// in the language the app shows.
+func BookTypesUnknown() string { return In(i18n.Locale()).BookTypesUnknown() }
+
+// BookTypesUnknown says "This book type is unavailable. Reopen Edit metadata and try again."
+// in the language of msgs.
+func (msgs Messages) BookTypesUnknown() string {
+	return Catalog.Format(msgs.locale, "bookTypesUnknown", nil)
+}
+
+// McpToolListBookTypes says "List built-in and custom book types and their IDs."
+// in the language the app shows.
+func McpToolListBookTypes() string { return In(i18n.Locale()).McpToolListBookTypes() }
+
+// McpToolListBookTypes says "List built-in and custom book types and their IDs."
+// in the language of msgs.
+func (msgs Messages) McpToolListBookTypes() string {
+	return Catalog.Format(msgs.locale, "mcpToolListBookTypes", nil)
+}
+
+// BookTypeFiction says "Fiction"
+// in the language the app shows.
+func BookTypeFiction() string { return In(i18n.Locale()).BookTypeFiction() }
+
+// BookTypeFiction says "Fiction"
+// in the language of msgs.
+func (msgs Messages) BookTypeFiction() string {
+	return Catalog.Format(msgs.locale, "bookTypeFiction", nil)
+}
+
+// BookTypeScienceFiction says "Science fiction"
+// in the language the app shows.
+func BookTypeScienceFiction() string { return In(i18n.Locale()).BookTypeScienceFiction() }
+
+// BookTypeScienceFiction says "Science fiction"
+// in the language of msgs.
+func (msgs Messages) BookTypeScienceFiction() string {
+	return Catalog.Format(msgs.locale, "bookTypeScienceFiction", nil)
+}
+
+// BookTypeMystery says "Mystery"
+// in the language the app shows.
+func BookTypeMystery() string { return In(i18n.Locale()).BookTypeMystery() }
+
+// BookTypeMystery says "Mystery"
+// in the language of msgs.
+func (msgs Messages) BookTypeMystery() string {
+	return Catalog.Format(msgs.locale, "bookTypeMystery", nil)
+}
+
+// BookTypeRomance says "Romance"
+// in the language the app shows.
+func BookTypeRomance() string { return In(i18n.Locale()).BookTypeRomance() }
+
+// BookTypeRomance says "Romance"
+// in the language of msgs.
+func (msgs Messages) BookTypeRomance() string {
+	return Catalog.Format(msgs.locale, "bookTypeRomance", nil)
+}
+
+// BookTypeLiterature says "Literature"
+// in the language the app shows.
+func BookTypeLiterature() string { return In(i18n.Locale()).BookTypeLiterature() }
+
+// BookTypeLiterature says "Literature"
+// in the language of msgs.
+func (msgs Messages) BookTypeLiterature() string {
+	return Catalog.Format(msgs.locale, "bookTypeLiterature", nil)
+}
+
+// BookTypeWomen says "Women"
+// in the language the app shows.
+func BookTypeWomen() string { return In(i18n.Locale()).BookTypeWomen() }
+
+// BookTypeWomen says "Women"
+// in the language of msgs.
+func (msgs Messages) BookTypeWomen() string {
+	return Catalog.Format(msgs.locale, "bookTypeWomen", nil)
+}
+
+// BookTypePoetry says "Poetry"
+// in the language the app shows.
+func BookTypePoetry() string { return In(i18n.Locale()).BookTypePoetry() }
+
+// BookTypePoetry says "Poetry"
+// in the language of msgs.
+func (msgs Messages) BookTypePoetry() string {
+	return Catalog.Format(msgs.locale, "bookTypePoetry", nil)
+}
+
+// BookTypeDrama says "Drama"
+// in the language the app shows.
+func BookTypeDrama() string { return In(i18n.Locale()).BookTypeDrama() }
+
+// BookTypeDrama says "Drama"
+// in the language of msgs.
+func (msgs Messages) BookTypeDrama() string {
+	return Catalog.Format(msgs.locale, "bookTypeDrama", nil)
+}
+
+// BookTypeSocialSciencesHumanities says "Social sciences and humanities"
+// in the language the app shows.
+func BookTypeSocialSciencesHumanities() string {
+	return In(i18n.Locale()).BookTypeSocialSciencesHumanities()
+}
+
+// BookTypeSocialSciencesHumanities says "Social sciences and humanities"
+// in the language of msgs.
+func (msgs Messages) BookTypeSocialSciencesHumanities() string {
+	return Catalog.Format(msgs.locale, "bookTypeSocialSciencesHumanities", nil)
+}
+
+// BookTypeNonfiction says "Nonfiction"
+// in the language the app shows.
+func BookTypeNonfiction() string { return In(i18n.Locale()).BookTypeNonfiction() }
+
+// BookTypeNonfiction says "Nonfiction"
+// in the language of msgs.
+func (msgs Messages) BookTypeNonfiction() string {
+	return Catalog.Format(msgs.locale, "bookTypeNonfiction", nil)
+}
+
+// BookTypePsychology says "Psychology"
+// in the language the app shows.
+func BookTypePsychology() string { return In(i18n.Locale()).BookTypePsychology() }
+
+// BookTypePsychology says "Psychology"
+// in the language of msgs.
+func (msgs Messages) BookTypePsychology() string {
+	return Catalog.Format(msgs.locale, "bookTypePsychology", nil)
+}
+
+// BookTypeHistory says "History"
+// in the language the app shows.
+func BookTypeHistory() string { return In(i18n.Locale()).BookTypeHistory() }
+
+// BookTypeHistory says "History"
+// in the language of msgs.
+func (msgs Messages) BookTypeHistory() string {
+	return Catalog.Format(msgs.locale, "bookTypeHistory", nil)
+}
+
+// BookTypePhilosophy says "Philosophy"
+// in the language the app shows.
+func BookTypePhilosophy() string { return In(i18n.Locale()).BookTypePhilosophy() }
+
+// BookTypePhilosophy says "Philosophy"
+// in the language of msgs.
+func (msgs Messages) BookTypePhilosophy() string {
+	return Catalog.Format(msgs.locale, "bookTypePhilosophy", nil)
+}
+
+// BookTypeBiography says "Biography"
+// in the language the app shows.
+func BookTypeBiography() string { return In(i18n.Locale()).BookTypeBiography() }
+
+// BookTypeBiography says "Biography"
+// in the language of msgs.
+func (msgs Messages) BookTypeBiography() string {
+	return Catalog.Format(msgs.locale, "bookTypeBiography", nil)
+}
+
+// BookTypeReligionSpirituality says "Religion and spirituality"
+// in the language the app shows.
+func BookTypeReligionSpirituality() string { return In(i18n.Locale()).BookTypeReligionSpirituality() }
+
+// BookTypeReligionSpirituality says "Religion and spirituality"
+// in the language of msgs.
+func (msgs Messages) BookTypeReligionSpirituality() string {
+	return Catalog.Format(msgs.locale, "bookTypeReligionSpirituality", nil)
+}
+
+// BookTypeScienceTechnology says "Science and technology"
+// in the language the app shows.
+func BookTypeScienceTechnology() string { return In(i18n.Locale()).BookTypeScienceTechnology() }
+
+// BookTypeScienceTechnology says "Science and technology"
+// in the language of msgs.
+func (msgs Messages) BookTypeScienceTechnology() string {
+	return Catalog.Format(msgs.locale, "bookTypeScienceTechnology", nil)
+}
+
+// BookTypePersonalGrowth says "Personal growth"
+// in the language the app shows.
+func BookTypePersonalGrowth() string { return In(i18n.Locale()).BookTypePersonalGrowth() }
+
+// BookTypePersonalGrowth says "Personal growth"
+// in the language of msgs.
+func (msgs Messages) BookTypePersonalGrowth() string {
+	return Catalog.Format(msgs.locale, "bookTypePersonalGrowth", nil)
+}
+
+// BookTypeComics says "Comics"
+// in the language the app shows.
+func BookTypeComics() string { return In(i18n.Locale()).BookTypeComics() }
+
+// BookTypeComics says "Comics"
+// in the language of msgs.
+func (msgs Messages) BookTypeComics() string {
+	return Catalog.Format(msgs.locale, "bookTypeComics", nil)
+}
+
 // BinTitle says "Library recycle bin"
 // in the language the app shows.
 func BinTitle() string { return In(i18n.Locale()).BinTitle() }
@@ -1911,6 +2223,76 @@ func (msgs Messages) CommonRating() string {
 	return Catalog.Format(msgs.locale, "commonRating", nil)
 }
 
+// CommonBookStatus says "Book status"
+// in the language the app shows.
+func CommonBookStatus() string { return In(i18n.Locale()).CommonBookStatus() }
+
+// CommonBookStatus says "Book status"
+// in the language of msgs.
+func (msgs Messages) CommonBookStatus() string {
+	return Catalog.Format(msgs.locale, "commonBookStatus", nil)
+}
+
+// BookStatusWantToRead says "Want to read"
+// in the language the app shows.
+func BookStatusWantToRead() string { return In(i18n.Locale()).BookStatusWantToRead() }
+
+// BookStatusWantToRead says "Want to read"
+// in the language of msgs.
+func (msgs Messages) BookStatusWantToRead() string {
+	return Catalog.Format(msgs.locale, "bookStatusWantToRead", nil)
+}
+
+// BookStatusReading says "Reading"
+// in the language the app shows.
+func BookStatusReading() string { return In(i18n.Locale()).BookStatusReading() }
+
+// BookStatusReading says "Reading"
+// in the language of msgs.
+func (msgs Messages) BookStatusReading() string {
+	return Catalog.Format(msgs.locale, "bookStatusReading", nil)
+}
+
+// BookStatusRead says "Read"
+// in the language the app shows.
+func BookStatusRead() string { return In(i18n.Locale()).BookStatusRead() }
+
+// BookStatusRead says "Read"
+// in the language of msgs.
+func (msgs Messages) BookStatusRead() string {
+	return Catalog.Format(msgs.locale, "bookStatusRead", nil)
+}
+
+// BookStatusDropped says "Dropped"
+// in the language the app shows.
+func BookStatusDropped() string { return In(i18n.Locale()).BookStatusDropped() }
+
+// BookStatusDropped says "Dropped"
+// in the language of msgs.
+func (msgs Messages) BookStatusDropped() string {
+	return Catalog.Format(msgs.locale, "bookStatusDropped", nil)
+}
+
+// BookStatusArchived says "Archived"
+// in the language the app shows.
+func BookStatusArchived() string { return In(i18n.Locale()).BookStatusArchived() }
+
+// BookStatusArchived says "Archived"
+// in the language of msgs.
+func (msgs Messages) BookStatusArchived() string {
+	return Catalog.Format(msgs.locale, "bookStatusArchived", nil)
+}
+
+// BookStatusChoose says "Choose status"
+// in the language the app shows.
+func BookStatusChoose() string { return In(i18n.Locale()).BookStatusChoose() }
+
+// BookStatusChoose says "Choose status"
+// in the language of msgs.
+func (msgs Messages) BookStatusChoose() string {
+	return Catalog.Format(msgs.locale, "bookStatusChoose", nil)
+}
+
 // CommonIdentifiers says "Identifiers"
 // in the language the app shows.
 func CommonIdentifiers() string { return In(i18n.Locale()).CommonIdentifiers() }
@@ -3631,6 +4013,268 @@ func (msgs Messages) CatalogSignIn() string {
 	return Catalog.Format(msgs.locale, "catalogSignIn", nil)
 }
 
+// OpdsByAuthor says "By author"
+// in the language the app shows.
+func OpdsByAuthor() string { return In(i18n.Locale()).OpdsByAuthor() }
+
+// OpdsByAuthor says "By author"
+// in the language of msgs.
+func (msgs Messages) OpdsByAuthor() string {
+	return Catalog.Format(msgs.locale, "opdsByAuthor", nil)
+}
+
+// OpdsBySeries says "By series"
+// in the language the app shows.
+func OpdsBySeries() string { return In(i18n.Locale()).OpdsBySeries() }
+
+// OpdsBySeries says "By series"
+// in the language of msgs.
+func (msgs Messages) OpdsBySeries() string {
+	return Catalog.Format(msgs.locale, "opdsBySeries", nil)
+}
+
+// OpdsByTag says "By tag"
+// in the language the app shows.
+func OpdsByTag() string { return In(i18n.Locale()).OpdsByTag() }
+
+// OpdsByTag says "By tag"
+// in the language of msgs.
+func (msgs Messages) OpdsByTag() string {
+	return Catalog.Format(msgs.locale, "opdsByTag", nil)
+}
+
+// OpdsByFormat says "By format"
+// in the language the app shows.
+func OpdsByFormat() string { return In(i18n.Locale()).OpdsByFormat() }
+
+// OpdsByFormat says "By format"
+// in the language of msgs.
+func (msgs Messages) OpdsByFormat() string {
+	return Catalog.Format(msgs.locale, "opdsByFormat", nil)
+}
+
+// OpdsByBookType says "By book type"
+// in the language the app shows.
+func OpdsByBookType() string { return In(i18n.Locale()).OpdsByBookType() }
+
+// OpdsByBookType says "By book type"
+// in the language of msgs.
+func (msgs Messages) OpdsByBookType() string {
+	return Catalog.Format(msgs.locale, "opdsByBookType", nil)
+}
+
+// OpdsByBookStatus says "By book status"
+// in the language the app shows.
+func OpdsByBookStatus() string { return In(i18n.Locale()).OpdsByBookStatus() }
+
+// OpdsByBookStatus says "By book status"
+// in the language of msgs.
+func (msgs Messages) OpdsByBookStatus() string {
+	return Catalog.Format(msgs.locale, "opdsByBookStatus", nil)
+}
+
+// OpdsByPublisher says "By publisher"
+// in the language the app shows.
+func OpdsByPublisher() string { return In(i18n.Locale()).OpdsByPublisher() }
+
+// OpdsByPublisher says "By publisher"
+// in the language of msgs.
+func (msgs Messages) OpdsByPublisher() string {
+	return Catalog.Format(msgs.locale, "opdsByPublisher", nil)
+}
+
+// OpdsByLanguage says "By language"
+// in the language the app shows.
+func OpdsByLanguage() string { return In(i18n.Locale()).OpdsByLanguage() }
+
+// OpdsByLanguage says "By language"
+// in the language of msgs.
+func (msgs Messages) OpdsByLanguage() string {
+	return Catalog.Format(msgs.locale, "opdsByLanguage", nil)
+}
+
+// OpdsByDateAdded says "By date added"
+// in the language the app shows.
+func OpdsByDateAdded() string { return In(i18n.Locale()).OpdsByDateAdded() }
+
+// OpdsByDateAdded says "By date added"
+// in the language of msgs.
+func (msgs Messages) OpdsByDateAdded() string {
+	return Catalog.Format(msgs.locale, "opdsByDateAdded", nil)
+}
+
+// OpdsByDateAddedDescription says "The whole library, newest additions first"
+// in the language the app shows.
+func OpdsByDateAddedDescription() string { return In(i18n.Locale()).OpdsByDateAddedDescription() }
+
+// OpdsByDateAddedDescription says "The whole library, newest additions first"
+// in the language of msgs.
+func (msgs Messages) OpdsByDateAddedDescription() string {
+	return Catalog.Format(msgs.locale, "opdsByDateAddedDescription", nil)
+}
+
+// OpdsByAuthorDescription says "Browse the library by author"
+// in the language the app shows.
+func OpdsByAuthorDescription() string { return In(i18n.Locale()).OpdsByAuthorDescription() }
+
+// OpdsByAuthorDescription says "Browse the library by author"
+// in the language of msgs.
+func (msgs Messages) OpdsByAuthorDescription() string {
+	return Catalog.Format(msgs.locale, "opdsByAuthorDescription", nil)
+}
+
+// OpdsBySeriesDescription says "Browse the library by series"
+// in the language the app shows.
+func OpdsBySeriesDescription() string { return In(i18n.Locale()).OpdsBySeriesDescription() }
+
+// OpdsBySeriesDescription says "Browse the library by series"
+// in the language of msgs.
+func (msgs Messages) OpdsBySeriesDescription() string {
+	return Catalog.Format(msgs.locale, "opdsBySeriesDescription", nil)
+}
+
+// OpdsByTagDescription says "Browse the library by tag"
+// in the language the app shows.
+func OpdsByTagDescription() string { return In(i18n.Locale()).OpdsByTagDescription() }
+
+// OpdsByTagDescription says "Browse the library by tag"
+// in the language of msgs.
+func (msgs Messages) OpdsByTagDescription() string {
+	return Catalog.Format(msgs.locale, "opdsByTagDescription", nil)
+}
+
+// OpdsAllBooksDescription says "The whole library, by title"
+// in the language the app shows.
+func OpdsAllBooksDescription() string { return In(i18n.Locale()).OpdsAllBooksDescription() }
+
+// OpdsAllBooksDescription says "The whole library, by title"
+// in the language of msgs.
+func (msgs Messages) OpdsAllBooksDescription() string {
+	return Catalog.Format(msgs.locale, "opdsAllBooksDescription", nil)
+}
+
+// OpdsRecentlyAddedDescription says "Books added in the last 30 days"
+// in the language the app shows.
+func OpdsRecentlyAddedDescription() string { return In(i18n.Locale()).OpdsRecentlyAddedDescription() }
+
+// OpdsRecentlyAddedDescription says "Books added in the last 30 days"
+// in the language of msgs.
+func (msgs Messages) OpdsRecentlyAddedDescription() string {
+	return Catalog.Format(msgs.locale, "opdsRecentlyAddedDescription", nil)
+}
+
+// OpdsLibrarySignIn says "Sign in to this library."
+// in the language the app shows.
+func OpdsLibrarySignIn() string { return In(i18n.Locale()).OpdsLibrarySignIn() }
+
+// OpdsLibrarySignIn says "Sign in to this library."
+// in the language of msgs.
+func (msgs Messages) OpdsLibrarySignIn() string {
+	return Catalog.Format(msgs.locale, "opdsLibrarySignIn", nil)
+}
+
+// OpdsOnlyGetHead says "This catalog only accepts GET and HEAD requests."
+// in the language the app shows.
+func OpdsOnlyGetHead() string { return In(i18n.Locale()).OpdsOnlyGetHead() }
+
+// OpdsOnlyGetHead says "This catalog only accepts GET and HEAD requests."
+// in the language of msgs.
+func (msgs Messages) OpdsOnlyGetHead() string {
+	return Catalog.Format(msgs.locale, "opdsOnlyGetHead", nil)
+}
+
+// OpdsNoLibrary says "Open a library in Calibreno to share it."
+// in the language the app shows.
+func OpdsNoLibrary() string { return In(i18n.Locale()).OpdsNoLibrary() }
+
+// OpdsNoLibrary says "Open a library in Calibreno to share it."
+// in the language of msgs.
+func (msgs Messages) OpdsNoLibrary() string {
+	return Catalog.Format(msgs.locale, "opdsNoLibrary", nil)
+}
+
+// OpdsAnyFilter says "Any"
+// in the language the app shows.
+func OpdsAnyFilter() string { return In(i18n.Locale()).OpdsAnyFilter() }
+
+// OpdsAnyFilter says "Any"
+// in the language of msgs.
+func (msgs Messages) OpdsAnyFilter() string {
+	return Catalog.Format(msgs.locale, "opdsAnyFilter", nil)
+}
+
+// OpdsPreviousPage says "Previous page"
+// in the language the app shows.
+func OpdsPreviousPage() string { return In(i18n.Locale()).OpdsPreviousPage() }
+
+// OpdsPreviousPage says "Previous page"
+// in the language of msgs.
+func (msgs Messages) OpdsPreviousPage() string {
+	return Catalog.Format(msgs.locale, "opdsPreviousPage", nil)
+}
+
+// CatalogEmptySearchTitle says "No matching books"
+// in the language the app shows.
+func CatalogEmptySearchTitle() string { return In(i18n.Locale()).CatalogEmptySearchTitle() }
+
+// CatalogEmptySearchTitle says "No matching books"
+// in the language of msgs.
+func (msgs Messages) CatalogEmptySearchTitle() string {
+	return Catalog.Format(msgs.locale, "catalogEmptySearchTitle", nil)
+}
+
+// CatalogEmptySearchBody says "Try changing the search terms or filters."
+// in the language the app shows.
+func CatalogEmptySearchBody() string { return In(i18n.Locale()).CatalogEmptySearchBody() }
+
+// CatalogEmptySearchBody says "Try changing the search terms or filters."
+// in the language of msgs.
+func (msgs Messages) CatalogEmptySearchBody() string {
+	return Catalog.Format(msgs.locale, "catalogEmptySearchBody", nil)
+}
+
+// CatalogUnsupportedTitle says "No supported book formats on this page"
+// in the language the app shows.
+func CatalogUnsupportedTitle() string { return In(i18n.Locale()).CatalogUnsupportedTitle() }
+
+// CatalogUnsupportedTitle says "No supported book formats on this page"
+// in the language of msgs.
+func (msgs Messages) CatalogUnsupportedTitle() string {
+	return Catalog.Format(msgs.locale, "catalogUnsupportedTitle", nil)
+}
+
+// CatalogUnsupportedBody says "Open another category or check the catalog’s download links."
+// in the language the app shows.
+func CatalogUnsupportedBody() string { return In(i18n.Locale()).CatalogUnsupportedBody() }
+
+// CatalogUnsupportedBody says "Open another category or check the catalog’s download links."
+// in the language of msgs.
+func (msgs Messages) CatalogUnsupportedBody() string {
+	return Catalog.Format(msgs.locale, "catalogUnsupportedBody", nil)
+}
+
+// CatalogNextPageFailed says "Unable to load the next page."
+// in the language the app shows.
+func CatalogNextPageFailed() string { return In(i18n.Locale()).CatalogNextPageFailed() }
+
+// CatalogNextPageFailed says "Unable to load the next page."
+// in the language of msgs.
+func (msgs Messages) CatalogNextPageFailed() string {
+	return Catalog.Format(msgs.locale, "catalogNextPageFailed", nil)
+}
+
+// SettingsCatalogConnectionFailedTitle says "Could not connect to this catalog"
+// in the language the app shows.
+func SettingsCatalogConnectionFailedTitle() string {
+	return In(i18n.Locale()).SettingsCatalogConnectionFailedTitle()
+}
+
+// SettingsCatalogConnectionFailedTitle says "Could not connect to this catalog"
+// in the language of msgs.
+func (msgs Messages) SettingsCatalogConnectionFailedTitle() string {
+	return Catalog.Format(msgs.locale, "settingsCatalogConnectionFailedTitle", nil)
+}
+
 // OpdsChecking says "Checking…"
 // in the language the app shows.
 func OpdsChecking() string { return In(i18n.Locale()).OpdsChecking() }
@@ -4011,6 +4655,16 @@ func (msgs Messages) MainViewList() string {
 	return Catalog.Format(msgs.locale, "mainViewList", nil)
 }
 
+// MainViewCover says "Cover"
+// in the language the app shows.
+func MainViewCover() string { return In(i18n.Locale()).MainViewCover() }
+
+// MainViewCover says "Cover"
+// in the language of msgs.
+func (msgs Messages) MainViewCover() string {
+	return Catalog.Format(msgs.locale, "mainViewCover", nil)
+}
+
 // MainOpeningLibrary says "Opening library…"
 // in the language the app shows.
 func MainOpeningLibrary() string { return In(i18n.Locale()).MainOpeningLibrary() }
@@ -4241,6 +4895,96 @@ func FiltersNoMatches() string { return In(i18n.Locale()).FiltersNoMatches() }
 // in the language of msgs.
 func (msgs Messages) FiltersNoMatches() string {
 	return Catalog.Format(msgs.locale, "filtersNoMatches", nil)
+}
+
+// FiltersTagMatchLabel says "Tag match"
+// in the language the app shows.
+func FiltersTagMatchLabel() string { return In(i18n.Locale()).FiltersTagMatchLabel() }
+
+// FiltersTagMatchLabel says "Tag match"
+// in the language of msgs.
+func (msgs Messages) FiltersTagMatchLabel() string {
+	return Catalog.Format(msgs.locale, "filtersTagMatchLabel", nil)
+}
+
+// FiltersTagMatchAll says "Match all"
+// in the language the app shows.
+func FiltersTagMatchAll() string { return In(i18n.Locale()).FiltersTagMatchAll() }
+
+// FiltersTagMatchAll says "Match all"
+// in the language of msgs.
+func (msgs Messages) FiltersTagMatchAll() string {
+	return Catalog.Format(msgs.locale, "filtersTagMatchAll", nil)
+}
+
+// FiltersTagMatchAny says "Match any"
+// in the language the app shows.
+func FiltersTagMatchAny() string { return In(i18n.Locale()).FiltersTagMatchAny() }
+
+// FiltersTagMatchAny says "Match any"
+// in the language of msgs.
+func (msgs Messages) FiltersTagMatchAny() string {
+	return Catalog.Format(msgs.locale, "filtersTagMatchAny", nil)
+}
+
+// FiltersTagExpand says "Expand {tag}"
+// in the language the app shows.
+func FiltersTagExpand(tag string) string { return In(i18n.Locale()).FiltersTagExpand(tag) }
+
+// FiltersTagExpand says "Expand {tag}"
+// in the language of msgs.
+func (msgs Messages) FiltersTagExpand(tag string) string {
+	return Catalog.Format(msgs.locale, "filtersTagExpand", map[string]any{"tag": tag})
+}
+
+// FiltersTagCollapse says "Collapse {tag}"
+// in the language the app shows.
+func FiltersTagCollapse(tag string) string { return In(i18n.Locale()).FiltersTagCollapse(tag) }
+
+// FiltersTagCollapse says "Collapse {tag}"
+// in the language of msgs.
+func (msgs Messages) FiltersTagCollapse(tag string) string {
+	return Catalog.Format(msgs.locale, "filtersTagCollapse", map[string]any{"tag": tag})
+}
+
+// FiltersTagInherited says "Included by a selected parent tag"
+// in the language the app shows.
+func FiltersTagInherited() string { return In(i18n.Locale()).FiltersTagInherited() }
+
+// FiltersTagInherited says "Included by a selected parent tag"
+// in the language of msgs.
+func (msgs Messages) FiltersTagInherited() string {
+	return Catalog.Format(msgs.locale, "filtersTagInherited", nil)
+}
+
+// FiltersBookStatusRead says "Read"
+// in the language the app shows.
+func FiltersBookStatusRead() string { return In(i18n.Locale()).FiltersBookStatusRead() }
+
+// FiltersBookStatusRead says "Read"
+// in the language of msgs.
+func (msgs Messages) FiltersBookStatusRead() string {
+	return Catalog.Format(msgs.locale, "filtersBookStatusRead", nil)
+}
+
+// FiltersAnyBookStatus says "Any book status"
+// in the language the app shows.
+func FiltersAnyBookStatus() string { return In(i18n.Locale()).FiltersAnyBookStatus() }
+
+// FiltersAnyBookStatus says "Any book status"
+// in the language of msgs.
+func (msgs Messages) FiltersAnyBookStatus() string {
+	return Catalog.Format(msgs.locale, "filtersAnyBookStatus", nil)
+}
+
+// FiltersPickerDone says "Done"
+// in the language the app shows.
+func FiltersPickerDone() string { return In(i18n.Locale()).FiltersPickerDone() }
+
+// FiltersPickerDone says "Done"
+// in the language of msgs.
+func (msgs Messages) FiltersPickerDone() string {
+	return Catalog.Format(msgs.locale, "filtersPickerDone", nil)
 }
 
 // FiltersPickerRowLabel says "{label}, {count, plural, one {# book} other {# books}}"
@@ -5617,6 +6361,16 @@ func (msgs Messages) SettingsShowListBody() string {
 	return Catalog.Format(msgs.locale, "settingsShowListBody", nil)
 }
 
+// SettingsShowGridBookStatus says "Show book status in Grid view"
+// in the language the app shows.
+func SettingsShowGridBookStatus() string { return In(i18n.Locale()).SettingsShowGridBookStatus() }
+
+// SettingsShowGridBookStatus says "Show book status in Grid view"
+// in the language of msgs.
+func (msgs Messages) SettingsShowGridBookStatus() string {
+	return Catalog.Format(msgs.locale, "settingsShowGridBookStatus", nil)
+}
+
 // SettingsShowDetailsTitle says "Show the details panel"
 // in the language the app shows.
 func SettingsShowDetailsTitle() string { return In(i18n.Locale()).SettingsShowDetailsTitle() }
@@ -6491,6 +7245,1290 @@ func (msgs Messages) SettingsGitHubSandboxNote() string {
 	return Catalog.Format(msgs.locale, "settingsGitHubSandboxNote", nil)
 }
 
+// TaskHistoryTitle says "Task history"
+// in the language the app shows.
+func TaskHistoryTitle() string { return In(i18n.Locale()).TaskHistoryTitle() }
+
+// TaskHistoryTitle says "Task history"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryTitle() string {
+	return Catalog.Format(msgs.locale, "taskHistoryTitle", nil)
+}
+
+// TaskHistoryOPDS says "OPDS"
+// in the language the app shows.
+func TaskHistoryOPDS() string { return In(i18n.Locale()).TaskHistoryOPDS() }
+
+// TaskHistoryOPDS says "OPDS"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryOPDS() string {
+	return Catalog.Format(msgs.locale, "taskHistoryOPDS", nil)
+}
+
+// TaskHistoryConversions says "Conversions"
+// in the language the app shows.
+func TaskHistoryConversions() string { return In(i18n.Locale()).TaskHistoryConversions() }
+
+// TaskHistoryConversions says "Conversions"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryConversions() string {
+	return Catalog.Format(msgs.locale, "taskHistoryConversions", nil)
+}
+
+// TaskHistoryImports says "Imports"
+// in the language the app shows.
+func TaskHistoryImports() string { return In(i18n.Locale()).TaskHistoryImports() }
+
+// TaskHistoryImports says "Imports"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryImports() string {
+	return Catalog.Format(msgs.locale, "taskHistoryImports", nil)
+}
+
+// TaskHistoryEmptyOPDS says "No OPDS imports for this library yet."
+// in the language the app shows.
+func TaskHistoryEmptyOPDS() string { return In(i18n.Locale()).TaskHistoryEmptyOPDS() }
+
+// TaskHistoryEmptyOPDS says "No OPDS imports for this library yet."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryEmptyOPDS() string {
+	return Catalog.Format(msgs.locale, "taskHistoryEmptyOPDS", nil)
+}
+
+// TaskHistoryEmptyConversions says "No conversion records yet."
+// in the language the app shows.
+func TaskHistoryEmptyConversions() string { return In(i18n.Locale()).TaskHistoryEmptyConversions() }
+
+// TaskHistoryEmptyConversions says "No conversion records yet."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryEmptyConversions() string {
+	return Catalog.Format(msgs.locale, "taskHistoryEmptyConversions", nil)
+}
+
+// TaskHistoryEmptyImports says "No import batches for this library yet."
+// in the language the app shows.
+func TaskHistoryEmptyImports() string { return In(i18n.Locale()).TaskHistoryEmptyImports() }
+
+// TaskHistoryEmptyImports says "No import batches for this library yet."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryEmptyImports() string {
+	return Catalog.Format(msgs.locale, "taskHistoryEmptyImports", nil)
+}
+
+// TaskHistoryLocalFile says "Local file"
+// in the language the app shows.
+func TaskHistoryLocalFile() string { return In(i18n.Locale()).TaskHistoryLocalFile() }
+
+// TaskHistoryLocalFile says "Local file"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryLocalFile() string {
+	return Catalog.Format(msgs.locale, "taskHistoryLocalFile", nil)
+}
+
+// TaskHistoryPreparingImport says "Preparing the file"
+// in the language the app shows.
+func TaskHistoryPreparingImport() string { return In(i18n.Locale()).TaskHistoryPreparingImport() }
+
+// TaskHistoryPreparingImport says "Preparing the file"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryPreparingImport() string {
+	return Catalog.Format(msgs.locale, "taskHistoryPreparingImport", nil)
+}
+
+// TaskHistoryImporting says "Adding to the library"
+// in the language the app shows.
+func TaskHistoryImporting() string { return In(i18n.Locale()).TaskHistoryImporting() }
+
+// TaskHistoryImporting says "Adding to the library"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryImporting() string {
+	return Catalog.Format(msgs.locale, "taskHistoryImporting", nil)
+}
+
+// TaskHistoryImported says "Added to the library"
+// in the language the app shows.
+func TaskHistoryImported() string { return In(i18n.Locale()).TaskHistoryImported() }
+
+// TaskHistoryImported says "Added to the library"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryImported() string {
+	return Catalog.Format(msgs.locale, "taskHistoryImported", nil)
+}
+
+// TaskHistoryConverting says "Converting"
+// in the language the app shows.
+func TaskHistoryConverting() string { return In(i18n.Locale()).TaskHistoryConverting() }
+
+// TaskHistoryConverting says "Converting"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryConverting() string {
+	return Catalog.Format(msgs.locale, "taskHistoryConverting", nil)
+}
+
+// TaskHistoryTrialSaved says "Trial pages saved"
+// in the language the app shows.
+func TaskHistoryTrialSaved() string { return In(i18n.Locale()).TaskHistoryTrialSaved() }
+
+// TaskHistoryTrialSaved says "Trial pages saved"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryTrialSaved() string {
+	return Catalog.Format(msgs.locale, "taskHistoryTrialSaved", nil)
+}
+
+// TaskHistoryExported says "File exported"
+// in the language the app shows.
+func TaskHistoryExported() string { return In(i18n.Locale()).TaskHistoryExported() }
+
+// TaskHistoryExported says "File exported"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryExported() string {
+	return Catalog.Format(msgs.locale, "taskHistoryExported", nil)
+}
+
+// TaskHistoryFormatAdded says "Format added to book"
+// in the language the app shows.
+func TaskHistoryFormatAdded() string { return In(i18n.Locale()).TaskHistoryFormatAdded() }
+
+// TaskHistoryFormatAdded says "Format added to book"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryFormatAdded() string {
+	return Catalog.Format(msgs.locale, "taskHistoryFormatAdded", nil)
+}
+
+// TaskHistoryContinueOCR says "Continue OCR"
+// in the language the app shows.
+func TaskHistoryContinueOCR() string { return In(i18n.Locale()).TaskHistoryContinueOCR() }
+
+// TaskHistoryContinueOCR says "Continue OCR"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryContinueOCR() string {
+	return Catalog.Format(msgs.locale, "taskHistoryContinueOCR", nil)
+}
+
+// TaskHistoryShowOutput says "Show output file"
+// in the language the app shows.
+func TaskHistoryShowOutput() string { return In(i18n.Locale()).TaskHistoryShowOutput() }
+
+// TaskHistoryShowOutput says "Show output file"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryShowOutput() string {
+	return Catalog.Format(msgs.locale, "taskHistoryShowOutput", nil)
+}
+
+// TaskHistoryOpenLibraryScope says "Open a library to see its history."
+// in the language the app shows.
+func TaskHistoryOpenLibraryScope() string { return In(i18n.Locale()).TaskHistoryOpenLibraryScope() }
+
+// TaskHistoryOpenLibraryScope says "Open a library to see its history."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryOpenLibraryScope() string {
+	return Catalog.Format(msgs.locale, "taskHistoryOpenLibraryScope", nil)
+}
+
+// TaskHistoryImportPending says "Needs review"
+// in the language the app shows.
+func TaskHistoryImportPending() string { return In(i18n.Locale()).TaskHistoryImportPending() }
+
+// TaskHistoryImportPending says "Needs review"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryImportPending() string {
+	return Catalog.Format(msgs.locale, "taskHistoryImportPending", nil)
+}
+
+// TaskHistoryImportComplete says "Complete"
+// in the language the app shows.
+func TaskHistoryImportComplete() string { return In(i18n.Locale()).TaskHistoryImportComplete() }
+
+// TaskHistoryImportComplete says "Complete"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryImportComplete() string {
+	return Catalog.Format(msgs.locale, "taskHistoryImportComplete", nil)
+}
+
+// TaskHistoryContinueBatch says "Continue batch"
+// in the language the app shows.
+func TaskHistoryContinueBatch() string { return In(i18n.Locale()).TaskHistoryContinueBatch() }
+
+// TaskHistoryContinueBatch says "Continue batch"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryContinueBatch() string {
+	return Catalog.Format(msgs.locale, "taskHistoryContinueBatch", nil)
+}
+
+// TaskHistoryViewBatch says "View batch"
+// in the language the app shows.
+func TaskHistoryViewBatch() string { return In(i18n.Locale()).TaskHistoryViewBatch() }
+
+// TaskHistoryViewBatch says "View batch"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryViewBatch() string {
+	return Catalog.Format(msgs.locale, "taskHistoryViewBatch", nil)
+}
+
+// TaskHistoryBatchSkipped says "Skipped {count}"
+// in the language the app shows.
+func TaskHistoryBatchSkipped(count string) string {
+	return In(i18n.Locale()).TaskHistoryBatchSkipped(count)
+}
+
+// TaskHistoryBatchSkipped says "Skipped {count}"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryBatchSkipped(count string) string {
+	return Catalog.Format(msgs.locale, "taskHistoryBatchSkipped", map[string]any{"count": count})
+}
+
+// TaskHistoryBatchAdded says "Added {count}"
+// in the language the app shows.
+func TaskHistoryBatchAdded(count string) string {
+	return In(i18n.Locale()).TaskHistoryBatchAdded(count)
+}
+
+// TaskHistoryBatchAdded says "Added {count}"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryBatchAdded(count string) string {
+	return Catalog.Format(msgs.locale, "taskHistoryBatchAdded", map[string]any{"count": count})
+}
+
+// TaskHistoryBatchFormats says "Formats {count}"
+// in the language the app shows.
+func TaskHistoryBatchFormats(count string) string {
+	return In(i18n.Locale()).TaskHistoryBatchFormats(count)
+}
+
+// TaskHistoryBatchFormats says "Formats {count}"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryBatchFormats(count string) string {
+	return Catalog.Format(msgs.locale, "taskHistoryBatchFormats", map[string]any{"count": count})
+}
+
+// TaskHistoryBatchReplaced says "Replaced {count}"
+// in the language the app shows.
+func TaskHistoryBatchReplaced(count string) string {
+	return In(i18n.Locale()).TaskHistoryBatchReplaced(count)
+}
+
+// TaskHistoryBatchReplaced says "Replaced {count}"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryBatchReplaced(count string) string {
+	return Catalog.Format(msgs.locale, "taskHistoryBatchReplaced", map[string]any{"count": count})
+}
+
+// TaskHistoryBatchErrors says "Failed {count}"
+// in the language the app shows.
+func TaskHistoryBatchErrors(count string) string {
+	return In(i18n.Locale()).TaskHistoryBatchErrors(count)
+}
+
+// TaskHistoryBatchErrors says "Failed {count}"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryBatchErrors(count string) string {
+	return Catalog.Format(msgs.locale, "taskHistoryBatchErrors", map[string]any{"count": count})
+}
+
+// BatchRecoveryHistory says "Recovery history"
+// in the language the app shows.
+func BatchRecoveryHistory() string { return In(i18n.Locale()).BatchRecoveryHistory() }
+
+// BatchRecoveryHistory says "Recovery history"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryHistory() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryHistory", nil)
+}
+
+// BatchRecoveryUnfinished says "Interrupted or awaiting verification"
+// in the language the app shows.
+func BatchRecoveryUnfinished() string { return In(i18n.Locale()).BatchRecoveryUnfinished() }
+
+// BatchRecoveryUnfinished says "Interrupted or awaiting verification"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryUnfinished() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryUnfinished", nil)
+}
+
+// TaskHistoryPublishing says "Saving conversion output"
+// in the language the app shows.
+func TaskHistoryPublishing() string { return In(i18n.Locale()).TaskHistoryPublishing() }
+
+// TaskHistoryPublishing says "Saving conversion output"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryPublishing() string {
+	return Catalog.Format(msgs.locale, "taskHistoryPublishing", nil)
+}
+
+// TaskHistoryActivityFailed says "The task could not be completed."
+// in the language the app shows.
+func TaskHistoryActivityFailed() string { return In(i18n.Locale()).TaskHistoryActivityFailed() }
+
+// TaskHistoryActivityFailed says "The task could not be completed."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryActivityFailed() string {
+	return Catalog.Format(msgs.locale, "taskHistoryActivityFailed", nil)
+}
+
+// TaskHistoryActivityInterrupted says "The task was interrupted. Check the result before running it again."
+// in the language the app shows.
+func TaskHistoryActivityInterrupted() string {
+	return In(i18n.Locale()).TaskHistoryActivityInterrupted()
+}
+
+// TaskHistoryActivityInterrupted says "The task was interrupted. Check the result before running it again."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryActivityInterrupted() string {
+	return Catalog.Format(msgs.locale, "taskHistoryActivityInterrupted", nil)
+}
+
+// BatchRecoveryTitle says "Recover batch changes"
+// in the language the app shows.
+func BatchRecoveryTitle() string { return In(i18n.Locale()).BatchRecoveryTitle() }
+
+// BatchRecoveryTitle says "Recover batch changes"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryTitle() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryTitle", nil)
+}
+
+// BatchRecoveryIntro says "Choose the verified changes to restore. Conflicting fields and files stay as they are."
+// in the language the app shows.
+func BatchRecoveryIntro() string { return In(i18n.Locale()).BatchRecoveryIntro() }
+
+// BatchRecoveryIntro says "Choose the verified changes to restore. Conflicting fields and files stay as they are."
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryIntro() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryIntro", nil)
+}
+
+// BatchRecoveryEmpty says "This batch has no saved recovery points."
+// in the language the app shows.
+func BatchRecoveryEmpty() string { return In(i18n.Locale()).BatchRecoveryEmpty() }
+
+// BatchRecoveryEmpty says "This batch has no saved recovery points."
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryEmpty() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryEmpty", nil)
+}
+
+// BatchRecoveryApply says "Restore selected"
+// in the language the app shows.
+func BatchRecoveryApply() string { return In(i18n.Locale()).BatchRecoveryApply() }
+
+// BatchRecoveryApply says "Restore selected"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryApply() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryApply", nil)
+}
+
+// BatchRecoveryWorking says "Restoring batch changes"
+// in the language the app shows.
+func BatchRecoveryWorking() string { return In(i18n.Locale()).BatchRecoveryWorking() }
+
+// BatchRecoveryWorking says "Restoring batch changes"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryWorking() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryWorking", nil)
+}
+
+// BatchRecoveryRefresh says "Refresh preview"
+// in the language the app shows.
+func BatchRecoveryRefresh() string { return In(i18n.Locale()).BatchRecoveryRefresh() }
+
+// BatchRecoveryRefresh says "Refresh preview"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryRefresh() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryRefresh", nil)
+}
+
+// BatchRecoveryReady says "Can restore"
+// in the language the app shows.
+func BatchRecoveryReady() string { return In(i18n.Locale()).BatchRecoveryReady() }
+
+// BatchRecoveryReady says "Can restore"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryReady() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryReady", nil)
+}
+
+// BatchRecoveryRestored says "Already restored"
+// in the language the app shows.
+func BatchRecoveryRestored() string { return In(i18n.Locale()).BatchRecoveryRestored() }
+
+// BatchRecoveryRestored says "Already restored"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryRestored() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryRestored", nil)
+}
+
+// BatchRecoveryConflict says "Changed since this batch"
+// in the language the app shows.
+func BatchRecoveryConflict() string { return In(i18n.Locale()).BatchRecoveryConflict() }
+
+// BatchRecoveryConflict says "Changed since this batch"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryConflict() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryConflict", nil)
+}
+
+// BatchRecoveryMissing says "Snapshot or file unavailable"
+// in the language the app shows.
+func BatchRecoveryMissing() string { return In(i18n.Locale()).BatchRecoveryMissing() }
+
+// BatchRecoveryMissing says "Snapshot or file unavailable"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryMissing() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryMissing", nil)
+}
+
+// BatchRecoveryNotApplied says "Original change not completed"
+// in the language the app shows.
+func BatchRecoveryNotApplied() string { return In(i18n.Locale()).BatchRecoveryNotApplied() }
+
+// BatchRecoveryNotApplied says "Original change not completed"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryNotApplied() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryNotApplied", nil)
+}
+
+// BatchRecoveryDiscarded says "Snapshot removed"
+// in the language the app shows.
+func BatchRecoveryDiscarded() string { return In(i18n.Locale()).BatchRecoveryDiscarded() }
+
+// BatchRecoveryDiscarded says "Snapshot removed"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryDiscarded() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryDiscarded", nil)
+}
+
+// BatchRecoveryBefore says "Before the batch"
+// in the language the app shows.
+func BatchRecoveryBefore() string { return In(i18n.Locale()).BatchRecoveryBefore() }
+
+// BatchRecoveryBefore says "Before the batch"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryBefore() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryBefore", nil)
+}
+
+// BatchRecoveryAfter says "After the batch"
+// in the language the app shows.
+func BatchRecoveryAfter() string { return In(i18n.Locale()).BatchRecoveryAfter() }
+
+// BatchRecoveryAfter says "After the batch"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryAfter() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryAfter", nil)
+}
+
+// BatchRecoveryCurrent says "Current value"
+// in the language the app shows.
+func BatchRecoveryCurrent() string { return In(i18n.Locale()).BatchRecoveryCurrent() }
+
+// BatchRecoveryCurrent says "Current value"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryCurrent() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryCurrent", nil)
+}
+
+// BatchRecoveryStorage says "Snapshot usage {size}"
+// in the language the app shows.
+func BatchRecoveryStorage(size string) string { return In(i18n.Locale()).BatchRecoveryStorage(size) }
+
+// BatchRecoveryStorage says "Snapshot usage {size}"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryStorage(size string) string {
+	return Catalog.Format(msgs.locale, "batchRecoveryStorage", map[string]any{"size": size})
+}
+
+// BatchRecoveryRelease says "Remove snapshot"
+// in the language the app shows.
+func BatchRecoveryRelease() string { return In(i18n.Locale()).BatchRecoveryRelease() }
+
+// BatchRecoveryRelease says "Remove snapshot"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryRelease() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryRelease", nil)
+}
+
+// BatchRecoveryReleaseBody says "Remove this saved snapshot? The batch history will remain. The selected snapshot can no longer be used to restore fil…"
+// in the language the app shows.
+func BatchRecoveryReleaseBody() string { return In(i18n.Locale()).BatchRecoveryReleaseBody() }
+
+// BatchRecoveryReleaseBody says "Remove this saved snapshot? The batch history will remain. The selected snapshot can no longer be used to restore fil…"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryReleaseBody() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryReleaseBody", nil)
+}
+
+// BatchRecoverySummary says "Restored {done} · Unchanged or skipped {skipped} · Failed {failed}"
+// in the language the app shows.
+func BatchRecoverySummary(done string, skipped string, failed string) string {
+	return In(i18n.Locale()).BatchRecoverySummary(done, skipped, failed)
+}
+
+// BatchRecoverySummary says "Restored {done} · Unchanged or skipped {skipped} · Failed {failed}"
+// in the language of msgs.
+func (msgs Messages) BatchRecoverySummary(done string, skipped string, failed string) string {
+	return Catalog.Format(msgs.locale, "batchRecoverySummary", map[string]any{"done": done, "skipped": skipped, "failed": failed})
+}
+
+// BatchRecoveryRoot says "Recovery snapshot folder"
+// in the language the app shows.
+func BatchRecoveryRoot() string { return In(i18n.Locale()).BatchRecoveryRoot() }
+
+// BatchRecoveryRoot says "Recovery snapshot folder"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryRoot() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryRoot", nil)
+}
+
+// BatchRecoveryRootBody says "New snapshots use this folder. Existing snapshots keep their original locations."
+// in the language the app shows.
+func BatchRecoveryRootBody() string { return In(i18n.Locale()).BatchRecoveryRootBody() }
+
+// BatchRecoveryRootBody says "New snapshots use this folder. Existing snapshots keep their original locations."
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryRootBody() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryRootBody", nil)
+}
+
+// BatchRecoveryDefaultFolder says "Use application data folder"
+// in the language the app shows.
+func BatchRecoveryDefaultFolder() string { return In(i18n.Locale()).BatchRecoveryDefaultFolder() }
+
+// BatchRecoveryDefaultFolder says "Use application data folder"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryDefaultFolder() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryDefaultFolder", nil)
+}
+
+// BatchRecoveryChooseFolder says "Choose snapshot folder"
+// in the language the app shows.
+func BatchRecoveryChooseFolder() string { return In(i18n.Locale()).BatchRecoveryChooseFolder() }
+
+// BatchRecoveryChooseFolder says "Choose snapshot folder"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryChooseFolder() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryChooseFolder", nil)
+}
+
+// BatchRecoveryRestoreFormat says "Restore this format"
+// in the language the app shows.
+func BatchRecoveryRestoreFormat() string { return In(i18n.Locale()).BatchRecoveryRestoreFormat() }
+
+// BatchRecoveryRestoreFormat says "Restore this format"
+// in the language of msgs.
+func (msgs Messages) BatchRecoveryRestoreFormat() string {
+	return Catalog.Format(msgs.locale, "batchRecoveryRestoreFormat", nil)
+}
+
+// BatchRecoverySelected says "Selected {count}"
+// in the language the app shows.
+func BatchRecoverySelected(count string) string {
+	return In(i18n.Locale()).BatchRecoverySelected(count)
+}
+
+// BatchRecoverySelected says "Selected {count}"
+// in the language of msgs.
+func (msgs Messages) BatchRecoverySelected(count string) string {
+	return Catalog.Format(msgs.locale, "batchRecoverySelected", map[string]any{"count": count})
+}
+
+// TaskHistoryTransfers says "Transfers"
+// in the language the app shows.
+func TaskHistoryTransfers() string { return In(i18n.Locale()).TaskHistoryTransfers() }
+
+// TaskHistoryTransfers says "Transfers"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryTransfers() string {
+	return Catalog.Format(msgs.locale, "taskHistoryTransfers", nil)
+}
+
+// TaskHistoryDownloads says "Downloads"
+// in the language the app shows.
+func TaskHistoryDownloads() string { return In(i18n.Locale()).TaskHistoryDownloads() }
+
+// TaskHistoryDownloads says "Downloads"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryDownloads() string {
+	return Catalog.Format(msgs.locale, "taskHistoryDownloads", nil)
+}
+
+// TaskHistoryEmpty says "No transfer records for this library yet."
+// in the language the app shows.
+func TaskHistoryEmpty() string { return In(i18n.Locale()).TaskHistoryEmpty() }
+
+// TaskHistoryEmpty says "No transfer records for this library yet."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryEmpty() string {
+	return Catalog.Format(msgs.locale, "taskHistoryEmpty", nil)
+}
+
+// TaskHistoryEmptyFilter says "No records match these filters."
+// in the language the app shows.
+func TaskHistoryEmptyFilter() string { return In(i18n.Locale()).TaskHistoryEmptyFilter() }
+
+// TaskHistoryEmptyFilter says "No records match these filters."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryEmptyFilter() string {
+	return Catalog.Format(msgs.locale, "taskHistoryEmptyFilter", nil)
+}
+
+// TaskHistoryAllTargets says "All destinations"
+// in the language the app shows.
+func TaskHistoryAllTargets() string { return In(i18n.Locale()).TaskHistoryAllTargets() }
+
+// TaskHistoryAllTargets says "All destinations"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryAllTargets() string {
+	return Catalog.Format(msgs.locale, "taskHistoryAllTargets", nil)
+}
+
+// TaskHistoryAllStates says "All states"
+// in the language the app shows.
+func TaskHistoryAllStates() string { return In(i18n.Locale()).TaskHistoryAllStates() }
+
+// TaskHistoryAllStates says "All states"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryAllStates() string {
+	return Catalog.Format(msgs.locale, "taskHistoryAllStates", nil)
+}
+
+// TaskHistoryKindleUSB says "Kindle · USB"
+// in the language the app shows.
+func TaskHistoryKindleUSB() string { return In(i18n.Locale()).TaskHistoryKindleUSB() }
+
+// TaskHistoryKindleUSB says "Kindle · USB"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryKindleUSB() string {
+	return Catalog.Format(msgs.locale, "taskHistoryKindleUSB", nil)
+}
+
+// TaskHistoryKindleEmail says "Kindle · Email"
+// in the language the app shows.
+func TaskHistoryKindleEmail() string { return In(i18n.Locale()).TaskHistoryKindleEmail() }
+
+// TaskHistoryKindleEmail says "Kindle · Email"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryKindleEmail() string {
+	return Catalog.Format(msgs.locale, "taskHistoryKindleEmail", nil)
+}
+
+// TaskHistoryQueued says "Queued"
+// in the language the app shows.
+func TaskHistoryQueued() string { return In(i18n.Locale()).TaskHistoryQueued() }
+
+// TaskHistoryQueued says "Queued"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryQueued() string {
+	return Catalog.Format(msgs.locale, "taskHistoryQueued", nil)
+}
+
+// TaskHistorySending says "Sending"
+// in the language the app shows.
+func TaskHistorySending() string { return In(i18n.Locale()).TaskHistorySending() }
+
+// TaskHistorySending says "Sending"
+// in the language of msgs.
+func (msgs Messages) TaskHistorySending() string {
+	return Catalog.Format(msgs.locale, "taskHistorySending", nil)
+}
+
+// TaskHistoryWritten says "Written to device"
+// in the language the app shows.
+func TaskHistoryWritten() string { return In(i18n.Locale()).TaskHistoryWritten() }
+
+// TaskHistoryWritten says "Written to device"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryWritten() string {
+	return Catalog.Format(msgs.locale, "taskHistoryWritten", nil)
+}
+
+// TaskHistoryTransferred says "Transfer complete"
+// in the language the app shows.
+func TaskHistoryTransferred() string { return In(i18n.Locale()).TaskHistoryTransferred() }
+
+// TaskHistoryTransferred says "Transfer complete"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryTransferred() string {
+	return Catalog.Format(msgs.locale, "taskHistoryTransferred", nil)
+}
+
+// TaskHistorySubmitted says "Accepted by mail server"
+// in the language the app shows.
+func TaskHistorySubmitted() string { return In(i18n.Locale()).TaskHistorySubmitted() }
+
+// TaskHistorySubmitted says "Accepted by mail server"
+// in the language of msgs.
+func (msgs Messages) TaskHistorySubmitted() string {
+	return Catalog.Format(msgs.locale, "taskHistorySubmitted", nil)
+}
+
+// TaskHistoryConfirmed says "Confirmed by destination"
+// in the language the app shows.
+func TaskHistoryConfirmed() string { return In(i18n.Locale()).TaskHistoryConfirmed() }
+
+// TaskHistoryConfirmed says "Confirmed by destination"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryConfirmed() string {
+	return Catalog.Format(msgs.locale, "taskHistoryConfirmed", nil)
+}
+
+// TaskHistoryReview says "Needs verification"
+// in the language the app shows.
+func TaskHistoryReview() string { return In(i18n.Locale()).TaskHistoryReview() }
+
+// TaskHistoryReview says "Needs verification"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryReview() string {
+	return Catalog.Format(msgs.locale, "taskHistoryReview", nil)
+}
+
+// TaskHistoryFailed says "Failed"
+// in the language the app shows.
+func TaskHistoryFailed() string { return In(i18n.Locale()).TaskHistoryFailed() }
+
+// TaskHistoryFailed says "Failed"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryFailed() string {
+	return Catalog.Format(msgs.locale, "taskHistoryFailed", nil)
+}
+
+// TaskHistorySkipped says "Skipped"
+// in the language the app shows.
+func TaskHistorySkipped() string { return In(i18n.Locale()).TaskHistorySkipped() }
+
+// TaskHistorySkipped says "Skipped"
+// in the language of msgs.
+func (msgs Messages) TaskHistorySkipped() string {
+	return Catalog.Format(msgs.locale, "taskHistorySkipped", nil)
+}
+
+// TaskHistoryCanceled says "Canceled"
+// in the language the app shows.
+func TaskHistoryCanceled() string { return In(i18n.Locale()).TaskHistoryCanceled() }
+
+// TaskHistoryCanceled says "Canceled"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryCanceled() string {
+	return Catalog.Format(msgs.locale, "taskHistoryCanceled", nil)
+}
+
+// TaskHistoryNoFormat says "This destination cannot use the available format."
+// in the language the app shows.
+func TaskHistoryNoFormat() string { return In(i18n.Locale()).TaskHistoryNoFormat() }
+
+// TaskHistoryNoFormat says "This destination cannot use the available format."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryNoFormat() string {
+	return Catalog.Format(msgs.locale, "taskHistoryNoFormat", nil)
+}
+
+// TaskHistoryUnreadable says "The source file is unavailable or unreadable."
+// in the language the app shows.
+func TaskHistoryUnreadable() string { return In(i18n.Locale()).TaskHistoryUnreadable() }
+
+// TaskHistoryUnreadable says "The source file is unavailable or unreadable."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryUnreadable() string {
+	return Catalog.Format(msgs.locale, "taskHistoryUnreadable", nil)
+}
+
+// TaskHistoryTooLarge says "The file exceeds the transfer size limit."
+// in the language the app shows.
+func TaskHistoryTooLarge() string { return In(i18n.Locale()).TaskHistoryTooLarge() }
+
+// TaskHistoryTooLarge says "The file exceeds the transfer size limit."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryTooLarge() string {
+	return Catalog.Format(msgs.locale, "taskHistoryTooLarge", nil)
+}
+
+// TaskHistoryConversion says "Format conversion failed."
+// in the language the app shows.
+func TaskHistoryConversion() string { return In(i18n.Locale()).TaskHistoryConversion() }
+
+// TaskHistoryConversion says "Format conversion failed."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryConversion() string {
+	return Catalog.Format(msgs.locale, "taskHistoryConversion", nil)
+}
+
+// TaskHistoryConnection says "Check the connection to the destination."
+// in the language the app shows.
+func TaskHistoryConnection() string { return In(i18n.Locale()).TaskHistoryConnection() }
+
+// TaskHistoryConnection says "Check the connection to the destination."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryConnection() string {
+	return Catalog.Format(msgs.locale, "taskHistoryConnection", nil)
+}
+
+// TaskHistoryRejected says "The destination rejected this request."
+// in the language the app shows.
+func TaskHistoryRejected() string { return In(i18n.Locale()).TaskHistoryRejected() }
+
+// TaskHistoryRejected says "The destination rejected this request."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryRejected() string {
+	return Catalog.Format(msgs.locale, "taskHistoryRejected", nil)
+}
+
+// TaskHistoryLogin says "Sign in to the destination and try again."
+// in the language the app shows.
+func TaskHistoryLogin() string { return In(i18n.Locale()).TaskHistoryLogin() }
+
+// TaskHistoryLogin says "Sign in to the destination and try again."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryLogin() string {
+	return Catalog.Format(msgs.locale, "taskHistoryLogin", nil)
+}
+
+// TaskHistoryManual says "Verify the result at the destination."
+// in the language the app shows.
+func TaskHistoryManual() string { return In(i18n.Locale()).TaskHistoryManual() }
+
+// TaskHistoryManual says "Verify the result at the destination."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryManual() string {
+	return Catalog.Format(msgs.locale, "taskHistoryManual", nil)
+}
+
+// TaskHistoryDuplicate says "This file already has a confirmed or unresolved transfer."
+// in the language the app shows.
+func TaskHistoryDuplicate() string { return In(i18n.Locale()).TaskHistoryDuplicate() }
+
+// TaskHistoryDuplicate says "This file already has a confirmed or unresolved transfer."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryDuplicate() string {
+	return Catalog.Format(msgs.locale, "taskHistoryDuplicate", nil)
+}
+
+// TaskHistoryInterrupted says "The result is unknown after interruption. Check the destination."
+// in the language the app shows.
+func TaskHistoryInterrupted() string { return In(i18n.Locale()).TaskHistoryInterrupted() }
+
+// TaskHistoryInterrupted says "The result is unknown after interruption. Check the destination."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryInterrupted() string {
+	return Catalog.Format(msgs.locale, "taskHistoryInterrupted", nil)
+}
+
+// TaskHistoryIndex says "The file was written. Verify the device's catalog."
+// in the language the app shows.
+func TaskHistoryIndex() string { return In(i18n.Locale()).TaskHistoryIndex() }
+
+// TaskHistoryIndex says "The file was written. Verify the device's catalog."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryIndex() string {
+	return Catalog.Format(msgs.locale, "taskHistoryIndex", nil)
+}
+
+// TaskHistoryNotAttempted says "The transfer stopped before sending this book."
+// in the language the app shows.
+func TaskHistoryNotAttempted() string { return In(i18n.Locale()).TaskHistoryNotAttempted() }
+
+// TaskHistoryNotAttempted says "The transfer stopped before sending this book."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryNotAttempted() string {
+	return Catalog.Format(msgs.locale, "taskHistoryNotAttempted", nil)
+}
+
+// TaskHistoryBookChanged says "The book or its source file changed. Choose it again."
+// in the language the app shows.
+func TaskHistoryBookChanged() string { return In(i18n.Locale()).TaskHistoryBookChanged() }
+
+// TaskHistoryBookChanged says "The book or its source file changed. Choose it again."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryBookChanged() string {
+	return Catalog.Format(msgs.locale, "taskHistoryBookChanged", nil)
+}
+
+// TaskHistoryStorage says "The task record could not be saved."
+// in the language the app shows.
+func TaskHistoryStorage() string { return In(i18n.Locale()).TaskHistoryStorage() }
+
+// TaskHistoryStorage says "The task record could not be saved."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryStorage() string {
+	return Catalog.Format(msgs.locale, "taskHistoryStorage", nil)
+}
+
+// TaskHistoryTransferError says "The transfer could not be completed."
+// in the language the app shows.
+func TaskHistoryTransferError() string { return In(i18n.Locale()).TaskHistoryTransferError() }
+
+// TaskHistoryTransferError says "The transfer could not be completed."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryTransferError() string {
+	return Catalog.Format(msgs.locale, "taskHistoryTransferError", nil)
+}
+
+// TaskHistoryRetry says "Retry this book"
+// in the language the app shows.
+func TaskHistoryRetry() string { return In(i18n.Locale()).TaskHistoryRetry() }
+
+// TaskHistoryRetry says "Retry this book"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryRetry() string {
+	return Catalog.Format(msgs.locale, "taskHistoryRetry", nil)
+}
+
+// TaskHistoryRetryUnavailable says "Open the book and select its destination again."
+// in the language the app shows.
+func TaskHistoryRetryUnavailable() string { return In(i18n.Locale()).TaskHistoryRetryUnavailable() }
+
+// TaskHistoryRetryUnavailable says "Open the book and select its destination again."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryRetryUnavailable() string {
+	return Catalog.Format(msgs.locale, "taskHistoryRetryUnavailable", nil)
+}
+
+// TaskHistoryProgress says "{done} / {total} processed"
+// in the language the app shows.
+func TaskHistoryProgress(done string, total string) string {
+	return In(i18n.Locale()).TaskHistoryProgress(done, total)
+}
+
+// TaskHistoryProgress says "{done} / {total} processed"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryProgress(done string, total string) string {
+	return Catalog.Format(msgs.locale, "taskHistoryProgress", map[string]any{"done": done, "total": total})
+}
+
+// TaskHistoryRetried says "A retry is already in the history."
+// in the language the app shows.
+func TaskHistoryRetried() string { return In(i18n.Locale()).TaskHistoryRetried() }
+
+// TaskHistoryRetried says "A retry is already in the history."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryRetried() string {
+	return Catalog.Format(msgs.locale, "taskHistoryRetried", nil)
+}
+
+// TaskHistoryRetryAttempt says "Retry"
+// in the language the app shows.
+func TaskHistoryRetryAttempt() string { return In(i18n.Locale()).TaskHistoryRetryAttempt() }
+
+// TaskHistoryRetryAttempt says "Retry"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryRetryAttempt() string {
+	return Catalog.Format(msgs.locale, "taskHistoryRetryAttempt", nil)
+}
+
+// TaskHistoryRefresh says "Refresh history"
+// in the language the app shows.
+func TaskHistoryRefresh() string { return In(i18n.Locale()).TaskHistoryRefresh() }
+
+// TaskHistoryRefresh says "Refresh history"
+// in the language of msgs.
+func (msgs Messages) TaskHistoryRefresh() string {
+	return Catalog.Format(msgs.locale, "taskHistoryRefresh", nil)
+}
+
+// LibraryHealthTitle says "Library check"
+// in the language the app shows.
+func LibraryHealthTitle() string { return In(i18n.Locale()).LibraryHealthTitle() }
+
+// LibraryHealthTitle says "Library check"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthTitle() string {
+	return Catalog.Format(msgs.locale, "libraryHealthTitle", nil)
+}
+
+// LibraryHealthStart says "Check library"
+// in the language the app shows.
+func LibraryHealthStart() string { return In(i18n.Locale()).LibraryHealthStart() }
+
+// LibraryHealthStart says "Check library"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthStart() string {
+	return Catalog.Format(msgs.locale, "libraryHealthStart", nil)
+}
+
+// LibraryHealthRescan says "Check again"
+// in the language the app shows.
+func LibraryHealthRescan() string { return In(i18n.Locale()).LibraryHealthRescan() }
+
+// LibraryHealthRescan says "Check again"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthRescan() string {
+	return Catalog.Format(msgs.locale, "libraryHealthRescan", nil)
+}
+
+// LibraryHealthIntro says "Check files and book records in the open library. The report is read-only."
+// in the language the app shows.
+func LibraryHealthIntro() string { return In(i18n.Locale()).LibraryHealthIntro() }
+
+// LibraryHealthIntro says "Check files and book records in the open library. The report is read-only."
+// in the language of msgs.
+func (msgs Messages) LibraryHealthIntro() string {
+	return Catalog.Format(msgs.locale, "libraryHealthIntro", nil)
+}
+
+// LibraryHealthScanning says "Checking the library…"
+// in the language the app shows.
+func LibraryHealthScanning() string { return In(i18n.Locale()).LibraryHealthScanning() }
+
+// LibraryHealthScanning says "Checking the library…"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthScanning() string {
+	return Catalog.Format(msgs.locale, "libraryHealthScanning", nil)
+}
+
+// LibraryHealthCancelled says "The library check was canceled."
+// in the language the app shows.
+func LibraryHealthCancelled() string { return In(i18n.Locale()).LibraryHealthCancelled() }
+
+// LibraryHealthCancelled says "The library check was canceled."
+// in the language of msgs.
+func (msgs Messages) LibraryHealthCancelled() string {
+	return Catalog.Format(msgs.locale, "libraryHealthCancelled", nil)
+}
+
+// LibraryHealthSummary says "Checked {books} books and {files} format files"
+// in the language the app shows.
+func LibraryHealthSummary(books string, files string) string {
+	return In(i18n.Locale()).LibraryHealthSummary(books, files)
+}
+
+// LibraryHealthSummary says "Checked {books} books and {files} format files"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthSummary(books string, files string) string {
+	return Catalog.Format(msgs.locale, "libraryHealthSummary", map[string]any{"books": books, "files": files})
+}
+
+// LibraryHealthNoIssues says "No issues found in the files and records checked."
+// in the language the app shows.
+func LibraryHealthNoIssues() string { return In(i18n.Locale()).LibraryHealthNoIssues() }
+
+// LibraryHealthNoIssues says "No issues found in the files and records checked."
+// in the language of msgs.
+func (msgs Messages) LibraryHealthNoIssues() string {
+	return Catalog.Format(msgs.locale, "libraryHealthNoIssues", nil)
+}
+
+// LibraryHealthNoMatches says "No findings in this category."
+// in the language the app shows.
+func LibraryHealthNoMatches() string { return In(i18n.Locale()).LibraryHealthNoMatches() }
+
+// LibraryHealthNoMatches says "No findings in this category."
+// in the language of msgs.
+func (msgs Messages) LibraryHealthNoMatches() string {
+	return Catalog.Format(msgs.locale, "libraryHealthNoMatches", nil)
+}
+
+// LibraryHealthStale says "The library changed after this scan. Check again for current results."
+// in the language the app shows.
+func LibraryHealthStale() string { return In(i18n.Locale()).LibraryHealthStale() }
+
+// LibraryHealthStale says "The library changed after this scan. Check again for current results."
+// in the language of msgs.
+func (msgs Messages) LibraryHealthStale() string {
+	return Catalog.Format(msgs.locale, "libraryHealthStale", nil)
+}
+
+// LibraryHealthAll says "All findings"
+// in the language the app shows.
+func LibraryHealthAll() string { return In(i18n.Locale()).LibraryHealthAll() }
+
+// LibraryHealthAll says "All findings"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthAll() string {
+	return Catalog.Format(msgs.locale, "libraryHealthAll", nil)
+}
+
+// LibraryHealthFiles says "File issues"
+// in the language the app shows.
+func LibraryHealthFiles() string { return In(i18n.Locale()).LibraryHealthFiles() }
+
+// LibraryHealthFiles says "File issues"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthFiles() string {
+	return Catalog.Format(msgs.locale, "libraryHealthFiles", nil)
+}
+
+// LibraryHealthMetadata says "Book details"
+// in the language the app shows.
+func LibraryHealthMetadata() string { return In(i18n.Locale()).LibraryHealthMetadata() }
+
+// LibraryHealthMetadata says "Book details"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthMetadata() string {
+	return Catalog.Format(msgs.locale, "libraryHealthMetadata", nil)
+}
+
+// LibraryHealthDuplicate says "Identical files"
+// in the language the app shows.
+func LibraryHealthDuplicate() string { return In(i18n.Locale()).LibraryHealthDuplicate() }
+
+// LibraryHealthDuplicate says "Identical files"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthDuplicate() string {
+	return Catalog.Format(msgs.locale, "libraryHealthDuplicate", nil)
+}
+
+// LibraryHealthMissing says "File missing"
+// in the language the app shows.
+func LibraryHealthMissing() string { return In(i18n.Locale()).LibraryHealthMissing() }
+
+// LibraryHealthMissing says "File missing"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthMissing() string {
+	return Catalog.Format(msgs.locale, "libraryHealthMissing", nil)
+}
+
+// LibraryHealthUnreadable says "File cannot be read"
+// in the language the app shows.
+func LibraryHealthUnreadable() string { return In(i18n.Locale()).LibraryHealthUnreadable() }
+
+// LibraryHealthUnreadable says "File cannot be read"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthUnreadable() string {
+	return Catalog.Format(msgs.locale, "libraryHealthUnreadable", nil)
+}
+
+// LibraryHealthNonRegular says "Format path is not a regular file"
+// in the language the app shows.
+func LibraryHealthNonRegular() string { return In(i18n.Locale()).LibraryHealthNonRegular() }
+
+// LibraryHealthNonRegular says "Format path is not a regular file"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthNonRegular() string {
+	return Catalog.Format(msgs.locale, "libraryHealthNonRegular", nil)
+}
+
+// LibraryHealthEmpty says "File is empty"
+// in the language the app shows.
+func LibraryHealthEmpty() string { return In(i18n.Locale()).LibraryHealthEmpty() }
+
+// LibraryHealthEmpty says "File is empty"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthEmpty() string {
+	return Catalog.Format(msgs.locale, "libraryHealthEmpty", nil)
+}
+
+// LibraryHealthSizeMismatch says "Recorded size differs from the file size"
+// in the language the app shows.
+func LibraryHealthSizeMismatch() string { return In(i18n.Locale()).LibraryHealthSizeMismatch() }
+
+// LibraryHealthSizeMismatch says "Recorded size differs from the file size"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthSizeMismatch() string {
+	return Catalog.Format(msgs.locale, "libraryHealthSizeMismatch", nil)
+}
+
+// LibraryHealthSizes says "Recorded {expected} · Actual {actual}"
+// in the language the app shows.
+func LibraryHealthSizes(expected string, actual string) string {
+	return In(i18n.Locale()).LibraryHealthSizes(expected, actual)
+}
+
+// LibraryHealthSizes says "Recorded {expected} · Actual {actual}"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthSizes(expected string, actual string) string {
+	return Catalog.Format(msgs.locale, "libraryHealthSizes", map[string]any{"expected": expected, "actual": actual})
+}
+
+// LibraryHealthUnsafePath says "File path points outside the library"
+// in the language the app shows.
+func LibraryHealthUnsafePath() string { return In(i18n.Locale()).LibraryHealthUnsafePath() }
+
+// LibraryHealthUnsafePath says "File path points outside the library"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthUnsafePath() string {
+	return Catalog.Format(msgs.locale, "libraryHealthUnsafePath", nil)
+}
+
+// LibraryHealthChanged says "File changed while it was being checked"
+// in the language the app shows.
+func LibraryHealthChanged() string { return In(i18n.Locale()).LibraryHealthChanged() }
+
+// LibraryHealthChanged says "File changed while it was being checked"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthChanged() string {
+	return Catalog.Format(msgs.locale, "libraryHealthChanged", nil)
+}
+
+// LibraryHealthMissingCover says "Cover missing"
+// in the language the app shows.
+func LibraryHealthMissingCover() string { return In(i18n.Locale()).LibraryHealthMissingCover() }
+
+// LibraryHealthMissingCover says "Cover missing"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthMissingCover() string {
+	return Catalog.Format(msgs.locale, "libraryHealthMissingCover", nil)
+}
+
+// LibraryHealthMissingAuthor says "Author missing"
+// in the language the app shows.
+func LibraryHealthMissingAuthor() string { return In(i18n.Locale()).LibraryHealthMissingAuthor() }
+
+// LibraryHealthMissingAuthor says "Author missing"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthMissingAuthor() string {
+	return Catalog.Format(msgs.locale, "libraryHealthMissingAuthor", nil)
+}
+
+// LibraryHealthNoFormats says "No format files recorded"
+// in the language the app shows.
+func LibraryHealthNoFormats() string { return In(i18n.Locale()).LibraryHealthNoFormats() }
+
+// LibraryHealthNoFormats says "No format files recorded"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthNoFormats() string {
+	return Catalog.Format(msgs.locale, "libraryHealthNoFormats", nil)
+}
+
+// TaskHistoryDownloadsEmpty says "No downloads in this session."
+// in the language the app shows.
+func TaskHistoryDownloadsEmpty() string { return In(i18n.Locale()).TaskHistoryDownloadsEmpty() }
+
+// TaskHistoryDownloadsEmpty says "No downloads in this session."
+// in the language of msgs.
+func (msgs Messages) TaskHistoryDownloadsEmpty() string {
+	return Catalog.Format(msgs.locale, "taskHistoryDownloadsEmpty", nil)
+}
+
+// LibraryHealthPossible says "Possible duplicate entries"
+// in the language the app shows.
+func LibraryHealthPossible() string { return In(i18n.Locale()).LibraryHealthPossible() }
+
+// LibraryHealthPossible says "Possible duplicate entries"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthPossible() string {
+	return Catalog.Format(msgs.locale, "libraryHealthPossible", nil)
+}
+
+// LibraryHealthMatchingISBN says "Matching ISBN"
+// in the language the app shows.
+func LibraryHealthMatchingISBN() string { return In(i18n.Locale()).LibraryHealthMatchingISBN() }
+
+// LibraryHealthMatchingISBN says "Matching ISBN"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthMatchingISBN() string {
+	return Catalog.Format(msgs.locale, "libraryHealthMatchingISBN", nil)
+}
+
+// LibraryHealthMatchingTitleAuthor says "Matching title and author"
+// in the language the app shows.
+func LibraryHealthMatchingTitleAuthor() string {
+	return In(i18n.Locale()).LibraryHealthMatchingTitleAuthor()
+}
+
+// LibraryHealthMatchingTitleAuthor says "Matching title and author"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthMatchingTitleAuthor() string {
+	return Catalog.Format(msgs.locale, "libraryHealthMatchingTitleAuthor", nil)
+}
+
+// LibraryHealthLocate says "Show book in library"
+// in the language the app shows.
+func LibraryHealthLocate() string { return In(i18n.Locale()).LibraryHealthLocate() }
+
+// LibraryHealthLocate says "Show book in library"
+// in the language of msgs.
+func (msgs Messages) LibraryHealthLocate() string {
+	return Catalog.Format(msgs.locale, "libraryHealthLocate", nil)
+}
+
 // JobsTitle says "Jobs"
 // in the language the app shows.
 func JobsTitle() string { return In(i18n.Locale()).JobsTitle() }
@@ -7295,6 +9333,296 @@ func (msgs Messages) SettingsSectionMCP() string {
 	return Catalog.Format(msgs.locale, "settingsSectionMCP", nil)
 }
 
+// SettingsSectionAIMemory says "AI memory"
+// in the language the app shows.
+func SettingsSectionAIMemory() string { return In(i18n.Locale()).SettingsSectionAIMemory() }
+
+// SettingsSectionAIMemory says "AI memory"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionAIMemory() string {
+	return Catalog.Format(msgs.locale, "settingsSectionAIMemory", nil)
+}
+
+// AiMemoryNoLibrary says "Open a library to manage its AI memories."
+// in the language the app shows.
+func AiMemoryNoLibrary() string { return In(i18n.Locale()).AiMemoryNoLibrary() }
+
+// AiMemoryNoLibrary says "Open a library to manage its AI memories."
+// in the language of msgs.
+func (msgs Messages) AiMemoryNoLibrary() string {
+	return Catalog.Format(msgs.locale, "aiMemoryNoLibrary", nil)
+}
+
+// AiMemoryLibrary says "Current library · {name}"
+// in the language the app shows.
+func AiMemoryLibrary(name string) string { return In(i18n.Locale()).AiMemoryLibrary(name) }
+
+// AiMemoryLibrary says "Current library · {name}"
+// in the language of msgs.
+func (msgs Messages) AiMemoryLibrary(name string) string {
+	return Catalog.Format(msgs.locale, "aiMemoryLibrary", map[string]any{"name": name})
+}
+
+// AiMemoryRefresh says "Refresh AI memories"
+// in the language the app shows.
+func AiMemoryRefresh() string { return In(i18n.Locale()).AiMemoryRefresh() }
+
+// AiMemoryRefresh says "Refresh AI memories"
+// in the language of msgs.
+func (msgs Messages) AiMemoryRefresh() string {
+	return Catalog.Format(msgs.locale, "aiMemoryRefresh", nil)
+}
+
+// AiMemoryAdd says "Add memory"
+// in the language the app shows.
+func AiMemoryAdd() string { return In(i18n.Locale()).AiMemoryAdd() }
+
+// AiMemoryAdd says "Add memory"
+// in the language of msgs.
+func (msgs Messages) AiMemoryAdd() string {
+	return Catalog.Format(msgs.locale, "aiMemoryAdd", nil)
+}
+
+// AiMemoryAccess says "Allow AI agents to access memory"
+// in the language the app shows.
+func AiMemoryAccess() string { return In(i18n.Locale()).AiMemoryAccess() }
+
+// AiMemoryAccess says "Allow AI agents to access memory"
+// in the language of msgs.
+func (msgs Messages) AiMemoryAccess() string {
+	return Catalog.Format(msgs.locale, "aiMemoryAccess", nil)
+}
+
+// AiMemoryAccessHelp says "While MCP is connected, agents can read confirmed memories and submit suggestions for this library. A connected clien…"
+// in the language the app shows.
+func AiMemoryAccessHelp() string { return In(i18n.Locale()).AiMemoryAccessHelp() }
+
+// AiMemoryAccessHelp says "While MCP is connected, agents can read confirmed memories and submit suggestions for this library. A connected clien…"
+// in the language of msgs.
+func (msgs Messages) AiMemoryAccessHelp() string {
+	return Catalog.Format(msgs.locale, "aiMemoryAccessHelp", nil)
+}
+
+// AiMemoryPending says "Pending suggestions"
+// in the language the app shows.
+func AiMemoryPending() string { return In(i18n.Locale()).AiMemoryPending() }
+
+// AiMemoryPending says "Pending suggestions"
+// in the language of msgs.
+func (msgs Messages) AiMemoryPending() string {
+	return Catalog.Format(msgs.locale, "aiMemoryPending", nil)
+}
+
+// AiMemoryPendingEmpty says "No suggestions are awaiting review."
+// in the language the app shows.
+func AiMemoryPendingEmpty() string { return In(i18n.Locale()).AiMemoryPendingEmpty() }
+
+// AiMemoryPendingEmpty says "No suggestions are awaiting review."
+// in the language of msgs.
+func (msgs Messages) AiMemoryPendingEmpty() string {
+	return Catalog.Format(msgs.locale, "aiMemoryPendingEmpty", nil)
+}
+
+// AiMemoryConfirmed says "Confirmed memories"
+// in the language the app shows.
+func AiMemoryConfirmed() string { return In(i18n.Locale()).AiMemoryConfirmed() }
+
+// AiMemoryConfirmed says "Confirmed memories"
+// in the language of msgs.
+func (msgs Messages) AiMemoryConfirmed() string {
+	return Catalog.Format(msgs.locale, "aiMemoryConfirmed", nil)
+}
+
+// AiMemoryConfirmedEmpty says "No memories have been confirmed yet."
+// in the language the app shows.
+func AiMemoryConfirmedEmpty() string { return In(i18n.Locale()).AiMemoryConfirmedEmpty() }
+
+// AiMemoryConfirmedEmpty says "No memories have been confirmed yet."
+// in the language of msgs.
+func (msgs Messages) AiMemoryConfirmedEmpty() string {
+	return Catalog.Format(msgs.locale, "aiMemoryConfirmedEmpty", nil)
+}
+
+// AiMemoryKindRule says "Rule"
+// in the language the app shows.
+func AiMemoryKindRule() string { return In(i18n.Locale()).AiMemoryKindRule() }
+
+// AiMemoryKindRule says "Rule"
+// in the language of msgs.
+func (msgs Messages) AiMemoryKindRule() string {
+	return Catalog.Format(msgs.locale, "aiMemoryKindRule", nil)
+}
+
+// AiMemoryKindDecision says "Decision"
+// in the language the app shows.
+func AiMemoryKindDecision() string { return In(i18n.Locale()).AiMemoryKindDecision() }
+
+// AiMemoryKindDecision says "Decision"
+// in the language of msgs.
+func (msgs Messages) AiMemoryKindDecision() string {
+	return Catalog.Format(msgs.locale, "aiMemoryKindDecision", nil)
+}
+
+// AiMemoryKindPreference says "Preference"
+// in the language the app shows.
+func AiMemoryKindPreference() string { return In(i18n.Locale()).AiMemoryKindPreference() }
+
+// AiMemoryKindPreference says "Preference"
+// in the language of msgs.
+func (msgs Messages) AiMemoryKindPreference() string {
+	return Catalog.Format(msgs.locale, "aiMemoryKindPreference", nil)
+}
+
+// AiMemoryEdit says "Edit"
+// in the language the app shows.
+func AiMemoryEdit() string { return In(i18n.Locale()).AiMemoryEdit() }
+
+// AiMemoryEdit says "Edit"
+// in the language of msgs.
+func (msgs Messages) AiMemoryEdit() string {
+	return Catalog.Format(msgs.locale, "aiMemoryEdit", nil)
+}
+
+// AiMemoryKind says "Type"
+// in the language the app shows.
+func AiMemoryKind() string { return In(i18n.Locale()).AiMemoryKind() }
+
+// AiMemoryKind says "Type"
+// in the language of msgs.
+func (msgs Messages) AiMemoryKind() string {
+	return Catalog.Format(msgs.locale, "aiMemoryKind", nil)
+}
+
+// AiMemoryText says "Memory"
+// in the language the app shows.
+func AiMemoryText() string { return In(i18n.Locale()).AiMemoryText() }
+
+// AiMemoryText says "Memory"
+// in the language of msgs.
+func (msgs Messages) AiMemoryText() string {
+	return Catalog.Format(msgs.locale, "aiMemoryText", nil)
+}
+
+// AiMemoryRulePlaceholder says "Describe what to do and when.\nWhen converting a book to EPUB, keep the original file.\nWhen books may be duplicates, c…"
+// in the language the app shows.
+func AiMemoryRulePlaceholder() string { return In(i18n.Locale()).AiMemoryRulePlaceholder() }
+
+// AiMemoryRulePlaceholder says "Describe what to do and when.\nWhen converting a book to EPUB, keep the original file.\nWhen books may be duplicates, c…"
+// in the language of msgs.
+func (msgs Messages) AiMemoryRulePlaceholder() string {
+	return Catalog.Format(msgs.locale, "aiMemoryRulePlaceholder", nil)
+}
+
+// AiMemoryPreferencePlaceholder says "Describe which option you prefer when there is a choice.\nWhen organizing Chinese-language books, prefer titles in Sim…"
+// in the language the app shows.
+func AiMemoryPreferencePlaceholder() string { return In(i18n.Locale()).AiMemoryPreferencePlaceholder() }
+
+// AiMemoryPreferencePlaceholder says "Describe which option you prefer when there is a choice.\nWhen organizing Chinese-language books, prefer titles in Sim…"
+// in the language of msgs.
+func (msgs Messages) AiMemoryPreferencePlaceholder() string {
+	return Catalog.Format(msgs.locale, "aiMemoryPreferencePlaceholder", nil)
+}
+
+// AiMemoryDecisionPlaceholder says "Record an agreed practice and where it applies.\nThis library uses ISBNs to distinguish editions with the same title.\n…"
+// in the language the app shows.
+func AiMemoryDecisionPlaceholder() string { return In(i18n.Locale()).AiMemoryDecisionPlaceholder() }
+
+// AiMemoryDecisionPlaceholder says "Record an agreed practice and where it applies.\nThis library uses ISBNs to distinguish editions with the same title.\n…"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDecisionPlaceholder() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDecisionPlaceholder", nil)
+}
+
+// AiMemoryTextTooLong says "Use at most {limit} characters."
+// in the language the app shows.
+func AiMemoryTextTooLong(limit string) string { return In(i18n.Locale()).AiMemoryTextTooLong(limit) }
+
+// AiMemoryTextTooLong says "Use at most {limit} characters."
+// in the language of msgs.
+func (msgs Messages) AiMemoryTextTooLong(limit string) string {
+	return Catalog.Format(msgs.locale, "aiMemoryTextTooLong", map[string]any{"limit": limit})
+}
+
+// AiMemoryDuplicate says "This memory or suggestion already exists in this library."
+// in the language the app shows.
+func AiMemoryDuplicate() string { return In(i18n.Locale()).AiMemoryDuplicate() }
+
+// AiMemoryDuplicate says "This memory or suggestion already exists in this library."
+// in the language of msgs.
+func (msgs Messages) AiMemoryDuplicate() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDuplicate", nil)
+}
+
+// AiMemorySourceManual says "Added by you"
+// in the language the app shows.
+func AiMemorySourceManual() string { return In(i18n.Locale()).AiMemorySourceManual() }
+
+// AiMemorySourceManual says "Added by you"
+// in the language of msgs.
+func (msgs Messages) AiMemorySourceManual() string {
+	return Catalog.Format(msgs.locale, "aiMemorySourceManual", nil)
+}
+
+// AiMemorySourceAgent says "Suggested by an agent"
+// in the language the app shows.
+func AiMemorySourceAgent() string { return In(i18n.Locale()).AiMemorySourceAgent() }
+
+// AiMemorySourceAgent says "Suggested by an agent"
+// in the language of msgs.
+func (msgs Messages) AiMemorySourceAgent() string {
+	return Catalog.Format(msgs.locale, "aiMemorySourceAgent", nil)
+}
+
+// AiMemoryDelete says "Delete"
+// in the language the app shows.
+func AiMemoryDelete() string { return In(i18n.Locale()).AiMemoryDelete() }
+
+// AiMemoryDelete says "Delete"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDelete() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDelete", nil)
+}
+
+// AiMemoryDiscard says "Discard"
+// in the language the app shows.
+func AiMemoryDiscard() string { return In(i18n.Locale()).AiMemoryDiscard() }
+
+// AiMemoryDiscard says "Discard"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDiscard() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDiscard", nil)
+}
+
+// AiMemoryDeleteQuestion says "Delete this memory?"
+// in the language the app shows.
+func AiMemoryDeleteQuestion() string { return In(i18n.Locale()).AiMemoryDeleteQuestion() }
+
+// AiMemoryDeleteQuestion says "Delete this memory?"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDeleteQuestion() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDeleteQuestion", nil)
+}
+
+// AiMemoryDiscardQuestion says "Discard this suggestion?"
+// in the language the app shows.
+func AiMemoryDiscardQuestion() string { return In(i18n.Locale()).AiMemoryDiscardQuestion() }
+
+// AiMemoryDiscardQuestion says "Discard this suggestion?"
+// in the language of msgs.
+func (msgs Messages) AiMemoryDiscardQuestion() string {
+	return Catalog.Format(msgs.locale, "aiMemoryDiscardQuestion", nil)
+}
+
+// AiMemoryApprove says "Confirm"
+// in the language the app shows.
+func AiMemoryApprove() string { return In(i18n.Locale()).AiMemoryApprove() }
+
+// AiMemoryApprove says "Confirm"
+// in the language of msgs.
+func (msgs Messages) AiMemoryApprove() string {
+	return Catalog.Format(msgs.locale, "aiMemoryApprove", nil)
+}
+
 // SharingSettingsTooltip says "{name} settings"
 // in the language the app shows.
 func SharingSettingsTooltip(name string) string {
@@ -7487,6 +9815,16 @@ func (msgs Messages) McpHintClaudeDesktop() string {
 	return Catalog.Format(msgs.locale, "mcpHintClaudeDesktop", nil)
 }
 
+// McpHintCodex says "Merge this section into ~/.codex/config.toml and start a new Codex session."
+// in the language the app shows.
+func McpHintCodex() string { return In(i18n.Locale()).McpHintCodex() }
+
+// McpHintCodex says "Merge this section into ~/.codex/config.toml and start a new Codex session."
+// in the language of msgs.
+func (msgs Messages) McpHintCodex() string {
+	return Catalog.Format(msgs.locale, "mcpHintCodex", nil)
+}
+
 // McpHintCursor says "Add it to ~/.cursor/mcp.json."
 // in the language the app shows.
 func McpHintCursor() string { return In(i18n.Locale()).McpHintCursor() }
@@ -7495,6 +9833,16 @@ func McpHintCursor() string { return In(i18n.Locale()).McpHintCursor() }
 // in the language of msgs.
 func (msgs Messages) McpHintCursor() string {
 	return Catalog.Format(msgs.locale, "mcpHintCursor", nil)
+}
+
+// McpHintZCode says "In ZCode, open Settings › MCP Servers › New › JSON. Paste into Full configuration, save and start a new session."
+// in the language the app shows.
+func McpHintZCode() string { return In(i18n.Locale()).McpHintZCode() }
+
+// McpHintZCode says "In ZCode, open Settings › MCP Servers › New › JSON. Paste into Full configuration, save and start a new session."
+// in the language of msgs.
+func (msgs Messages) McpHintZCode() string {
+	return Catalog.Format(msgs.locale, "mcpHintZCode", nil)
 }
 
 // McpHintTrae says "In TRAE, open Settings › MCP › Add › Add manually. Use a local session."
@@ -7575,6 +9923,76 @@ func McpHintCodeBuddy() string { return In(i18n.Locale()).McpHintCodeBuddy() }
 // in the language of msgs.
 func (msgs Messages) McpHintCodeBuddy() string {
 	return Catalog.Format(msgs.locale, "mcpHintCodeBuddy", nil)
+}
+
+// McpClientDoubaoWork says "Doubao Work"
+// in the language the app shows.
+func McpClientDoubaoWork() string { return In(i18n.Locale()).McpClientDoubaoWork() }
+
+// McpClientDoubaoWork says "Doubao Work"
+// in the language of msgs.
+func (msgs Messages) McpClientDoubaoWork() string {
+	return Catalog.Format(msgs.locale, "mcpClientDoubaoWork", nil)
+}
+
+// McpClientQwenWork says "QwenWork"
+// in the language the app shows.
+func McpClientQwenWork() string { return In(i18n.Locale()).McpClientQwenWork() }
+
+// McpClientQwenWork says "QwenWork"
+// in the language of msgs.
+func (msgs Messages) McpClientQwenWork() string {
+	return Catalog.Format(msgs.locale, "mcpClientQwenWork", nil)
+}
+
+// McpClientQwen says "Qwen"
+// in the language the app shows.
+func McpClientQwen() string { return In(i18n.Locale()).McpClientQwen() }
+
+// McpClientQwen says "Qwen"
+// in the language of msgs.
+func (msgs Messages) McpClientQwen() string {
+	return Catalog.Format(msgs.locale, "mcpClientQwen", nil)
+}
+
+// McpHintDoubaoWork says "In Doubao Work Desktop, open Plugins, Skills & Partners › Plugins › Add › New custom connector. Name it calibre…"
+// in the language the app shows.
+func McpHintDoubaoWork() string { return In(i18n.Locale()).McpHintDoubaoWork() }
+
+// McpHintDoubaoWork says "In Doubao Work Desktop, open Plugins, Skills & Partners › Plugins › Add › New custom connector. Name it calibre…"
+// in the language of msgs.
+func (msgs Messages) McpHintDoubaoWork() string {
+	return Catalog.Format(msgs.locale, "mcpHintDoubaoWork", nil)
+}
+
+// McpHintQwenWork says "In QwenWork Desktop, open Extensions › Connectors › Add › Paste JSON configuration. Import the copied configura…"
+// in the language the app shows.
+func McpHintQwenWork() string { return In(i18n.Locale()).McpHintQwenWork() }
+
+// McpHintQwenWork says "In QwenWork Desktop, open Extensions › Connectors › Add › Paste JSON configuration. Import the copied configura…"
+// in the language of msgs.
+func (msgs Messages) McpHintQwenWork() string {
+	return Catalog.Format(msgs.locale, "mcpHintQwenWork", nil)
+}
+
+// McpHintQwen says "In Qwen Desktop, switch to Qwen Go! and open Connect › Add › Paste JSON configuration. Import the copied JSON and…"
+// in the language the app shows.
+func McpHintQwen() string { return In(i18n.Locale()).McpHintQwen() }
+
+// McpHintQwen says "In Qwen Desktop, switch to Qwen Go! and open Connect › Add › Paste JSON configuration. Import the copied JSON and…"
+// in the language of msgs.
+func (msgs Messages) McpHintQwen() string {
+	return Catalog.Format(msgs.locale, "mcpHintQwen", nil)
+}
+
+// McpHintWorkBuddy says "In WorkBuddy Desktop, open Connectors › Custom Connectors › Add MCP, or merge the JSON into ~/.workbuddy/mcp.json…"
+// in the language the app shows.
+func McpHintWorkBuddy() string { return In(i18n.Locale()).McpHintWorkBuddy() }
+
+// McpHintWorkBuddy says "In WorkBuddy Desktop, open Connectors › Custom Connectors › Add MCP, or merge the JSON into ~/.workbuddy/mcp.json…"
+// in the language of msgs.
+func (msgs Messages) McpHintWorkBuddy() string {
+	return Catalog.Format(msgs.locale, "mcpHintWorkBuddy", nil)
 }
 
 // McpHintCherryStudio says "In Cherry Studio, open Settings › MCP › MCP Servers › Add › Import from JSON."
@@ -8069,6 +10487,146 @@ func (msgs Messages) McpGroupPlugins() string {
 	return Catalog.Format(msgs.locale, "mcpGroupPlugins", nil)
 }
 
+// McpGroupConversion says "Conversion"
+// in the language the app shows.
+func McpGroupConversion() string { return In(i18n.Locale()).McpGroupConversion() }
+
+// McpGroupConversion says "Conversion"
+// in the language of msgs.
+func (msgs Messages) McpGroupConversion() string {
+	return Catalog.Format(msgs.locale, "mcpGroupConversion", nil)
+}
+
+// McpGroupImport says "Import batches"
+// in the language the app shows.
+func McpGroupImport() string { return In(i18n.Locale()).McpGroupImport() }
+
+// McpGroupImport says "Import batches"
+// in the language of msgs.
+func (msgs Messages) McpGroupImport() string {
+	return Catalog.Format(msgs.locale, "mcpGroupImport", nil)
+}
+
+// McpGroupTransfer says "Transfers"
+// in the language the app shows.
+func McpGroupTransfer() string { return In(i18n.Locale()).McpGroupTransfer() }
+
+// McpGroupTransfer says "Transfers"
+// in the language of msgs.
+func (msgs Messages) McpGroupTransfer() string {
+	return Catalog.Format(msgs.locale, "mcpGroupTransfer", nil)
+}
+
+// McpToolPreviewBookUpdates says "Preview per-book metadata and book-type changes."
+// in the language the app shows.
+func McpToolPreviewBookUpdates() string { return In(i18n.Locale()).McpToolPreviewBookUpdates() }
+
+// McpToolPreviewBookUpdates says "Preview per-book metadata and book-type changes."
+// in the language of msgs.
+func (msgs Messages) McpToolPreviewBookUpdates() string {
+	return Catalog.Format(msgs.locale, "mcpToolPreviewBookUpdates", nil)
+}
+
+// McpToolScanDuplicateFormats says "Scan for identical files within the same format."
+// in the language the app shows.
+func McpToolScanDuplicateFormats() string { return In(i18n.Locale()).McpToolScanDuplicateFormats() }
+
+// McpToolScanDuplicateFormats says "Scan for identical files within the same format."
+// in the language of msgs.
+func (msgs Messages) McpToolScanDuplicateFormats() string {
+	return Catalog.Format(msgs.locale, "mcpToolScanDuplicateFormats", nil)
+}
+
+// McpToolListImportBatches says "List the current library’s import batches."
+// in the language the app shows.
+func McpToolListImportBatches() string { return In(i18n.Locale()).McpToolListImportBatches() }
+
+// McpToolListImportBatches says "List the current library’s import batches."
+// in the language of msgs.
+func (msgs Messages) McpToolListImportBatches() string {
+	return Catalog.Format(msgs.locale, "mcpToolListImportBatches", nil)
+}
+
+// McpToolGetImportBatch says "Read an import batch and its review items."
+// in the language the app shows.
+func McpToolGetImportBatch() string { return In(i18n.Locale()).McpToolGetImportBatch() }
+
+// McpToolGetImportBatch says "Read an import batch and its review items."
+// in the language of msgs.
+func (msgs Messages) McpToolGetImportBatch() string {
+	return Catalog.Format(msgs.locale, "mcpToolGetImportBatch", nil)
+}
+
+// McpToolListTransferTargets says "Show configured reading destinations and their readiness."
+// in the language the app shows.
+func McpToolListTransferTargets() string { return In(i18n.Locale()).McpToolListTransferTargets() }
+
+// McpToolListTransferTargets says "Show configured reading destinations and their readiness."
+// in the language of msgs.
+func (msgs Messages) McpToolListTransferTargets() string {
+	return Catalog.Format(msgs.locale, "mcpToolListTransferTargets", nil)
+}
+
+// McpToolSendBooks says "Send books to a selected reading destination."
+// in the language the app shows.
+func McpToolSendBooks() string { return In(i18n.Locale()).McpToolSendBooks() }
+
+// McpToolSendBooks says "Send books to a selected reading destination."
+// in the language of msgs.
+func (msgs Messages) McpToolSendBooks() string {
+	return Catalog.Format(msgs.locale, "mcpToolSendBooks", nil)
+}
+
+// McpToolGetTransferStatus says "Check a transfer’s progress and per-book results."
+// in the language the app shows.
+func McpToolGetTransferStatus() string { return In(i18n.Locale()).McpToolGetTransferStatus() }
+
+// McpToolGetTransferStatus says "Check a transfer’s progress and per-book results."
+// in the language of msgs.
+func (msgs Messages) McpToolGetTransferStatus() string {
+	return Catalog.Format(msgs.locale, "mcpToolGetTransferStatus", nil)
+}
+
+// McpToolLibraryContext says "Show the current library, MCP write permission, and available conversion routes."
+// in the language the app shows.
+func McpToolLibraryContext() string { return In(i18n.Locale()).McpToolLibraryContext() }
+
+// McpToolLibraryContext says "Show the current library, MCP write permission, and available conversion routes."
+// in the language of msgs.
+func (msgs Messages) McpToolLibraryContext() string {
+	return Catalog.Format(msgs.locale, "mcpToolLibraryContext", nil)
+}
+
+// McpToolConvertBook says "Start a native conversion or preview selected PDF pages."
+// in the language the app shows.
+func McpToolConvertBook() string { return In(i18n.Locale()).McpToolConvertBook() }
+
+// McpToolConvertBook says "Start a native conversion or preview selected PDF pages."
+// in the language of msgs.
+func (msgs Messages) McpToolConvertBook() string {
+	return Catalog.Format(msgs.locale, "mcpToolConvertBook", nil)
+}
+
+// McpToolGetConversionJob says "Check a conversion job’s progress and result."
+// in the language the app shows.
+func McpToolGetConversionJob() string { return In(i18n.Locale()).McpToolGetConversionJob() }
+
+// McpToolGetConversionJob says "Check a conversion job’s progress and result."
+// in the language of msgs.
+func (msgs Messages) McpToolGetConversionJob() string {
+	return Catalog.Format(msgs.locale, "mcpToolGetConversionJob", nil)
+}
+
+// McpToolCancelConversionJob says "Cancel a running conversion job."
+// in the language the app shows.
+func McpToolCancelConversionJob() string { return In(i18n.Locale()).McpToolCancelConversionJob() }
+
+// McpToolCancelConversionJob says "Cancel a running conversion job."
+// in the language of msgs.
+func (msgs Messages) McpToolCancelConversionJob() string {
+	return Catalog.Format(msgs.locale, "mcpToolCancelConversionJob", nil)
+}
+
 // McpGroupSources says "Get books"
 // in the language the app shows.
 func McpGroupSources() string { return In(i18n.Locale()).McpGroupSources() }
@@ -8399,24 +10957,36 @@ func (msgs Messages) WirelessLost(device string) string {
 	return Catalog.Format(msgs.locale, "wirelessLost", map[string]any{"device": device})
 }
 
-// WirelessBody says "Reading apps that connect to calibre over Wi‑Fi, such as KOReader, connect to Calibreno the same way: in KOReader, …"
+// WirelessBody says "Connect the computer and reader to the same local network. In KOReader, tap the top of the screen, then open 🔧 Too…"
 // in the language the app shows.
 func WirelessBody() string { return In(i18n.Locale()).WirelessBody() }
 
-// WirelessBody says "Reading apps that connect to calibre over Wi‑Fi, such as KOReader, connect to Calibreno the same way: in KOReader, …"
+// WirelessBody says "Connect the computer and reader to the same local network. In KOReader, tap the top of the screen, then open 🔧 Too…"
 // in the language of msgs.
 func (msgs Messages) WirelessBody() string {
 	return Catalog.Format(msgs.locale, "wirelessBody", nil)
 }
 
-// WirelessNote says "The reader needs the same password; in KOReader, Calibre › Wireless settings › Set password. Port 9090 is calibre…"
+// WirelessNote says "Enter the local IPv4 address of the computer running Calibreno and the port shown above. If a password is enabled, en…"
 // in the language the app shows.
 func WirelessNote() string { return In(i18n.Locale()).WirelessNote() }
 
-// WirelessNote says "The reader needs the same password; in KOReader, Calibre › Wireless settings › Set password. Port 9090 is calibre…"
+// WirelessNote says "Enter the local IPv4 address of the computer running Calibreno and the port shown above. If a password is enabled, en…"
 // in the language of msgs.
 func (msgs Messages) WirelessNote() string {
 	return Catalog.Format(msgs.locale, "wirelessNote", nil)
+}
+
+// WirelessConnectionFailed says "KOReader connection failed: {reason}"
+// in the language the app shows.
+func WirelessConnectionFailed(reason string) string {
+	return In(i18n.Locale()).WirelessConnectionFailed(reason)
+}
+
+// WirelessConnectionFailed says "KOReader connection failed: {reason}"
+// in the language of msgs.
+func (msgs Messages) WirelessConnectionFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "wirelessConnectionFailed", map[string]any{"reason": reason})
 }
 
 // WirelessRequirePassword says "Require a password"
@@ -10181,6 +12751,346 @@ func (msgs Messages) DeviceTransferSwitchBusy() string {
 	return Catalog.Format(msgs.locale, "deviceTransferSwitchBusy", nil)
 }
 
+// SettingsSectionPdfAI says "Custom API"
+// in the language the app shows.
+func SettingsSectionPdfAI() string { return In(i18n.Locale()).SettingsSectionPdfAI() }
+
+// SettingsSectionPdfAI says "Custom API"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionPdfAI() string {
+	return Catalog.Format(msgs.locale, "settingsSectionPdfAI", nil)
+}
+
+// PdfAIHelp says "Use this API for PDF recognition and layout. Choose a multimodal model that accepts images or a compatible OCR model."
+// in the language the app shows.
+func PdfAIHelp() string { return In(i18n.Locale()).PdfAIHelp() }
+
+// PdfAIHelp says "Use this API for PDF recognition and layout. Choose a multimodal model that accepts images or a compatible OCR model."
+// in the language of msgs.
+func (msgs Messages) PdfAIHelp() string {
+	return Catalog.Format(msgs.locale, "pdfAIHelp", nil)
+}
+
+// PdfAIBaseURL says "API address"
+// in the language the app shows.
+func PdfAIBaseURL() string { return In(i18n.Locale()).PdfAIBaseURL() }
+
+// PdfAIBaseURL says "API address"
+// in the language of msgs.
+func (msgs Messages) PdfAIBaseURL() string {
+	return Catalog.Format(msgs.locale, "pdfAIBaseURL", nil)
+}
+
+// PdfAIModel says "Model name"
+// in the language the app shows.
+func PdfAIModel() string { return In(i18n.Locale()).PdfAIModel() }
+
+// PdfAIModel says "Model name"
+// in the language of msgs.
+func (msgs Messages) PdfAIModel() string {
+	return Catalog.Format(msgs.locale, "pdfAIModel", nil)
+}
+
+// PdfAIKey says "API Key"
+// in the language the app shows.
+func PdfAIKey() string { return In(i18n.Locale()).PdfAIKey() }
+
+// PdfAIKey says "API Key"
+// in the language of msgs.
+func (msgs Messages) PdfAIKey() string {
+	return Catalog.Format(msgs.locale, "pdfAIKey", nil)
+}
+
+// PdfAIKeySaved says "A key is saved. Enter a new value to replace it."
+// in the language the app shows.
+func PdfAIKeySaved() string { return In(i18n.Locale()).PdfAIKeySaved() }
+
+// PdfAIKeySaved says "A key is saved. Enter a new value to replace it."
+// in the language of msgs.
+func (msgs Messages) PdfAIKeySaved() string {
+	return Catalog.Format(msgs.locale, "pdfAIKeySaved", nil)
+}
+
+// PdfAIKeyOptional says "Optional for services that do not require a key"
+// in the language the app shows.
+func PdfAIKeyOptional() string { return In(i18n.Locale()).PdfAIKeyOptional() }
+
+// PdfAIKeyOptional says "Optional for services that do not require a key"
+// in the language of msgs.
+func (msgs Messages) PdfAIKeyOptional() string {
+	return Catalog.Format(msgs.locale, "pdfAIKeyOptional", nil)
+}
+
+// PdfAISave says "Save configuration"
+// in the language the app shows.
+func PdfAISave() string { return In(i18n.Locale()).PdfAISave() }
+
+// PdfAISave says "Save configuration"
+// in the language of msgs.
+func (msgs Messages) PdfAISave() string {
+	return Catalog.Format(msgs.locale, "pdfAISave", nil)
+}
+
+// PdfAITest says "Test connection"
+// in the language the app shows.
+func PdfAITest() string { return In(i18n.Locale()).PdfAITest() }
+
+// PdfAITest says "Test connection"
+// in the language of msgs.
+func (msgs Messages) PdfAITest() string {
+	return Catalog.Format(msgs.locale, "pdfAITest", nil)
+}
+
+// PdfAIClearKey says "Clear key"
+// in the language the app shows.
+func PdfAIClearKey() string { return In(i18n.Locale()).PdfAIClearKey() }
+
+// PdfAIClearKey says "Clear key"
+// in the language of msgs.
+func (msgs Messages) PdfAIClearKey() string {
+	return Catalog.Format(msgs.locale, "pdfAIClearKey", nil)
+}
+
+// PdfAITestHint says "The connection test sends a sample image to your configured service."
+// in the language the app shows.
+func PdfAITestHint() string { return In(i18n.Locale()).PdfAITestHint() }
+
+// PdfAITestHint says "The connection test sends a sample image to your configured service."
+// in the language of msgs.
+func (msgs Messages) PdfAITestHint() string {
+	return Catalog.Format(msgs.locale, "pdfAITestHint", nil)
+}
+
+// PdfAISaved says "API configuration saved."
+// in the language the app shows.
+func PdfAISaved() string { return In(i18n.Locale()).PdfAISaved() }
+
+// PdfAISaved says "API configuration saved."
+// in the language of msgs.
+func (msgs Messages) PdfAISaved() string {
+	return Catalog.Format(msgs.locale, "pdfAISaved", nil)
+}
+
+// PdfAICleared says "API Key cleared."
+// in the language the app shows.
+func PdfAICleared() string { return In(i18n.Locale()).PdfAICleared() }
+
+// PdfAICleared says "API Key cleared."
+// in the language of msgs.
+func (msgs Messages) PdfAICleared() string {
+	return Catalog.Format(msgs.locale, "pdfAICleared", nil)
+}
+
+// PdfAITestSuccess says "Connected. The model read the sample image."
+// in the language the app shows.
+func PdfAITestSuccess() string { return In(i18n.Locale()).PdfAITestSuccess() }
+
+// PdfAITestSuccess says "Connected. The model read the sample image."
+// in the language of msgs.
+func (msgs Messages) PdfAITestSuccess() string {
+	return Catalog.Format(msgs.locale, "pdfAITestSuccess", nil)
+}
+
+// PdfAIInvalidURL says "Enter a valid HTTPS API address. HTTP is supported for services on this computer."
+// in the language the app shows.
+func PdfAIInvalidURL() string { return In(i18n.Locale()).PdfAIInvalidURL() }
+
+// PdfAIInvalidURL says "Enter a valid HTTPS API address. HTTP is supported for services on this computer."
+// in the language of msgs.
+func (msgs Messages) PdfAIInvalidURL() string {
+	return Catalog.Format(msgs.locale, "pdfAIInvalidURL", nil)
+}
+
+// PdfAIInvalidModel says "Enter a valid model name."
+// in the language the app shows.
+func PdfAIInvalidModel() string { return In(i18n.Locale()).PdfAIInvalidModel() }
+
+// PdfAIInvalidModel says "Enter a valid model name."
+// in the language of msgs.
+func (msgs Messages) PdfAIInvalidModel() string {
+	return Catalog.Format(msgs.locale, "pdfAIInvalidModel", nil)
+}
+
+// PdfAIInvalidKey says "Enter a valid API Key."
+// in the language the app shows.
+func PdfAIInvalidKey() string { return In(i18n.Locale()).PdfAIInvalidKey() }
+
+// PdfAIInvalidKey says "Enter a valid API Key."
+// in the language of msgs.
+func (msgs Messages) PdfAIInvalidKey() string {
+	return Catalog.Format(msgs.locale, "pdfAIInvalidKey", nil)
+}
+
+// PdfAIKeyStoreError says "Could not access the API Key in the system credential store."
+// in the language the app shows.
+func PdfAIKeyStoreError() string { return In(i18n.Locale()).PdfAIKeyStoreError() }
+
+// PdfAIKeyStoreError says "Could not access the API Key in the system credential store."
+// in the language of msgs.
+func (msgs Messages) PdfAIKeyStoreError() string {
+	return Catalog.Format(msgs.locale, "pdfAIKeyStoreError", nil)
+}
+
+// PdfAISaveError says "Could not save the API configuration."
+// in the language the app shows.
+func PdfAISaveError() string { return In(i18n.Locale()).PdfAISaveError() }
+
+// PdfAISaveError says "Could not save the API configuration."
+// in the language of msgs.
+func (msgs Messages) PdfAISaveError() string {
+	return Catalog.Format(msgs.locale, "pdfAISaveError", nil)
+}
+
+// PdfAICleanupError says "The configuration was saved, but the previous key could not be removed from the credential store."
+// in the language the app shows.
+func PdfAICleanupError() string { return In(i18n.Locale()).PdfAICleanupError() }
+
+// PdfAICleanupError says "The configuration was saved, but the previous key could not be removed from the credential store."
+// in the language of msgs.
+func (msgs Messages) PdfAICleanupError() string {
+	return Catalog.Format(msgs.locale, "pdfAICleanupError", nil)
+}
+
+// PdfAIUnauthorized says "The API rejected the key or does not allow access to this model."
+// in the language the app shows.
+func PdfAIUnauthorized() string { return In(i18n.Locale()).PdfAIUnauthorized() }
+
+// PdfAIUnauthorized says "The API rejected the key or does not allow access to this model."
+// in the language of msgs.
+func (msgs Messages) PdfAIUnauthorized() string {
+	return Catalog.Format(msgs.locale, "pdfAIUnauthorized", nil)
+}
+
+// PdfAIRateLimited says "The API rate limit was reached. Try again later."
+// in the language the app shows.
+func PdfAIRateLimited() string { return In(i18n.Locale()).PdfAIRateLimited() }
+
+// PdfAIRateLimited says "The API rate limit was reached. Try again later."
+// in the language of msgs.
+func (msgs Messages) PdfAIRateLimited() string {
+	return Catalog.Format(msgs.locale, "pdfAIRateLimited", nil)
+}
+
+// PdfAIImageUnsupported says "The model could not read the sample image. Check that it accepts images."
+// in the language the app shows.
+func PdfAIImageUnsupported() string { return In(i18n.Locale()).PdfAIImageUnsupported() }
+
+// PdfAIImageUnsupported says "The model could not read the sample image. Check that it accepts images."
+// in the language of msgs.
+func (msgs Messages) PdfAIImageUnsupported() string {
+	return Catalog.Format(msgs.locale, "pdfAIImageUnsupported", nil)
+}
+
+// PdfAIInvalidResponse says "The API returned an unexpected response. Check the service address and model."
+// in the language the app shows.
+func PdfAIInvalidResponse() string { return In(i18n.Locale()).PdfAIInvalidResponse() }
+
+// PdfAIInvalidResponse says "The API returned an unexpected response. Check the service address and model."
+// in the language of msgs.
+func (msgs Messages) PdfAIInvalidResponse() string {
+	return Catalog.Format(msgs.locale, "pdfAIInvalidResponse", nil)
+}
+
+// PdfAITimeout says "The API connection test timed out."
+// in the language the app shows.
+func PdfAITimeout() string { return In(i18n.Locale()).PdfAITimeout() }
+
+// PdfAITimeout says "The API connection test timed out."
+// in the language of msgs.
+func (msgs Messages) PdfAITimeout() string {
+	return Catalog.Format(msgs.locale, "pdfAITimeout", nil)
+}
+
+// PdfAIConnectionFailed says "Could not connect to the configured API. Check the service address and connection."
+// in the language the app shows.
+func PdfAIConnectionFailed() string { return In(i18n.Locale()).PdfAIConnectionFailed() }
+
+// PdfAIConnectionFailed says "Could not connect to the configured API. Check the service address and connection."
+// in the language of msgs.
+func (msgs Messages) PdfAIConnectionFailed() string {
+	return Catalog.Format(msgs.locale, "pdfAIConnectionFailed", nil)
+}
+
+// ConversionPdfMethod says "Processing method"
+// in the language the app shows.
+func ConversionPdfMethod() string { return In(i18n.Locale()).ConversionPdfMethod() }
+
+// ConversionPdfMethod says "Processing method"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfMethod() string {
+	return Catalog.Format(msgs.locale, "conversionPdfMethod", nil)
+}
+
+// ConversionPdfLocal says "Local conversion"
+// in the language the app shows.
+func ConversionPdfLocal() string { return In(i18n.Locale()).ConversionPdfLocal() }
+
+// ConversionPdfLocal says "Local conversion"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfLocal() string {
+	return Catalog.Format(msgs.locale, "conversionPdfLocal", nil)
+}
+
+// ConversionPdfAI says "Custom AI"
+// in the language the app shows.
+func ConversionPdfAI() string { return In(i18n.Locale()).ConversionPdfAI() }
+
+// ConversionPdfAI says "Custom AI"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfAI() string {
+	return Catalog.Format(msgs.locale, "conversionPdfAI", nil)
+}
+
+// ConversionPdfAIModel says "Model · {model}"
+// in the language the app shows.
+func ConversionPdfAIModel(model string) string { return In(i18n.Locale()).ConversionPdfAIModel(model) }
+
+// ConversionPdfAIModel says "Model · {model}"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfAIModel(model string) string {
+	return Catalog.Format(msgs.locale, "conversionPdfAIModel", map[string]any{"model": model})
+}
+
+// ConversionPdfAIConfigure says "Open Custom API settings"
+// in the language the app shows.
+func ConversionPdfAIConfigure() string { return In(i18n.Locale()).ConversionPdfAIConfigure() }
+
+// ConversionPdfAIConfigure says "Open Custom API settings"
+// in the language of msgs.
+func (msgs Messages) ConversionPdfAIConfigure() string {
+	return Catalog.Format(msgs.locale, "conversionPdfAIConfigure", nil)
+}
+
+// ConversionPdfAIUpload says "Pages that require recognition are sent as images to the configured service."
+// in the language the app shows.
+func ConversionPdfAIUpload() string { return In(i18n.Locale()).ConversionPdfAIUpload() }
+
+// ConversionPdfAIUpload says "Pages that require recognition are sent as images to the configured service."
+// in the language of msgs.
+func (msgs Messages) ConversionPdfAIUpload() string {
+	return Catalog.Format(msgs.locale, "conversionPdfAIUpload", nil)
+}
+
+// ConversionPdfWorkspaceChanged says "The PDF or recognition settings changed. Return to conversion and run another preview."
+// in the language the app shows.
+func ConversionPdfWorkspaceChanged() string { return In(i18n.Locale()).ConversionPdfWorkspaceChanged() }
+
+// ConversionPdfWorkspaceChanged says "The PDF or recognition settings changed. Return to conversion and run another preview."
+// in the language of msgs.
+func (msgs Messages) ConversionPdfWorkspaceChanged() string {
+	return Catalog.Format(msgs.locale, "conversionPdfWorkspaceChanged", nil)
+}
+
+// PdfReviewAI says "Custom AI"
+// in the language the app shows.
+func PdfReviewAI() string { return In(i18n.Locale()).PdfReviewAI() }
+
+// PdfReviewAI says "Custom AI"
+// in the language of msgs.
+func (msgs Messages) PdfReviewAI() string {
+	return Catalog.Format(msgs.locale, "pdfReviewAI", nil)
+}
+
 // ConversionTitle says "Convert book…"
 // in the language the app shows.
 func ConversionTitle() string { return In(i18n.Locale()).ConversionTitle() }
@@ -10831,11 +13741,11 @@ func (msgs Messages) TransferKindleEmail() string {
 	return Catalog.Format(msgs.locale, "transferKindleEmail", nil)
 }
 
-// TransferWeReadHelp says "Open the official WeRead shelf, sign in if asked, then choose Transfer to phone and select an EPUB. From a book’s T…"
+// TransferWeReadHelp says "Sign in on the official WeRead website to send EPUBs from Calibreno. You can also import manually from the WeRead shelf."
 // in the language the app shows.
 func TransferWeReadHelp() string { return In(i18n.Locale()).TransferWeReadHelp() }
 
-// TransferWeReadHelp says "Open the official WeRead shelf, sign in if asked, then choose Transfer to phone and select an EPUB. From a book’s T…"
+// TransferWeReadHelp says "Sign in on the official WeRead website to send EPUBs from Calibreno. You can also import manually from the WeRead shelf."
 // in the language of msgs.
 func (msgs Messages) TransferWeReadHelp() string {
 	return Catalog.Format(msgs.locale, "transferWeReadHelp", nil)
@@ -11191,6 +14101,236 @@ func WeReadCopiedPath() string { return In(i18n.Locale()).WeReadCopiedPath() }
 // in the language of msgs.
 func (msgs Messages) WeReadCopiedPath() string {
 	return Catalog.Format(msgs.locale, "weReadCopiedPath", nil)
+}
+
+// WeReadSettings says "WeRead settings"
+// in the language the app shows.
+func WeReadSettings() string { return In(i18n.Locale()).WeReadSettings() }
+
+// WeReadSettings says "WeRead settings"
+// in the language of msgs.
+func (msgs Messages) WeReadSettings() string {
+	return Catalog.Format(msgs.locale, "weReadSettings", nil)
+}
+
+// WeReadSendAction says "Send to WeRead"
+// in the language the app shows.
+func WeReadSendAction() string { return In(i18n.Locale()).WeReadSendAction() }
+
+// WeReadSendAction says "Send to WeRead"
+// in the language of msgs.
+func (msgs Messages) WeReadSendAction() string {
+	return Catalog.Format(msgs.locale, "weReadSendAction", nil)
+}
+
+// WeReadManualAction says "Import EPUB manually"
+// in the language the app shows.
+func WeReadManualAction() string { return In(i18n.Locale()).WeReadManualAction() }
+
+// WeReadManualAction says "Import EPUB manually"
+// in the language of msgs.
+func (msgs Messages) WeReadManualAction() string {
+	return Catalog.Format(msgs.locale, "weReadManualAction", nil)
+}
+
+// WeReadReviewAction says "Open WeRead to verify"
+// in the language the app shows.
+func WeReadReviewAction() string { return In(i18n.Locale()).WeReadReviewAction() }
+
+// WeReadReviewAction says "Open WeRead to verify"
+// in the language of msgs.
+func (msgs Messages) WeReadReviewAction() string {
+	return Catalog.Format(msgs.locale, "weReadReviewAction", nil)
+}
+
+// WeReadSignIn says "Sign in to WeRead"
+// in the language the app shows.
+func WeReadSignIn() string { return In(i18n.Locale()).WeReadSignIn() }
+
+// WeReadSignIn says "Sign in to WeRead"
+// in the language of msgs.
+func (msgs Messages) WeReadSignIn() string {
+	return Catalog.Format(msgs.locale, "weReadSignIn", nil)
+}
+
+// WeReadCheckConnection says "Check connection"
+// in the language the app shows.
+func WeReadCheckConnection() string { return In(i18n.Locale()).WeReadCheckConnection() }
+
+// WeReadCheckConnection says "Check connection"
+// in the language of msgs.
+func (msgs Messages) WeReadCheckConnection() string {
+	return Catalog.Format(msgs.locale, "weReadCheckConnection", nil)
+}
+
+// WeReadRetryAfterQR says "I scanned the code, check again"
+// in the language the app shows.
+func WeReadRetryAfterQR() string { return In(i18n.Locale()).WeReadRetryAfterQR() }
+
+// WeReadRetryAfterQR says "I scanned the code, check again"
+// in the language of msgs.
+func (msgs Messages) WeReadRetryAfterQR() string {
+	return Catalog.Format(msgs.locale, "weReadRetryAfterQR", nil)
+}
+
+// WeReadLoginHelp says "Scan the QR code in the WeRead window. If no code is shown, click Log in on the page. Then return here to check the c…"
+// in the language the app shows.
+func WeReadLoginHelp() string { return In(i18n.Locale()).WeReadLoginHelp() }
+
+// WeReadLoginHelp says "Scan the QR code in the WeRead window. If no code is shown, click Log in on the page. Then return here to check the c…"
+// in the language of msgs.
+func (msgs Messages) WeReadLoginHelp() string {
+	return Catalog.Format(msgs.locale, "weReadLoginHelp", nil)
+}
+
+// WeReadStatusReady says "Connected to WeRead"
+// in the language the app shows.
+func WeReadStatusReady() string { return In(i18n.Locale()).WeReadStatusReady() }
+
+// WeReadStatusReady says "Connected to WeRead"
+// in the language of msgs.
+func (msgs Messages) WeReadStatusReady() string {
+	return Catalog.Format(msgs.locale, "weReadStatusReady", nil)
+}
+
+// WeReadStatusLoginRequired says "QR sign-in required"
+// in the language the app shows.
+func WeReadStatusLoginRequired() string { return In(i18n.Locale()).WeReadStatusLoginRequired() }
+
+// WeReadStatusLoginRequired says "QR sign-in required"
+// in the language of msgs.
+func (msgs Messages) WeReadStatusLoginRequired() string {
+	return Catalog.Format(msgs.locale, "weReadStatusLoginRequired", nil)
+}
+
+// WeReadStatusManual says "Manual import available"
+// in the language the app shows.
+func WeReadStatusManual() string { return In(i18n.Locale()).WeReadStatusManual() }
+
+// WeReadStatusManual says "Manual import available"
+// in the language of msgs.
+func (msgs Messages) WeReadStatusManual() string {
+	return Catalog.Format(msgs.locale, "weReadStatusManual", nil)
+}
+
+// WeReadStatusSending says "Sending…"
+// in the language the app shows.
+func WeReadStatusSending() string { return In(i18n.Locale()).WeReadStatusSending() }
+
+// WeReadStatusSending says "Sending…"
+// in the language of msgs.
+func (msgs Messages) WeReadStatusSending() string {
+	return Catalog.Format(msgs.locale, "weReadStatusSending", nil)
+}
+
+// WeReadStatusImported says "Imported"
+// in the language the app shows.
+func WeReadStatusImported() string { return In(i18n.Locale()).WeReadStatusImported() }
+
+// WeReadStatusImported says "Imported"
+// in the language of msgs.
+func (msgs Messages) WeReadStatusImported() string {
+	return Catalog.Format(msgs.locale, "weReadStatusImported", nil)
+}
+
+// WeReadStatusConfirmed says "Import verified"
+// in the language the app shows.
+func WeReadStatusConfirmed() string { return In(i18n.Locale()).WeReadStatusConfirmed() }
+
+// WeReadStatusConfirmed says "Import verified"
+// in the language of msgs.
+func (msgs Messages) WeReadStatusConfirmed() string {
+	return Catalog.Format(msgs.locale, "weReadStatusConfirmed", nil)
+}
+
+// WeReadStatusPending says "Needs verification"
+// in the language the app shows.
+func WeReadStatusPending() string { return In(i18n.Locale()).WeReadStatusPending() }
+
+// WeReadStatusPending says "Needs verification"
+// in the language of msgs.
+func (msgs Messages) WeReadStatusPending() string {
+	return Catalog.Format(msgs.locale, "weReadStatusPending", nil)
+}
+
+// WeReadStatusFailed says "Failed to send to WeRead"
+// in the language the app shows.
+func WeReadStatusFailed() string { return In(i18n.Locale()).WeReadStatusFailed() }
+
+// WeReadStatusFailed says "Failed to send to WeRead"
+// in the language of msgs.
+func (msgs Messages) WeReadStatusFailed() string {
+	return Catalog.Format(msgs.locale, "weReadStatusFailed", nil)
+}
+
+// WeReadDuplicate says "This EPUB already has a transfer record. Check the shelf before resending."
+// in the language the app shows.
+func WeReadDuplicate() string { return In(i18n.Locale()).WeReadDuplicate() }
+
+// WeReadDuplicate says "This EPUB already has a transfer record. Check the shelf before resending."
+// in the language of msgs.
+func (msgs Messages) WeReadDuplicate() string {
+	return Catalog.Format(msgs.locale, "weReadDuplicate", nil)
+}
+
+// WeReadResend says "Confirm resend"
+// in the language the app shows.
+func WeReadResend() string { return In(i18n.Locale()).WeReadResend() }
+
+// WeReadResend says "Confirm resend"
+// in the language of msgs.
+func (msgs Messages) WeReadResend() string {
+	return Catalog.Format(msgs.locale, "weReadResend", nil)
+}
+
+// WeReadSending says "Sending to WeRead"
+// in the language the app shows.
+func WeReadSending() string { return In(i18n.Locale()).WeReadSending() }
+
+// WeReadSending says "Sending to WeRead"
+// in the language of msgs.
+func (msgs Messages) WeReadSending() string {
+	return Catalog.Format(msgs.locale, "weReadSending", nil)
+}
+
+// WeReadHistory says "Recent transfers"
+// in the language the app shows.
+func WeReadHistory() string { return In(i18n.Locale()).WeReadHistory() }
+
+// WeReadHistory says "Recent transfers"
+// in the language of msgs.
+func (msgs Messages) WeReadHistory() string {
+	return Catalog.Format(msgs.locale, "weReadHistory", nil)
+}
+
+// WeReadHistoryEmpty says "No transfers yet"
+// in the language the app shows.
+func WeReadHistoryEmpty() string { return In(i18n.Locale()).WeReadHistoryEmpty() }
+
+// WeReadHistoryEmpty says "No transfers yet"
+// in the language of msgs.
+func (msgs Messages) WeReadHistoryEmpty() string {
+	return Catalog.Format(msgs.locale, "weReadHistoryEmpty", nil)
+}
+
+// WeReadHistoryError says "Couldn’t read or save the WeRead transfer history."
+// in the language the app shows.
+func WeReadHistoryError() string { return In(i18n.Locale()).WeReadHistoryError() }
+
+// WeReadHistoryError says "Couldn’t read or save the WeRead transfer history."
+// in the language of msgs.
+func (msgs Messages) WeReadHistoryError() string {
+	return Catalog.Format(msgs.locale, "weReadHistoryError", nil)
+}
+
+// WeReadConfirm says "Confirm imported"
+// in the language the app shows.
+func WeReadConfirm() string { return In(i18n.Locale()).WeReadConfirm() }
+
+// WeReadConfirm says "Confirm imported"
+// in the language of msgs.
+func (msgs Messages) WeReadConfirm() string {
+	return Catalog.Format(msgs.locale, "weReadConfirm", nil)
 }
 
 // DeviceKindleConverting says "Converting “{title}” to AZW3"

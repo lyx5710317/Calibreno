@@ -269,6 +269,72 @@ func TestBookEditorSave(t *testing.T) {
 	}
 }
 
+func TestBookEditorRevertAfterSaveFailure(t *testing.T) {
+	_, ed := newTestEditor(t)
+	name := "OEBPS/Text/chapter_001.xhtml"
+	st := ed.state(name)
+	original := st.Buffer.String()
+	edited := strings.Replace(original, "universally", "generally", 1)
+	st.Buffer.Set(edited)
+	filename := ed.bk.Path()
+	if err := os.Rename(filename, filename+".original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filename, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if ed.save() || !ed.dirty() || st.Buffer.String() != edited {
+		t.Fatal("failed save did not keep the edit pending")
+	}
+	ed.revert()
+	if ed.dirty() || st.Buffer.String() != original {
+		t.Fatal("revert did not restore the last saved text")
+	}
+}
+
+func TestBookEditorKeepsItsLibraryAfterSwitch(t *testing.T) {
+	a, ed := newTestEditor(t)
+	oldRoot := a.lib.Root
+	other := newTestApp(t)
+	a.openLibrary(other.lib.Root)
+	otherBook, err := a.lib.Book(ed.book.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherBookSize := otherBook.Size
+	otherEPUB, err := epub.Open(writeSampleEPUB(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := a.newBookEditor(otherBook, "EPUB", otherEPUB)
+	t.Cleanup(second.closed)
+	if a.editors[ed.key] != ed || a.editors[second.key] != second {
+		t.Fatal("editors with the same book ID displaced each other")
+	}
+	st := ed.state(ed.cur)
+	st.Buffer.Set(strings.Replace(st.Buffer.String(), "universally", "widely", 1))
+	if !ed.save() {
+		t.Fatal("could not save the editor's book after switching libraries")
+	}
+	otherBook, err = a.lib.Book(ed.book.ID)
+	if err != nil || otherBook.Size != otherBookSize {
+		t.Fatalf("the active library's matching book changed: %v, %v", otherBook, err)
+	}
+	oldLib, err := calibre.OpenReadOnly(oldRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer oldLib.Close()
+	book, err := oldLib.Book(ed.book.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Stat(ed.bk.Path())
+	if err != nil || book.Size != file.Size() {
+		t.Fatalf("the original library's size was not updated: %d, %v, %v", book.Size, file, err)
+	}
+}
+
 // Hovering an EPUB row swaps its size for Edit without resizing the row.
 func TestFormatRowEditKeepsSize(t *testing.T) {
 	a, ed := newTestEditor(t)

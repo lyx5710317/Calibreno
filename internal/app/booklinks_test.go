@@ -10,11 +10,20 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/internal/calibre"
+	"dalibre/internal/catalog"
 )
 
 func TestParseBookLink(t *testing.T) {
 	ref := bookRef{library: "9f3c-uuid", book: 42}
-	for _, raw := range []string{ref.String(), "DALIBRE://Book/9f3c-uuid/42/"} {
+	if got := ref.String(); got != "calibreno://book/9f3c-uuid/42" {
+		t.Fatalf("new book link = %q", got)
+	}
+	for _, raw := range []string{
+		ref.String(),
+		"CALIBRENO://Book/9f3c-uuid/42/",
+		"dalibre://book/9f3c-uuid/42",
+		"DALIBRE://Book/9f3c-uuid/42/",
+	} {
 		if got, ok := parseBookLink(raw); !ok || got != ref {
 			t.Errorf("parseBookLink(%q) = %+v, %v", raw, got, ok)
 		}
@@ -55,17 +64,35 @@ func TestOpenBookLink(t *testing.T) {
 	picnic := findBook(t, a, "Roadside Picnic")
 	a.openLibrary(first)
 
-	// The open library: the search is cleared and the book chosen.
+	// The open library: clear the search and filters to show the linked book.
 	a.query.Search = "zzz"
+	a.query.Facets = []catalog.Filter{{Kind: catalog.ByTag, Value: "Fantasy"}}
+	a.query.MatchAnyTag = true
 	a.openLink(bookRef{library: firstID, book: dune.ID}.String())
-	if a.curID != dune.ID || a.query.Search != "" || len(a.toasts) != 0 {
-		t.Fatalf("same library: cur %d, search %q, toasts %v", a.curID, a.query.Search, a.toasts)
+	if a.curID != dune.ID || a.query.Search != "" || len(a.query.Facets) != 0 || a.query.MatchAnyTag || len(a.toasts) != 0 {
+		t.Fatalf("same library: cur %d, query %+v, toasts %v", a.curID, a.query, a.toasts)
 	}
 
-	// Another library Dalibre has opened: it opens, then the book is chosen.
-	a.openLink(bookRef{library: otherID, book: picnic.ID}.String())
+	// A legacy link opens another known library and chooses its book.
+	a.tagPickerExpanded = map[string]bool{"fantasy": true}
+	oldBook := findBook(t, a, "The Dark Forest")
+	if oldBook.ID != picnic.ID {
+		t.Fatal("the test books must share an ID across the two libraries")
+	}
+	a.askDelete([]int64{oldBook.ID})
+	if !a.deleteOpen {
+		t.Fatal("delete confirmation did not open in the original library")
+	}
+	link := bookRef{library: otherID, book: picnic.ID}.String()
+	a.openLink(strings.Replace(link, LinkScheme, LegacyLinkScheme, 1))
 	if a.lib == nil || a.lib.Root != other || a.byID[a.curID] == nil || a.byID[a.curID].Title != "Roadside Picnic" {
 		t.Fatalf("other library: open %v, cur %d", a.lib, a.curID)
+	}
+	if len(a.tagPickerExpanded) != 0 {
+		t.Fatal("old tag branches stayed expanded after opening another library")
+	}
+	if a.deleteOpen || len(a.deleteIDs) != 0 {
+		t.Fatal("old library's delete confirmation remained open after switching libraries")
 	}
 	if a.linkWait != (bookRef{}) {
 		t.Errorf("link still waiting: %+v", a.linkWait)
@@ -91,6 +118,16 @@ func TestOpenBookLink(t *testing.T) {
 	a.openLink(bookRef{library: "unknown", book: 1}.String())
 	if a.toasts[0].onAction == nil {
 		t.Error("no Open library… action")
+	}
+}
+
+func TestOpenInboxLink(t *testing.T) {
+	for _, link := range []string{"calibreno://inbox", "dalibre://inbox/"} {
+		a := &App{loading: true}
+		a.openLink(link)
+		if !a.inboxLinkWait || len(a.toasts) != 0 {
+			t.Errorf("opening %q while loading: pending = %v, toasts = %v", link, a.inboxLinkWait, a.toasts)
+		}
 	}
 }
 

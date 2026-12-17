@@ -22,6 +22,7 @@ import (
 	"dalibre/internal/device"
 	"dalibre/internal/device/kindle"
 	"dalibre/internal/device/mtp"
+	"dalibre/internal/taskhistory"
 )
 
 // Readers plugged in (USB mass storage and read-only Windows MTP,
@@ -99,13 +100,6 @@ func (a *App) readerName(id int64) string {
 		return d.Info().Name
 	}
 	return ""
-}
-
-// readerBooksChanged forgets which reader each book is on, to look again.
-func (a *App) readerBooksChanged() {
-	if a.dev != nil {
-		a.dev.on = nil
-	}
 }
 
 // readerRemoval is books to remove from a reader, once the user says so.
@@ -475,7 +469,7 @@ func (idx *libIndex) match(uuid, title string, authors []string) (int64, bool) {
 // visible are the reader's books the page's query selects.
 func (v *deviceView) visible() []*calibre.Book {
 	k := shownKey{v.query, v.version}
-	if k != v.shownKey || v.shown == nil {
+	if !k.equal(v.shownKey) || v.shown == nil {
 		v.shown = catalog.Apply(v.books, v.query, v.at)
 		v.shownKey = k
 	}
@@ -591,14 +585,15 @@ func (a *App) ShutdownUSBTransfer() {
 // and cover. For a Kindle that takes none of a book's formats, an EPUB
 // can be converted to a temporary AZW3 for this transfer.
 func (a *App) sendToReader(d device.Device, ids []int64) {
-	if d != nil && d.Info().ReadOnly {
-		return
-	}
+	a.sendToReaderAttempt(d, ids, "")
+}
+
+func (a *App) sendToReaderAttempt(d device.Device, ids []int64, previous string) {
 	lib := a.lib
 	if lib == nil || d == nil || a.dev == nil || a.dev.busy != "" || a.busy != "" || a.loading {
 		return
 	}
-	if d = sameReader(a.dev.list, d); d == nil {
+	if d = sameReader(a.dev.list, d); d == nil || d.Info().ReadOnly {
 		return
 	}
 	var books []*calibre.Book
@@ -610,12 +605,20 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 	if len(books) == 0 {
 		return
 	}
-	name := d.Info().Name
+	info := d.Info()
+	name := info.Name
+	task, err := a.beginTransferHistory(lib, "kindle_usb", usbHistoryTargetID(info.ID, name), name, "desktop", previous, transferHistoryItems(books))
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	converter := a.kindleConverter
 	canConvert := converter != nil && d.Info().Kind == "kindle" && slices.Contains(d.Formats(), "AZW3")
 	ctx, job := a.beginUSBTransfer(d, len(books))
 	a.run(func() {
 		var ups []device.Upload
+		var indices []int
+		var sources, sourceFormats []string
 		var workdirs []string
 		var unreadable, warnings []string
 		type conversionFailure struct {
@@ -623,7 +626,7 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 			err   error
 		}
 		var failures []conversionFailure
-		for _, b := range books {
+		for i, b := range books {
 			if ctx.Err() != nil {
 				break
 			}
@@ -635,8 +638,14 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 			up, ok := readerUpload(lib, b, format)
 			if !ok {
 				unreadable = append(unreadable, b.Title)
+				detail := "unreadable"
+				if format == "" {
+					detail = "no_format"
+				}
+				task.finish(i, taskhistory.Failed, format, "", detail)
 				continue
 			}
+			source := up.File
 			if convert {
 				a.post(func() { a.busy = locales.DeviceKindleConverting(b.Title) })
 				work, err := os.MkdirTemp("", "calibreno-azw3-")
@@ -650,6 +659,7 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 				}
 				if err != nil {
 					failures = append(failures, conversionFailure{b.Title, err})
+					task.finish(i, taskhistory.Failed, format, "AZW3", "conversion")
 					continue
 				}
 				if warned {
@@ -657,13 +667,39 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 				}
 			}
 			ups = append(ups, up)
+			indices = append(indices, i)
+			sources, sourceFormats = append(sources, source), append(sourceFormats, format)
 		}
 		var sent []device.Book
 		var err error
 		if ctx.Err() == nil && len(ups) > 0 {
-			a.post(func() { a.busy, a.busyTotal = locales.DeviceSending(name), len(ups) })
-			sent, err = d.Send(ctx, ups, func(n int) { a.post(func() { a.busyDone = n }) })
+			start := func(i int) bool {
+				output := strings.ToUpper(strings.TrimPrefix(filepath.Ext(ups[i].File), "."))
+				return task.sending(indices[i], sources[i], sourceFormats[i], output)
+			}
+			progress := func(n int) { a.post(func() { a.busyDone = n }) }
+			if tracked, ok := d.(trackedUSBUpload); ok {
+				a.post(func() { a.busy, a.busyTotal = locales.DeviceSending(name), len(ups) })
+				sent, err = tracked.SendTracked(ctx, ups, progress, start, func(i int, err error) {
+					task.complete(indices[i], usbHistoryResult(err))
+				})
+				task.noteUSBIndexFailure(ups, indices, sent, err)
+			} else {
+				ready := 0
+				for i, up := range ups {
+					if start(i) {
+						ups[ready], indices[ready] = up, indices[i]
+						ready++
+					}
+				}
+				if ready > 0 {
+					a.post(func() { a.busy, a.busyTotal = locales.DeviceSending(name), ready })
+					sent, err = d.Send(ctx, ups[:ready], progress)
+					task.finishUSB(ups[:ready], indices[:ready], sent, err)
+				}
+			}
 		}
+		task.finishRemaining(ctx.Err() != nil)
 		for _, work := range workdirs {
 			_ = os.RemoveAll(work)
 		}
@@ -729,14 +765,14 @@ func readerUpload(lib *calibre.Library, b *calibre.Book, format string) (device.
 // sendFilesToReader sends files dropped on a reader's page, with the
 // metadata they carry.
 func (a *App) sendFilesToReader(d device.Device, paths []string) {
-	if d != nil && d.Info().ReadOnly {
-		a.toast("%s", locales.MtpReadOnly())
-		return
-	}
 	if d == nil || a.dev == nil || a.dev.busy != "" || a.busy != "" || a.loading {
 		return
 	}
 	if d = sameReader(a.dev.list, d); d == nil {
+		return
+	}
+	if d.Info().ReadOnly {
+		a.toast("%s", locales.MtpReadOnly())
 		return
 	}
 	name := d.Info().Name

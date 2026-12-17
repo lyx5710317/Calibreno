@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/batch"
 	"dalibre/internal/calibre"
@@ -362,6 +364,7 @@ func (a *App) applyBatchMetadata() {
 		return
 	}
 	edits := slices.Clone(a.batch.preview)
+	writer := &metadataRecoveryWriter{store: a.batchStore, batch: original.ID, group: uuid.NewString()}
 	a.run(func() {
 		b, err := a.batchStore.Load(original.Library, original.ID)
 		var failed, conflicts int
@@ -389,7 +392,7 @@ func (a *App) applyBatchMetadata() {
 						break
 					}
 				}
-				wrote, changed, itemErr := applyBatchMetadataEdit(lib, item, edit)
+				wrote, changed, itemErr := applyRecoverableBatchMetadataEdit(lib, item, edit, writer)
 				if itemErr != nil {
 					failed++
 				}
@@ -516,10 +519,16 @@ func refreshBatchEdit(lib *calibre.Library, item *batch.Item, edit batchMetadata
 }
 
 func applyBatchMetadataEdit(lib *calibre.Library, item *batch.Item, edit batchMetadataEdit) (wrote, conflict bool, err error) {
+	return applyRecoverableBatchMetadataEdit(lib, item, edit, nil)
+}
+
+func applyRecoverableBatchMetadataEdit(lib *calibre.Library, item *batch.Item, edit batchMetadataEdit, writer *metadataRecoveryWriter) (wrote, conflict bool, err error) {
 	b, m, err := readBatchBook(lib, item)
 	if err != nil {
 		return false, false, err
 	}
+	before := m
+	m.Identifiers = maps.Clone(m.Identifiers)
 	var cover bool
 	var changed []string
 	for _, f := range edit.fields {
@@ -538,12 +547,25 @@ func applyBatchMetadataEdit(lib *calibre.Library, item *batch.Item, edit batchMe
 		}
 	}
 	if len(changed) > 0 {
-		if err := lib.UpdateMetadataChecked(b, m); err != nil {
+		snapshot, err := writer.prepareMetadata(lib, b, before, &m, changed)
+		if err != nil {
+			return false, conflict || errors.Is(err, calibre.ErrBookChanged), err
+		}
+		if writer != nil {
+			err = lib.UpdateRecoveryMetadataChecked(b, m, nil)
+		} else {
+			err = lib.UpdateMetadataChecked(b, m)
+		}
+		if err != nil {
 			return false, conflict || errors.Is(err, calibre.ErrBookChanged), err
 		}
 		wrote = true
 		for _, key := range changed {
 			clearBatchMetadataNeed(item, key)
+		}
+		item.Enriched = true
+		if err := writer.settleMetadata(lib, snapshot); err != nil {
+			return true, conflict || errors.Is(err, calibre.ErrBookChanged), err
 		}
 	}
 	if cover && edit.source != nil {
@@ -560,6 +582,11 @@ func applyBatchMetadataEdit(lib *calibre.Library, item *batch.Item, edit batchMe
 				}
 				if fresh.HasCover != b.HasCover || (fresh.HasCover && latest == "") || latest != edit.coverStamp {
 					conflict = true
+				} else if writer != nil {
+					var coverWritten bool
+					coverWritten, coverErr = writer.writeCover(lib, fresh, edit.coverStamp, data)
+					wrote = wrote || coverWritten
+					conflict = conflict || errors.Is(coverErr, calibre.ErrBookChanged)
 				} else {
 					coverErr = lib.SetCover(fresh.ID, data)
 					wrote = wrote || coverErr == nil

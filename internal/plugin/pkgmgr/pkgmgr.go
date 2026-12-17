@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -125,16 +126,25 @@ func Install(ctx context.Context, mgr, pkg string, line func(string)) error {
 	cmd.Env = append(os.Environ(),
 		"NONINTERACTIVE=1", "HOMEBREW_NO_ENV_HINTS=1", "HOMEBREW_NO_INSTALL_CLEANUP=1",
 		"PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
+	if line != nil {
+		out, writer := io.Pipe()
+		done := make(chan struct{})
+		cmd.Stdout, cmd.Stderr = writer, writer
+		go func() {
+			defer close(done)
+			defer out.Close()
+			proc.Lines(out, line)
+			// A line longer than the scanner limit must not block the installer.
+			io.Copy(io.Discard, out)
+		}()
+		defer func() {
+			writer.Close()
+			<-done
+		}()
 	}
-	cmd.Stderr = cmd.Stdout
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	proc.Lines(out, line)
-	err = cmd.Wait()
+	// Run waits for the installer and bounds how long it waits for output
+	// after exit, even if a child process still holds its output pipe open.
+	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
 	case ctx.Err() != nil:

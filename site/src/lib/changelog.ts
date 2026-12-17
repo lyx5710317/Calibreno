@@ -1,5 +1,5 @@
 // The release notes, read from the repository's CHANGELOG.md when the site
-// builds: the same notes Dalibre's update window shows.
+// builds: the same notes Calibreno's update window shows.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

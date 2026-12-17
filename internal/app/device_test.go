@@ -175,9 +175,7 @@ func TestKOReaderPasswordAndSync(t *testing.T) {
 	shot(t, tt, "settings-koreader")
 	a.settings.Wireless.Password = true
 	a.secrets.Set(wirelessSecret, "secret")
-	a.device.srv.Close()
-	a.device = nil
-	a.applyDevice()
+	a.restartDevice()
 	pump()
 	a.settingsOpen = false
 

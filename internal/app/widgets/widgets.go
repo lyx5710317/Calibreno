@@ -156,6 +156,15 @@ func ReaderTag(c *ui.Context, reader string) ui.Element {
 // Tag is the Tag component. It reports a click on the chip, and onRemove
 // adds a remove Button.
 func Tag(c *ui.Context, label string, selected bool, onRemove func()) ui.Element {
+	return tag(c, label, selected, false, onRemove)
+}
+
+// CheckTag is a selectable tag with a visible check mark and checkbox semantics.
+func CheckTag(c *ui.Context, label string, checked bool) ui.Element {
+	return tag(c, label, checked, true, nil).Role(ui.RoleCheckBox).Checked(checked)
+}
+
+func tag(c *ui.Context, label string, selected, checkable bool, onRemove func()) ui.Element {
 	// A long tag stays inside its row and ends in an ellipsis.
 	e := ui.ButtonBase(c).Height(24).MaxWidthPercent(100).MinWidth(0).Radius(theme.RadiusFull).AlignItems(ui.Center).Gap(theme.Space4).Label(label)
 	e.Padding(0, theme.Space8)
@@ -170,6 +179,9 @@ func Tag(c *ui.Context, label string, selected bool, onRemove func()) ui.Element
 		bg = pal().Hover
 	}
 	return e.Background(bg).TextColor(fg).Children(func() {
+		if checkable && selected {
+			ui.Icon(c, icons.Check).FontSize(12)
+		}
 		ui.Text(c, label).FontSize(12).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
 		if onRemove != nil {
 			x := ui.ButtonBase(c).Size(16, 16).Radius(theme.RadiusFull).Center().Label(locales.WidgetsRemoveTag(label))
@@ -185,15 +197,45 @@ func Tag(c *ui.Context, label string, selected bool, onRemove func()) ui.Element
 func Stars(c *ui.Context, rating int, size float32) ui.Element {
 	return ui.Row(c).Gap(theme.Space2).Label(ratingLabel(rating)).Children(func() {
 		for i := 1; i <= 5; i++ {
-			if rating >= i*2 {
-				ui.Icon(c, icons.Star).FontSize(size).TextColor(pal().WarningSolid)
-			} else if rating == i*2-1 {
-				ui.Icon(c, icons.Star).FontSize(size).TextColor(pal().WarningSolid.Alpha(0.5))
-			} else {
-				ui.Icon(c, icons.StarOutline).FontSize(size).TextColor(pal().BorderStrong)
-			}
+			ratingStar(c, rating, i, size)
 		}
 	})
+}
+
+// RatingStars edits the rating in whole stars while preserving the display of existing half stars.
+func RatingStars(c *ui.Context, rating int, change func(int)) ui.Element {
+	return ui.Row(c).Shrink(0).Role(ui.RoleGroup).Label(ratingLabel(rating)).Children(func() {
+		preview := rating
+		var buttons [5]ui.Element
+		for i := range buttons {
+			value := 2 * (i + 1)
+			button := ui.ButtonBase(c.Key(i)).Size(14, 24).Role(ui.RoleButton).
+				Cursor(ui.CursorPointer).Label(locales.WidgetsStars(i + 1))
+			if button.Hovered() {
+				preview = value
+			}
+			buttons[i] = button.OnClick(func() {
+				if value == rating {
+					change(0)
+				} else {
+					change(value)
+				}
+			})
+		}
+		for i, button := range buttons {
+			button.Children(func() { ratingStar(c, preview, i+1, 12) })
+		}
+	})
+}
+
+func ratingStar(c *ui.Context, rating, star int, size float32) {
+	if rating >= star*2 {
+		ui.Icon(c, icons.Star).FontSize(size).TextColor(pal().WarningSolid)
+	} else if rating == star*2-1 {
+		ui.Icon(c, icons.Star).FontSize(size).TextColor(pal().WarningSolid.Alpha(0.5))
+	} else {
+		ui.Icon(c, icons.StarOutline).FontSize(size).TextColor(pal().BorderStrong)
+	}
 }
 
 func ratingLabel(r int) string {
@@ -211,12 +253,6 @@ func Overline(c *ui.Context, s string) ui.Element {
 // Hairline is a divider across its column.
 func Hairline(c *ui.Context) ui.Element {
 	return ui.Box(c).Height(1).Background(pal().BorderSubtle)
-}
-
-// Card is a raised surface, as the Menu and the dialogs.
-func Card(c *ui.Context) ui.Element {
-	return ui.Column(c).Background(pal().SurfaceRaised).Border(1, pal().BorderSubtle).Radius(theme.RadiusLG).
-		Shadow(0, 2, 6, 0, ui.RGBA(26, 23, 18, 0.08)).Shadow(0, 24, 48, -8, ui.RGBA(26, 23, 18, 0.18))
 }
 
 func pal() *theme.Palette { return theme.P() }
@@ -294,41 +330,6 @@ func Field(c *ui.Context, label, hint string, control func()) ui.Element {
 			}
 		})
 		control()
-	})
-}
-
-// FormatOption is the FormatOption component: a radio card choosing an
-// output format.
-func FormatOption(c *ui.Context, name, title, description string, selected bool) ui.Element {
-	e := ui.ButtonBase(c).Grow(1).Basis(0).Padding(theme.Space16).Radius(theme.RadiusMD).AlignItems(ui.Stretch).
-		Role(ui.RoleRadio).Label(name + ", " + title)
-	switch {
-	case selected:
-		e.Background(pal().Selected).Border(1.5, pal().BorderSelected)
-	case e.Hovered():
-		e.Background(pal().Hover).Border(1, pal().BorderStrong)
-	default:
-		e.Background(pal().Surface).Border(1, pal().Border)
-	}
-	return e.Children(func() {
-		ui.Column(c).Grow(1).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				FormatBadge(c, name, false)
-				ui.Spacer(c)
-				r := ui.Box(c).Size(16, 16).Radius(theme.RadiusFull).Center()
-				if selected {
-					r.Background(pal().Accent).Children(func() {
-						ui.Box(c).Size(6, 6).Radius(theme.RadiusFull).Background(pal().TextOnAccent)
-					})
-				} else {
-					r.Background(pal().Surface).Border(1, pal().BorderStrong)
-				}
-			})
-			ui.Column(c).Gap(theme.Space4).Children(func() {
-				ui.Text(c, title).FontSize(13).FontWeight(500)
-				ui.Text(c, description).FontSize(12).TextColor(pal().TextSecondary)
-			})
-		})
 	})
 }
 

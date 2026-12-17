@@ -11,6 +11,7 @@ import (
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
 	"dalibre/internal/smartdevice"
+	"dalibre/internal/taskhistory"
 )
 
 // Wireless devices (Figma "13 · Sharing & AI agents"): Dalibre serves
@@ -25,6 +26,8 @@ const wirelessSecret = "wireless-device"
 // deviceState is the wireless connection, while it is on.
 type deviceState struct {
 	srv      *smartdevice.Server
+	ready    chan *smartdevice.Server // hands the listener to the next settings change
+	on       bool
 	port     int  // as set; 0 for calibre's
 	password bool // as set
 	err      error
@@ -41,18 +44,19 @@ type deviceState struct {
 func (a *App) applyDevice() {
 	w := a.settings.Wireless
 	if cur := a.device; cur != nil {
-		if w.On && cur.port == w.Port && cur.password == w.Password && cur.err == nil {
+		if cur.on == w.On && cur.port == w.Port && cur.password == w.Password && cur.err == nil {
 			return
 		}
-		if cur.srv != nil {
-			go cur.srv.Close()
-		}
 	}
-	a.device = nil
-	if !w.On {
+	a.restartDevice()
+}
+
+func (a *App) restartDevice() {
+	w, previous := a.settings.Wireless, a.device
+	if !w.On && previous == nil {
 		return
 	}
-	st := &deviceState{port: w.Port, password: w.Password}
+	st := &deviceState{on: w.On, port: w.Port, password: w.Password, ready: make(chan *smartdevice.Server, 1)}
 	a.device = st
 	content := 0
 	if sh := a.settings.OPDS.Share; sh.On {
@@ -62,6 +66,15 @@ func (a *App) applyDevice() {
 	name, _, _ = strings.Cut(name, ".")
 	post, secrets := a.post, a.secrets
 	a.run(func() {
+		if previous != nil {
+			if srv := <-previous.ready; srv != nil {
+				srv.Close()
+			}
+		}
+		if !w.On {
+			st.ready <- nil
+			return
+		}
 		pw := ""
 		if w.Password && secrets != nil {
 			pw, _ = secrets.Get(wirelessSecret)
@@ -76,11 +89,9 @@ func (a *App) applyDevice() {
 			Library:  a.deviceLibrary,
 			OnChange: func() { post(a.deviceChanged) },
 		})
+		st.ready <- srv
 		a.post(func() {
 			if a.device != st {
-				if srv != nil {
-					srv.Close()
-				}
 				return
 			}
 			if err != nil {
@@ -92,6 +103,7 @@ func (a *App) applyDevice() {
 				return
 			}
 			st.srv = srv
+			a.deviceChanged()
 		})
 	})
 }
@@ -206,7 +218,7 @@ func (a *App) deviceStatus() (string, bool) {
 	case st == nil || st.srv == nil:
 		return locales.SettingsStarting(), false
 	case st.sending > 0:
-		return locales.WirelessSending(st.sent+1, st.sending), false
+		return locales.WirelessSending(min(st.sent+1, st.sending), st.sending), false
 	}
 	if d := st.srv.Device(); d != nil {
 		return locales.WirelessConnected(d.Count(), d.Info().Name), false
@@ -216,6 +228,8 @@ func (a *App) deviceStatus() (string, bool) {
 		return locales.WirelessWrongPassword(), true
 	case errors.Is(err, smartdevice.ErrTooOld):
 		return locales.WirelessTooOld(), true
+	case err != nil:
+		return locales.WirelessConnectionFailed(presentError(err)), true
 	}
 	return locales.WirelessWaiting(), false
 }
@@ -223,6 +237,10 @@ func (a *App) deviceStatus() (string, bool) {
 // sendToDevice sends the books of ids to the selected wireless reader in
 // its preferred format, while that reader is still connected.
 func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
+	a.sendToDeviceAttempt(dev, ids, "")
+}
+
+func (a *App) sendToDeviceAttempt(dev *smartdevice.Device, ids []int64, previous string) {
 	st, lib := a.device, a.lib
 	if dev == nil || a.connectedDevice() != dev || lib == nil || st.sending > 0 || a.busy != "" || a.loading {
 		return
@@ -236,33 +254,67 @@ func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
 	if len(books) == 0 {
 		return
 	}
+	info := dev.Info()
+	device := info.Name
+	task, err := a.beginTransferHistory(lib, "koreader", usbHistoryTargetID(info.ID, device), device, "desktop", previous, transferHistoryItems(books))
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	st.sending, st.sent = len(books), 0
-	device := dev.Info().Name
+	a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.DeviceSending(device), 0, len(books), nil
 	a.run(func() {
 		var send []smartdevice.Book
+		var indices []int
 		var unreadable []string
-		for _, b := range books {
+		for i, b := range books {
 			format := dev.Format(b.Formats)
 			if format == "" {
 				unreadable = append(unreadable, b.Title)
+				task.finish(i, taskhistory.Failed, "", "", "no_format")
 				continue
 			}
 			_, path, err := libraryFormatPaths(lib, b, format)
 			if err != nil {
 				unreadable = append(unreadable, b.Title)
+				task.finish(i, taskhistory.Failed, format, format, "unreadable")
 				continue
 			}
 			db := deviceBook(b, path, format)
 			db.Cover = coverFile(lib, b)
 			send = append(send, db)
+			indices = append(indices, i)
 		}
-		a.post(func() { st.sending = len(send) })
+		skipped := len(unreadable)
+		a.post(func() {
+			if len(send) > 0 {
+				st.sending = len(send)
+			}
+			a.busyDone = skipped
+		})
+		var sent int
 		var err error
 		if len(send) > 0 {
-			err = dev.Send(send, func(n int) { a.post(func() { st.sent = n }) })
+			sent, err = dev.SendTracked(send, func(done int) {
+				a.post(func() {
+					st.sent, a.busyDone = done, skipped+done
+				})
+			}, func(i int) error {
+				book := send[i]
+				format := strings.ToUpper(book.Format)
+				if !task.sending(indices[i], book.Path, format, format) {
+					return errors.New("could not prepare the reader transfer")
+				}
+				return nil
+			}, func(i int, err error) {
+				history := wirelessHistoryResult(err)
+				task.complete(indices[i], history)
+			})
 		}
+		task.finishRemaining(false)
 		a.post(func() {
 			st.sending, st.sent = 0, 0
+			a.busy, a.busyDone, a.busyTotal, a.busyStop = "", 0, 0, nil
 			if errors.Is(err, smartdevice.ErrGone) || errors.Is(err, smartdevice.ErrTimeout) {
 				a.toastError(errors.New(locales.WirelessLost(device)))
 				return
@@ -284,8 +336,8 @@ func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
 			if len(unreadable) > 0 {
 				a.toastError(errors.New(locales.WirelessNoFormat(strings.Join(unreadable, ", "), device)))
 			}
-			if n := len(send) - len(errs); n > 0 {
-				a.toast("%s", locales.WirelessSent(n, device))
+			if sent > 0 {
+				a.toast("%s", locales.WirelessSent(sent, device))
 			}
 		})
 	})

@@ -1,7 +1,9 @@
 package readerhost
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,7 +35,7 @@ func TestSessionServesBookAssetsAndPersistsPosition(t *testing.T) {
 	}
 	open := func() *Session {
 		t.Helper()
-		session, err := Open(source, assets, positions)
+		session, err := Open(t.Context(), source, assets, positions)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +96,7 @@ func TestSessionRequiresOwningWebView(t *testing.T) {
 	if err := os.WriteFile(path, []byte("book bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	session, err := Open(Source{Path: path, Format: "MOBI"}, nil, nil)
+	session, err := Open(t.Context(), Source{Path: path, Format: "MOBI"}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +116,14 @@ func TestSessionRequiresOwningWebView(t *testing.T) {
 	}
 	if _, err := session.Attach(new(mygo.Page)); err == nil {
 		t.Fatal("closed session reattached")
+	}
+}
+
+func TestCanceledBookOpen(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if session, err := Open(ctx, Source{Path: "missing.epub", Format: "EPUB"}, nil, nil); session != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled open = %v, %v", session, err)
 	}
 }
 

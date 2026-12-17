@@ -293,9 +293,9 @@ func (r *bookReader) syncPosition(choice syncChoice) {
 	job := r.startTool()
 	r.a.run(func() {
 		ctx, cancel := context.WithTimeout(job.ctx, 5*time.Second)
-		result, err := eval(ctx, "globalThis.calibrenoReader?.finish()")
+		result, err := eval(ctx, "globalThis.calibrenoReader?.checkpoint()")
 		cancel()
-		if _, ok := result.(string); !ok && err == nil {
+		if result != true && err == nil {
 			err = readingservice.ErrInvalid
 		}
 		var checked *webdav.Checked

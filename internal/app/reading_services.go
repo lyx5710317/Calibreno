@@ -163,18 +163,28 @@ func (a *App) disconnectReading(kind settingsSection) {
 	e, saved := a.service(kind)
 	a.refreshReaderTools(kind)
 	if saved.Enabled {
+		var secretKey string
 		if saved.RequiresSecret {
 			ep, err := readingservice.New(saved.Endpoint, saved.Local)
-			if err != nil || a.secrets == nil || a.secrets.Delete(secretIndex(kind, ep, saved.Account)) != nil {
+			if err != nil || a.secrets == nil {
 				e.message = locales.ReadingErrorForget()
 				return
 			}
-			saved.RequiresSecret = false
+			secretKey = secretIndex(kind, ep, saved.Account)
 		}
+		// Persist the disconnect before deleting the credential. A failed
+		// settings write must never turn an authenticated account anonymous.
 		old := *saved
 		*saved = settings.ReadingService{}
 		if a.settings.Save() != nil {
 			*saved = old
+			e.message = locales.ReadingErrorForget()
+			return
+		}
+		if secretKey != "" && a.secrets.Delete(secretKey) != nil {
+			*saved = old
+			_ = a.settings.Save()
+			e.checked = nil
 			e.message = locales.ReadingErrorForget()
 			return
 		}

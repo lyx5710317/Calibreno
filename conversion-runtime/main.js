@@ -7,6 +7,7 @@ import { convertEbook } from './src/convert-ebook.js';
 import { convertFb2 } from './src/convert-fb2.js';
 import { convertKindleToEpub } from './src/convert-kindle.js';
 import { convertEpubLayout } from './src/epub-layout.js';
+import { readPDFAPIKey } from './src/pdf-ai.js';
 import { convertPdfWithCheckpoints } from './src/pdf-conversion.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -35,7 +36,8 @@ async function convert(request) {
   } else if (source === 'PDF') {
     const executable = path.join(parent, 'pdf-ocr', 'pdf-ocr.exe');
     return convertPdfWithCheckpoints({
-      ...options, executable, onProgress: progress => console.error(`PDF ${progress.page}/${progress.total}`),
+      ...options, executable, apiKey: request.pdfAI ? await readPDFAPIKey(process.stdin) : '',
+      onProgress: progress => console.error(`PDF ${progress.page}/${progress.total}`),
     });
   } else if (request.format === 'PDF') {
     await app.whenReady();

@@ -16,6 +16,13 @@ import (
 
 var sourceTools = []string{"find_books", "download_book", "find_metadata"}
 
+// A catalog keeps its ID when edited, but the results belong to the
+// particular catalog configuration that returned them.
+type sourceResult struct {
+	source *plugin.Plugin
+	result plugin.Result
+}
+
 // sourceTimeout bounds one source's answer.
 const sourceTimeout = 30 * time.Second
 
@@ -100,8 +107,8 @@ type metadataOut struct {
 }
 
 func (s *Server) addSourceTools() {
-	sdk.AddTool(s.srv, sourceTool("find_books", "Searches your configured OPDS catalogs for books to add.", true), s.findBooks)
-	sdk.AddTool(s.srv, sourceTool("download_book", "Adds a book found with find_books from your configured OPDS catalog to the library.", false), s.downloadBook)
+	sdk.AddTool(s.srv, sourceTool("find_books", "Returns the first page of matching books from each configured, searchable OPDS catalog available in Get books.", true), s.findBooks)
+	sdk.AddTool(s.srv, sourceTool("download_book", "Adds a book from a cached find_books result. Run find_books first and pass its source and id while the catalog is still available in Get books.", false), s.downloadBook)
 	sdk.AddTool(s.srv, sourceTool("find_metadata", "Looks a book up in the metadata sources. Nothing changes: apply a candidate with update_books.", true), s.findMetadata)
 }
 
@@ -111,7 +118,7 @@ func (s *Server) sources() (Sources, error) {
 	}
 	src, ok := s.host.(Sources)
 	if !ok {
-		return nil, errors.New("sources need Dalibre running")
+		return nil, errors.New("sources need Calibreno running")
 	}
 	return src, nil
 }
@@ -182,7 +189,7 @@ func (s *Server) findBooks(ctx context.Context, _ *sdk.CallToolRequest, in findI
 			if _, ok := s.found[k]; !ok {
 				s.order = append(s.order, k)
 			}
-			s.found[k] = r
+			s.found[k] = sourceResult{source: ps[i], result: r}
 			out.Results = append(out.Results, found(id, r))
 		}
 	}
@@ -200,11 +207,12 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 	if err != nil {
 		return nil, downloadOut{}, err
 	}
-	if s.host.Library() == nil {
-		return nil, downloadOut{}, errNoLibrary
+	lib, epoch, err := s.beginChange()
+	if err != nil {
+		return nil, downloadOut{}, err
 	}
 	s.mu.Lock()
-	r, ok := s.found[in.Source+"\x00"+in.ID]
+	saved, ok := s.found[in.Source+"\x00"+in.ID]
 	s.mu.Unlock()
 	if !ok {
 		return nil, downloadOut{}, errors.New("no such result; find it with find_books first")
@@ -214,6 +222,10 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 		return nil, downloadOut{}, err
 	}
 	p := ps[0]
+	if p != saved.source {
+		return nil, downloadOut{}, errors.New("the source changed; find the book with find_books again")
+	}
+	r := saved.result
 	if full, err := p.Get(ctx, r); err == nil {
 		r = full
 	}
@@ -233,15 +245,17 @@ func (s *Server) downloadBook(ctx context.Context, _ *sdk.CallToolRequest, in do
 	if !slices.Contains(have, format) {
 		return nil, downloadOut{}, fmt.Errorf("%q comes as %s", r.Title, strings.Join(have, ", "))
 	}
-	id, err := src.Download(ctx, p, r, format)
+	beforeImport := func() error { return s.checkChange(ctx, lib, epoch) }
+	if err := beforeImport(); err != nil {
+		return nil, downloadOut{}, err
+	}
+	id, err := src.Download(ctx, lib, p, r, format, beforeImport)
 	if err != nil {
 		return nil, downloadOut{}, err
 	}
 	title := r.Title
-	if lib := s.host.Library(); lib != nil {
-		if b, err := lib.Book(id); err == nil {
-			title = b.Title
-		}
+	if b, err := lib.Book(id); err == nil {
+		title = b.Title
 	}
 	s.noteBooks(ctx, 1, BookRef{id, title})
 	return nil, downloadOut{ID: id, Title: title, Format: format}, nil

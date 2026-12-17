@@ -49,9 +49,7 @@ func (e Engine) ConvertBook(ctx context.Context, lib *calibre.Library, id int64,
 	if to == "" {
 		return Result{}, errors.New("choose an output format")
 	}
-	switch to {
-	case "EPUB", "AZW3", "PDF", "TXT":
-	default:
+	if !slices.Contains(OutputFormats(from), to) {
 		return Result{}, fmt.Errorf("unsupported output format: %s", to)
 	}
 	if slices.Contains(book.Formats, to) {

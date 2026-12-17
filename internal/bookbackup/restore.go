@@ -336,7 +336,7 @@ func (r Repository) Restore(ctx context.Context, l *calibre.Library, store *batc
 				return result, err
 			}
 			source.File = f.path
-			target, err = store.RestoreFormat(result, l, source, f.Hash, target)
+			target, err = store.ImportBackupFormat(result, l, source, f.Hash, target)
 			if err != nil {
 				return result, err
 			}

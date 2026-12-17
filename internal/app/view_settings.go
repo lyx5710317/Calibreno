@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/opds"
 	"dalibre/internal/plugin"
 	"dalibre/internal/settings"
 )
@@ -27,11 +29,13 @@ const (
 	sectionGeneral settingsSection = iota
 	sectionLibrary
 	sectionOPDS
+	sectionPDFAI
 	sectionMCP
 	sectionTransfer
 	sectionAI
 	sectionDAV
 	sectionDiagnostics
+	sectionAIMemory
 )
 
 // sections lists the Settings sections. id is the stable key; the title
@@ -45,11 +49,13 @@ var sections = []struct {
 	{sectionGeneral, "General", locales.SettingsSectionGeneral, icons.Sliders},
 	{sectionLibrary, "Library", locales.CommonLibrary, icons.Library},
 	{sectionOPDS, "OPDS", locales.SettingsSectionOPDS, icons.Rss},
+	{sectionPDFAI, "PDFAI", locales.SettingsSectionPdfAI, icons.Key},
 	{sectionMCP, "MCP", locales.SettingsSectionMCP, icons.Bot},
 	{sectionAI, "ReaderAI", locales.ReadingAssistant, icons.Sparkle},
 	{sectionDAV, "WebDAV", locales.ReadingDav, icons.Refresh},
 	{sectionTransfer, "Transfer", locales.SettingsSectionTransfer, icons.Send},
 	{sectionDiagnostics, "Diagnostics", locales.DiagTitle, icons.CheckCircle},
+	{sectionAIMemory, "AIMemory", locales.SettingsSectionAIMemory, icons.Bookmark},
 }
 
 // settingsWidth is the Settings window's width: Plugins' list and plugin
@@ -61,7 +67,14 @@ func (a *App) openSettings(s settingsSection) {
 	if a.section == sectionDiagnostics && s != sectionDiagnostics {
 		a.diagnostics.stop()
 	}
+
+	if s == sectionPDFAI && (!a.settingsOpen || a.section != s) {
+		a.resetPDFAIEdit()
+	}
 	a.settingsOpen, a.section = true, s
+	if s == sectionAIMemory {
+		a.reloadAIMemory()
+	}
 }
 
 func (a *App) settingsDialog(c *ui.Context) {
@@ -86,18 +99,22 @@ func (a *App) settingsDialog(c *ui.Context) {
 				a.libraryPane(c)
 			case sectionOPDS:
 				a.opdsPane(c)
+			case sectionPDFAI:
+				a.pdfAIPane(c)
 			case sectionMCP:
 				a.mcpPane(c)
 			case sectionTransfer:
 				a.transferSettingsPane(c)
 			case sectionAI, sectionDAV:
 				a.readingServicePane(c, a.section)
+			case sectionAIMemory:
+				a.aiMemoryPane(c)
 			case sectionDiagnostics:
 				a.diagnosticsPane(c)
 			}
 		})
 	}, func() {
-		if a.section == sectionDiagnostics || a.section == sectionAI || a.section == sectionDAV || a.section == sectionTransfer && a.transferTab != transferKindle {
+		if a.section == sectionAIMemory || a.section == sectionDiagnostics || a.section == sectionAI || a.section == sectionDAV || a.section == sectionTransfer && a.transferTab != transferKindle {
 			ui.Spacer(c)
 		} else {
 			ui.Text(c, locales.SettingsChangesApplyNote()).FontSize(12).TextColor(pal().TextTertiary).Grow(1)
@@ -158,11 +175,17 @@ func (a *App) generalPane(c *ui.Context) {
 		})
 		widgets.Hairline(c)
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
-			heading(c, locales.SettingsShowListTitle(), locales.SettingsShowListBody())
-			on := a.settings.ListView
-			ui.Switch(c, &on).Label(locales.SettingsShowListTitle())
-			if on != a.settings.ListView {
-				a.settings.ListView = on
+			heading(c, locales.MainViewToggleLabel(), "")
+			a.viewToggle(c)
+		})
+		widgets.Hairline(c)
+		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
+			label := locales.SettingsShowGridBookStatus()
+			heading(c, label, "")
+			on := !a.settings.HideGridBookStatus
+			ui.Switch(c, &on).Label(label)
+			if on == a.settings.HideGridBookStatus {
+				a.settings.HideGridBookStatus = !on
 				a.saveSettings()
 			}
 		})
@@ -173,6 +196,7 @@ func (a *App) generalPane(c *ui.Context) {
 			ui.Switch(c, &on).Label(locales.SettingsShowDetailsTitle())
 			if on == a.settings.HideDetail {
 				a.settings.HideDetail = !on
+				a.detailPanelOverride = nil
 				a.saveSettings()
 			}
 		})
@@ -267,6 +291,7 @@ func (a *App) libraryPane(c *ui.Context) {
 				}
 			}
 		})
+		a.recoveryDirectorySettings(c)
 	})
 }
 
@@ -522,7 +547,10 @@ func (a *App) probeResult(c *ui.Context) {
 		title, body = locales.SettingsSignInTitle(), locales.SettingsSignInBody()
 	default:
 		bg, fg, ic = pal().Danger.BG, pal().Danger.FG, icons.Alert
-		title, body = locales.SettingsNotCatalogTitle(), errText(pr.err)
+		title, body = locales.SettingsCatalogConnectionFailedTitle(), catalogErrorText(pr.err)
+		if errors.Is(pr.err, opds.ErrNotOPDS) || errKind(pr.err) == plugin.KindInvalid {
+			title = locales.SettingsNotCatalogTitle()
+		}
 	}
 	ui.Row(c).Padding(theme.Space10, theme.Space12).Gap(theme.Space10).Radius(theme.RadiusMD).Background(bg).AlignItems(ui.Start).Children(func() {
 		ui.Icon(c, ic).FontSize(14).TextColor(fg)
@@ -615,10 +643,7 @@ func (a *App) sharePane(c *ui.Context) {
 					if secrets != nil && req {
 						secrets.Set(shareSecret, pw)
 					}
-					a.post(func() {
-						a.share = nil // restart with the new password
-						a.applyShare()
-					})
+					a.post(a.restartShare)
 				})
 			}
 		})

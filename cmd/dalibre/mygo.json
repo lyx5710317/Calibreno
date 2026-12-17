@@ -2,9 +2,13 @@
   "name": "Calibreno",
   "identifier": "org.randynamic.dalibre",
   "publisher": "Calibreno",
-  "version": "0.8.2",
+  "version": "0.8.7",
   "out": "build",
-  "urlSchemes": ["dalibre"],
+  "urlSchemes": ["calibreno", "dalibre"],
+  "resourcesExclude": [
+    "windows-amd64/book-conversion/pdf-ocr/_internal/cv2/opencv_videoio_ffmpeg*_64.dll",
+    "windows-amd64/book-conversion/pdf-ocr/_internal/PIL/_avif.*.pyd"
+  ],
   "i18n": {
     "dir": "locales",
     "source": "en"

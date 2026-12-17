@@ -4,9 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/base64"
 	"errors"
 	"image"
 	"image/jpeg"
@@ -67,6 +67,7 @@ type fakeReader struct {
 	password string
 	books    []map[string]any // what it has, as metadata.calibre
 	refuse   string           // an lpath it answers ERROR to
+	free     json.Number
 
 	mu        sync.Mutex
 	inbox     map[string][]byte
@@ -122,7 +123,11 @@ func (r *fakeReader) serve() {
 			r.mu.Unlock()
 			r.reply(opOK, nil)
 		case opFreeSpace:
-			r.reply(opOK, map[string]any{"free_space_on_device": 1 << 30})
+			free := r.free
+			if free == "" {
+				free = "1073741824"
+			}
+			r.reply(opOK, map[string]any{"free_space_on_device": free})
 		case opGetBookCount:
 			r.reply(opOK, map[string]any{"willStream": true, "willScan": true, "count": len(r.books)})
 			for i, b := range r.books {
@@ -211,10 +216,11 @@ func TestSendBooks(t *testing.T) {
 	r := dialReader(t, s.Port(), &fakeReader{
 		books:  []map[string]any{{"uuid": "u-old", "lpath": "A/Old.epub", "last_modified": "2020-01-01T00:00:00+00:00"}},
 		refuse: "Unknown/Too Big.pdf",
+		free:   "19327352832.0", // 32-bit KOReader can send large byte counts as decimals.
 	})
 	waitFor(t, "the reader to connect", func() bool { return s.Device() != nil })
 	d := s.Device()
-	if info := d.Info(); info.Name != "KOReader (Kobo)" || info.App != "KOReader" || info.FreeSpace != 1<<30 {
+	if info := d.Info(); info.Name != "KOReader (Kobo)" || info.App != "KOReader" || info.FreeSpace != 18<<30 {
 		t.Fatalf("Info = %+v", info)
 	}
 	if !d.Has("u-old") || d.Has("u-new") || d.Count() != 1 {
@@ -243,14 +249,15 @@ func TestSendBooks(t *testing.T) {
 	png.Encode(&cover, image.NewRGBA(image.Rect(0, 0, 300, 480)))
 	coverFile := filepath.Join(dir, "cover.png")
 	os.WriteFile(coverFile, cover.Bytes(), 0o644)
-	var sent []int
-	err := d.Send([]Book{
+	var progress []int
+	sent, err := d.Send([]Book{
 		{Path: pdf, Format: "PDF", UUID: "u-big", Title: "Too Big"},
 		{Path: filepath.Join(dir, "missing.epub"), Format: "EPUB", UUID: "u-gone", Title: "Gone"},
+		{Path: dir, Format: "EPUB", UUID: "u-directory", Title: "Directory"},
 		{Path: epub, Format: "EPUB", UUID: "u-new", Title: "三体", Authors: []string{"刘慈欣"}, AuthorSort: "Liu, Cixin",
 			Tags: []string{"SF"}, Series: "Remembrance", SeriesIndex: 1, LastModified: time.Date(2024, 5, 1, 12, 0, 0, 0, time.UTC),
 			Cover: coverFile},
-	}, func(n int) { sent = append(sent, n) })
+	}, func(n int) { progress = append(progress, n) })
 	var refused *RefusedError
 	if !errors.As(err, &refused) || refused.Title != "Too Big" || refused.Message != "No space left on device" {
 		t.Fatalf("Send error = %v, want the refused book's", err)
@@ -258,8 +265,8 @@ func TestSendBooks(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Send error = %v, want the missing file's too", err)
 	}
-	if len(sent) != 3 || sent[2] != 3 {
-		t.Fatalf("progress = %v", sent)
+	if sent != 1 || len(progress) != 4 || progress[3] != 4 {
+		t.Fatalf("sent = %d, progress = %v", sent, progress)
 	}
 	r.mu.Lock()
 	got := r.inbox["Liu, Cixin/三体 - 刘慈欣.epub"]
@@ -286,8 +293,8 @@ func TestSendBooks(t *testing.T) {
 	}
 
 	// The connection still works after a refusal and a missing file.
-	if err := d.Send([]Book{{Path: pdf, Format: "PDF", UUID: "u-pdf", Title: "Small"}}, nil); err != nil {
-		t.Fatal(err)
+	if sent, err := d.Send([]Book{{Path: pdf, Format: "PDF", UUID: "u-pdf", Title: "Small"}}, nil); err != nil || sent != 1 {
+		t.Fatalf("second send: sent %d, %v", sent, err)
 	}
 
 	// Another reader is told calibre is busy.
@@ -312,6 +319,86 @@ func TestPassword(t *testing.T) {
 	waitFor(t, "the reader to connect", func() bool { return s.Device() != nil })
 	if s.Err() != nil {
 		t.Fatalf("Err = %v after a reader connected", s.Err())
+	}
+}
+
+func TestCloseDropsPendingHandshake(t *testing.T) {
+	s, _ := listen(t, Config{})
+	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(s.Port()), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	br := bufio.NewReader(conn)
+	if f, err := readFrame(br); err != nil || f.op != opGetInitializationInfo {
+		t.Fatalf("expected initial handshake frame, got %+v, %v", f, err)
+	}
+	// Withhold the reply, then stop the listener while this reader is pending.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = readFrame(br)
+	var timeout net.Error
+	if err == nil || errors.As(err, &timeout) && timeout.Timeout() {
+		t.Fatalf("pending reader was not disconnected: %v", err)
+	}
+}
+
+func TestSendWithoutFinalResponse(t *testing.T) {
+	s, _ := listen(t, Config{})
+	r := dialReader(t, s.Port(), &fakeReader{})
+	waitFor(t, "the reader to connect", func() bool { return s.Device() != nil })
+	file := filepath.Join(t.TempDir(), "book.epub")
+	if err := os.WriteFile(file, []byte("epub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var started, streamed bool
+	sent, err := s.Device().SendTracked([]Book{{Path: file, Format: "EPUB", Title: "Book"}}, func(done int) {
+		// The stream was written, but the reader has not answered the final request.
+		r.conn.Close()
+	}, func(index int) error {
+		started = index == 0
+		return nil
+	}, func(index int, err error) {
+		streamed = started && index == 0 && err == nil
+	})
+	if sent != 0 || !errors.Is(err, ErrGone) || !streamed {
+		t.Fatalf("sent = %d, err = %v, streamed = %t", sent, err, streamed)
+	}
+}
+
+func TestSendTrackedStopsBeforeUnrecordedBook(t *testing.T) {
+	s, _ := listen(t, Config{})
+	dialReader(t, s.Port(), &fakeReader{})
+	waitFor(t, "the reader to connect", func() bool { return s.Device() != nil })
+	reader := s.Device()
+	file := filepath.Join(t.TempDir(), "book.epub")
+	if err := os.WriteFile(file, []byte("epub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	recordError := errors.New("record failed")
+	streamed := 0
+	sent, err := reader.SendTracked([]Book{
+		{Path: file, Format: "EPUB", Title: "First"},
+		{Path: file, Format: "EPUB", Title: "Second"},
+	}, nil, func(i int) error {
+		if i == 1 {
+			return recordError
+		}
+		return nil
+	}, func(_ int, err error) {
+		if err == nil {
+			streamed++
+		}
+	})
+	if sent != 1 || !errors.Is(err, recordError) || streamed != 1 {
+		t.Fatalf("sent = %d, err = %v, streamed = %d", sent, err, streamed)
+	}
+	select {
+	case <-reader.Done():
+	default:
+		t.Fatal("reader left waiting for the second book of an interrupted batch")
 	}
 }
 
@@ -390,5 +477,41 @@ func TestDeleteAndUpdateMetadata(t *testing.T) {
 	// The connection is still in step.
 	if err := d.Delete([]string{"u-2"}); err != nil || d.Count() != 1 {
 		t.Fatalf("Delete = %v, %d left", err, d.Count())
+	}
+}
+
+func TestKeepAlivePreservesIdleTime(t *testing.T) {
+	conn, peer := net.Pipe()
+	t.Cleanup(func() { peer.Close() })
+	d := newDevice(&Server{}, conn)
+	t.Cleanup(d.close)
+	go d.read()
+
+	if err := peer.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	opcodes := make(chan int, 1)
+	go func() {
+		defer close(opcodes)
+		if f, err := readFrame(bufio.NewReader(peer)); err == nil && writeFrame(peer, opOK, nil) == nil {
+			opcodes <- f.op
+		}
+	}()
+
+	recent := time.Now().Add(-noopEvery / 4)
+	d.lastUsed = recent
+	d.keepAliveIfIdle()
+	if !d.lastUsed.Equal(recent) {
+		t.Fatal("an early keep-alive check reset the idle time")
+	}
+
+	idle := time.Now().Add(-noopEvery)
+	d.lastUsed = idle
+	d.keepAliveIfIdle()
+	if op, ok := <-opcodes; !ok || op != opNoop {
+		t.Fatalf("keep-alive opcode = %d, received = %t", op, ok)
+	}
+	if !d.lastUsed.After(idle) {
+		t.Fatal("sending a keep-alive did not update the activity time")
 	}
 }

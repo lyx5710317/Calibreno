@@ -29,6 +29,13 @@ func (portableTarget) PutBook(context.Context, string, string) (int64, error) {
 }
 func (portableTarget) RemoveVerified(context.Context, string, string) error { return os.ErrPermission }
 
+type cachedReader struct {
+	device.Device
+	info device.Info
+}
+
+func (d cachedReader) Info() device.Info { return d.info }
+
 func TestPortableKindleOptIn(t *testing.T) {
 	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
 	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
@@ -70,11 +77,17 @@ func TestPortableKindleOptIn(t *testing.T) {
 	if a.dev.remove.open {
 		t.Fatal("original was removable")
 	}
+	previous := cachedReader{d, d.Info()}
 	clickBatch(t, tt, locales.MtpEnable())
 	tt.Frame()
 	if !d.Info().ReadOnly || !a.deviceView().info.ReadOnly {
 		t.Fatal("send remained enabled")
 	}
+	// Menu and drop callbacks can still hold a reference from a writable
+	// session after this reader has reconnected in read-only mode.
+	a.run = func(func()) { t.Fatal("started transfer to a read-only device") }
+	a.sendToReader(previous, []int64{a.books[0].ID})
+	a.sendFilesToReader(previous, []string{filepath.Join(root, "documents", "已有.txt")})
 }
 
 func TestPortableKindleViewAndCopy(t *testing.T) {

@@ -648,7 +648,7 @@ func writeIndex(defs []tagDef, ctrlBytes int, entries []wEntry, cncx *cncxWriter
 				continue
 			}
 			v := e.tags[d.tag]
-			if len(v) == 0 || d.per == 0 || ci >= ctrlBytes {
+			if len(v) == 0 || d.per == 0 || d.mask == 0 || ci >= ctrlBytes {
 				continue
 			}
 			shift := 0

@@ -144,6 +144,9 @@ func (a *App) writeHandoffReceipt(packet *localhandoff.Packet, b *batch.Batch) e
 	if err != nil {
 		return err
 	}
+	if b.Handoff == nil || !matchesHandoff(committed, b.Handoff.Inbox, b.Handoff.Manifest) {
+		return errors.New("ZlibraryNo handoff no longer matches the original delivery")
+	}
 	item := committed.Items[0]
 	if item.Intent != nil {
 		return nil

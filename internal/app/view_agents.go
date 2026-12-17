@@ -249,13 +249,15 @@ func prettyArgs(call mcp.Call) string {
 // toolIcon is the icon of a tool's calls in the activity.
 func toolIcon(tool string) *ui.SVG {
 	switch tool {
-	case "search_books", "find_books":
+	case "search_books", "find_books", "scan_duplicate_formats":
 		return icons.Search
 	case "get_book":
 		return icons.BookOpen
-	case "list_facets":
+	case "get_library_context":
+		return icons.Library
+	case "list_facets", "list_book_types":
 		return icons.Tag
-	case "update_books", "find_metadata":
+	case "update_books", "find_metadata", "preview_book_updates":
 		return icons.Pencil
 	case "set_cover":
 		return icons.Image
@@ -265,6 +267,18 @@ func toolIcon(tool string) *ui.SVG {
 		return icons.Trash
 	case "download_book":
 		return icons.Download
+	case "list_import_batches", "get_import_batch":
+		return icons.Folder
+	case "list_transfer_targets", "get_transfer_status":
+		return icons.List
+	case "send_books":
+		return icons.Upload
+	case "convert_book":
+		return icons.Replace
+	case "get_conversion_job":
+		return icons.List
+	case "cancel_conversion_job":
+		return icons.X
 	case "reload_plugins":
 		return icons.Refresh
 	case "list_plugins", "create_plugin", "add_plugin", "test_plugin", "enable_plugin", "remove_plugin", "list_actions", "run_action":
@@ -314,6 +328,8 @@ func (a *App) callSummary(call mcp.Call) string {
 		return book(locales.McpRead, locales.McpReadMany)
 	case "list_facets":
 		return locales.McpListed(args.Kind)
+	case "list_book_types":
+		return locales.McpListed(locales.BookTypesTitle())
 	case "update_books":
 		return book(locales.McpEdited, locales.McpEditedMany)
 	case "set_cover":

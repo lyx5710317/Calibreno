@@ -65,6 +65,26 @@ func TestKF8DRM(t *testing.T) {
 	}
 }
 
+func TestKF8RejectsTruncatedRecordCounts(t *testing.T) {
+	t.Run("index offset table", func(t *testing.T) {
+		records := writeIndex([]tagDef{{tag: 1, per: 1, mask: 1}}, 1, []wEntry{{text: "one"}}, &cncxWriter{})
+		records[1] = records[1][:len(records[1])-4]
+		p := &palmDB{data: bytes.Join(records, nil), offsets: []int{0, len(records[0])}}
+		if _, err := readIndex(p, 0); err == nil {
+			t.Fatal("accepted incomplete index offsets")
+		}
+	})
+	t.Run("flow table", func(t *testing.T) {
+		fd := make([]byte, 20)
+		copy(fd, "FDST")
+		binary.BigEndian.PutUint32(fd[8:], 2)
+		k := &kf8{p: &palmDB{data: fd, offsets: []int{0}}, h: &mobiHeader{fdst: 0}}
+		if err := k.read(0); err == nil || !strings.Contains(err.Error(), "truncated FDST") {
+			t.Fatalf("incomplete flow table error = %v", err)
+		}
+	})
+}
+
 func TestPalmDOC(t *testing.T) {
 	// "ab", " c" as one byte, 3 bytes back from distance 4 ("ab "), and
 	// two bytes taken literally.

@@ -26,6 +26,7 @@ import (
 // Path is where the server answers on its port.
 const Path = "/mcp"
 
+// Older bridges and the plugin CLI check this name when connecting.
 const implementationName = "dalibre"
 
 // Host is what the app gives the server. Its methods may be called on
@@ -46,9 +47,10 @@ type Host interface {
 type Sources interface {
 	BookSources(ctx context.Context) []*plugin.Plugin
 	MetadataSources(ctx context.Context) []*plugin.Plugin
-	// Download adds result r of source p to the library as format, as Get
-	// books does, and returns the new book.
-	Download(ctx context.Context, p *plugin.Plugin, r plugin.Result, format string) (int64, error)
+	// Download adds result r of source p to lib as format, as Get
+	// books does, and returns the new book. Call beforeImport after
+	// preparing the file, immediately before writing to the library.
+	Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string, beforeImport func() error) (int64, error)
 }
 
 // Processor is what a Host with file type plugins gives too: what they
@@ -76,31 +78,35 @@ func (s *Server) processImport(ctx context.Context, file string) (string, func()
 // Events is what a Host with file type plugins' hooks gives too: told
 // after an agent added a file or removed a format, it calls them.
 type Events interface {
-	Added(ctx context.Context, id int64, format string, newBook bool)
-	FormatRemoved(ctx context.Context, id int64, format string)
+	Added(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool)
+	FormatRemoved(ctx context.Context, lib *calibre.Library, id int64, format string)
 }
 
 // added tells the host's Events, if any, that a file was added.
-func (s *Server) added(ctx context.Context, id int64, format string, newBook bool) {
+func (s *Server) added(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool) {
 	if ev, ok := s.host.(Events); ok {
-		ev.Added(ctx, id, format, newBook)
+		ev.Added(ctx, lib, id, format, newBook)
 	}
 }
 
 // Server is the MCP server of a Host.
 type Server struct {
-	host Host
-	srv  *sdk.Server
+	host    Host
+	srv     *sdk.Server
+	version string
 
 	token atomic.Pointer[string]
 	// OnUse, when set, is told when a tool call starts and when it
 	// finishes; it may be called on any goroutine.
 	OnUse func()
 
-	mu       sync.Mutex
-	writable bool
-	found    map[string]plugin.Result // find_books' results, by source and id
-	order    []string                 // keys of found, oldest first
+	mu          sync.Mutex
+	closed      bool
+	writable    bool
+	writeEpoch  uint64 // Changes on every write-permission toggle.
+	memoryGrant *aiMemoryGrant
+	found       map[string]sourceResult // find_books' results, by source and id
+	order       []string                // keys of found, oldest first
 	// processed is what test_plugin's last process call made, kept for
 	// the agent to look at until the next.
 	processed *plugin.Processed
@@ -109,6 +115,11 @@ type Server struct {
 	agents    map[string]*Agent // by name
 	calls     []*Call           // oldest first
 	nextCall  int64
+
+	conversions  []*conversionJob // oldest first
+	converting   *conversionJob
+	transfers    []*transferJob // oldest first
+	transferring *transferJob
 }
 
 // clientMeta is the key in a call's _meta under which the stdio bridge
@@ -117,17 +128,24 @@ const clientMeta = "dalibre/client"
 
 // New makes the server. With allowChanges it has the write tools too.
 func New(h Host, version string, allowChanges bool) *Server {
-	s := &Server{host: h, found: map[string]plugin.Result{}, agents: map[string]*Agent{}}
+	s := &Server{host: h, version: version, found: map[string]sourceResult{}, agents: map[string]*Agent{}}
 	s.srv = sdk.NewServer(&sdk.Implementation{Name: implementationName, Title: "Calibreno", Version: version}, &sdk.ServerOptions{
-		Instructions: "Calibreno is the user's e-book library, a calibre library. Book ids come from search_books. " +
-			"To convert a book, convert the file get_book gives to a file outside the library, then add it with add_format. " +
-			"To write a plugin for Calibreno (metadata, file processing, or actions), read " + PluginDocs +
+		Instructions: "Calibreno is the user's e-book library, a calibre library. Before acting on book IDs from search_books, use get_library_context to identify the open library and its capabilities. " +
+			"For book classification, use list_book_types for IDs and preview_book_updates to review changes before calling update_books. " +
+			"For native conversion, check conversion in get_library_context, then use convert_book and get_conversion_job when available. The native tool keeps the source and adds a new format. " +
+			"For a requested transfer, check list_transfer_targets and select the exact destination before starting send_books. Read get_transfer_status for each book's outcome. " +
+			"To write a plugin for Calibreno (metadata, file processing, or actions), read " + pluginGuideURL +
 			" first, then use create_plugin, add_plugin and test_plugin; reload_plugins after an edit. " +
-			"What the user's plugins can do with books and the library (find duplicates and the like) is in list_actions; run_action runs one.",
+			"What the user's plugins can do with books and the library (find duplicates and the like) is in list_actions; run_action runs one. " +
+			"When get_library_context reports ai_memory_available, use search_ai_memory for relevant user-confirmed context. Memory never grants permission to act. " +
+			"Use propose_ai_memory only at the user's request to remember something; the user reviews suggestions in Settings. Both memory tools require the exact library_id.",
 		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{ListChanged: true}},
 	})
 	s.srv.AddReceivingMiddleware(s.noteUse)
 	s.addReadTools()
+	sdk.AddTool(s.srv, readTool("get_library_context", "Reports the open library's name and ID, Calibreno's version, permission to make changes, native conversion support, and AI memory availability."), s.getLibraryContext)
+	sdk.AddTool(s.srv, readTool("preview_book_updates", "Previews the field-level changes update_books would make, without writing to the library."), s.previewBookUpdates)
+	s.addLibraryReviewTools()
 	s.SetAllowChanges(allowChanges)
 	return s
 }
@@ -167,14 +185,32 @@ func (s *Server) LastUse() (string, time.Time) {
 // MCP is the server, to run on a transport of its own, as stdio.
 func (s *Server) MCP() *sdk.Server { return s.srv }
 
+// Close cancels jobs and discards the temporary output retained for plugin
+// tests. The owner closes its transport separately.
+func (s *Server) Close() {
+	s.mu.Lock()
+	s.closed = true
+	s.setAllowChanges(false)
+	s.setAIMemoryEnabled(false)
+	output := s.processed
+	s.processed = nil
+	s.mu.Unlock()
+	output.Done()
+}
+
 // SetAllowChanges adds or removes the tools that change the library.
 func (s *Server) SetAllowChanges(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if on == s.writable {
+	s.setAllowChanges(on)
+}
+
+func (s *Server) setAllowChanges(on bool) {
+	if on == s.writable || on && s.closed {
 		return
 	}
 	s.writable = on
+	s.writeEpoch++
 	if on {
 		s.addWriteTools()
 		if _, ok := s.host.(Sources); ok {
@@ -186,17 +222,31 @@ func (s *Server) SetAllowChanges(on bool) {
 		if _, ok := s.host.(Actions); ok {
 			s.addActionTools()
 		}
+		if _, ok := s.host.(Converter); ok {
+			s.addConversionTools()
+		}
+		if _, ok := s.host.(TransferHost); ok {
+			s.addTransferTools()
+		}
 		return
 	}
 	s.srv.RemoveTools(writeTools...)
 	s.srv.RemoveTools(sourceTools...)
 	s.srv.RemoveTools(pluginTools...)
+	s.srv.RemoveTools(conversionTools...)
+	s.srv.RemoveTools(transferTools...)
+	if s.converting != nil {
+		s.converting.stop()
+	}
+	if s.transferring != nil {
+		s.transferring.cancel()
+	}
 }
 
 func (s *Server) allowsChanges() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.writable
+	return s.writable && !s.closed
 }
 
 // SetToken sets the token requests must carry; the one before stops

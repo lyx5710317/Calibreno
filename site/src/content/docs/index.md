@@ -1,20 +1,18 @@
 ---
-title: Dalibre docs
-description: Guides and references for Dalibre, the lightweight e-book manager for calibre libraries, and for the plugins that extend it.
+title: Calibreno docs
+description: Guides and references for Calibreno, the lightweight e-book manager for calibre libraries, and for the plugins that extend it.
 ---
 
-Dalibre is a calm, fast desktop app for your e-books. It opens the calibre
-library you already have, in a single native binary, and grows with
-plugins anyone can write.
-
-These docs are for people who want to connect it to their agents or
-extend it. More guides for using the app will follow.
+Calibreno opens your existing calibre library to organize and read your
+e-books, update metadata, convert supported formats and send books to
+your reading apps and devices. You can connect a local AI agent over MCP
+or extend the app with plugins.
 
 ## KOReader
 
-KOReader, and other reading apps that connect to calibre over Wi‑Fi,
-connect to Dalibre the same way, and you send books to them from the book
-menu: Wireless devices, in the toolbar's Sharing button.
+Enable the wireless connection under **Settings › Transfer settings ›
+KOReader**. Connect from KOReader's Calibre menu, then send books from the
+**Transfer** option in Calibreno's book menu.
 
 [**KOReader**](/docs/koreader/) has how to connect, send and remove
 books, and set a password. As plain Markdown:
@@ -32,10 +30,10 @@ ask, and every tool. As plain Markdown: [`/docs/mcp.md`](/docs/mcp.md).
 ## Plugins
 
 A plugin is a folder with a `plugin.json` and a JavaScript file. It
-teaches Dalibre where to find books, how to look them up, what to do
+teaches Calibreno where to find books, how to look them up, what to do
 with their files, or new actions to run on the library, and never draws
 UI of its own. Plugins › Marketplace, in the toolbar, has calibre's most
-used plugins ported to Dalibre.
+used plugins ported to Calibreno.
 
 [**Writing plugins**](/docs/plugins/) has everything on one page: an
 overview, a quick start that builds a working metadata plugin, and the full
@@ -50,7 +48,7 @@ or point it at [`/llms.txt`](/llms.txt).
 
 ## calibre compatibility
 
-Dalibre reads and writes calibre's own library format: `metadata.db`,
+Calibreno reads and writes calibre's own library format: `metadata.db`,
 folder and file names, and `metadata.opf` next to each book. You can
 open the same library in either app, any day. Nothing to import, nothing
 to export.

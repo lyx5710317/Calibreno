@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -92,6 +94,34 @@ func TestAgentsPopoverAndMCPSettings(t *testing.T) {
 	if !tt.HasText("{\n  \"query\": \"Dune\"\n}") {
 		t.Fatalf("arguments: %q", tt.Texts())
 	}
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "list_book_types", Arguments: map[string]any{}})
+	if err != nil || res.IsError {
+		t.Fatalf("list book types: %v %+v", err, res)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.McpListed(locales.BookTypesTitle())) {
+		t.Fatalf("book types activity: %q", tt.Texts())
+	}
+	var duneID int64
+	for _, b := range a.books {
+		if b.Title == "Dune" {
+			duneID = b.ID
+			break
+		}
+	}
+	if duneID == 0 || len(a.byID[duneID].BookTypeIDs) != 0 {
+		t.Fatal("expected Dune to start unclassified")
+	}
+	res, err = cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "update_books", Arguments: map[string]any{
+		"ids": []int64{duneID}, "patch": map[string]any{"add_book_type_ids": []string{"fiction", "scienceFiction"}},
+	}})
+	if err != nil || res.IsError {
+		t.Fatalf("assign book types: %v %+v", err, res)
+	}
+	tt.Frame()
+	if !slices.Equal(a.byID[duneID].BookTypeIDs, []string{"fiction", "scienceFiction"}) || a.counts.Uncategorized != len(a.books)-1 {
+		t.Fatalf("window did not refresh: %v types, %d unclassified", a.byID[duneID].BookTypeIDs, a.counts.Uncategorized)
+	}
 	// Read only says so, and Allow changes ends it.
 	a.settings.MCP.ReadOnly = true
 	a.applyMCP()
@@ -122,7 +152,7 @@ func TestAgentsPopoverAndMCPSettings(t *testing.T) {
 	if a.agentsOpen || !a.settingsOpen || a.section != sectionMCP {
 		t.Fatalf("open %v, settings %v %v", a.agentsOpen, a.settingsOpen, a.section)
 	}
-	for _, s := range []string{"Let agents edit, add and remove books", "Connect an agent", "Run it in a terminal.", "Tools", "Agents can use 21 of 21", "search_books", "find_metadata", "Move books to the Trash."} {
+	for _, s := range []string{"Let agents edit, add and remove books", "Connect an agent", "Run it in a terminal.", "Tools", "Agents can use 33 of 33", "get_library_context", "search_books", "list_book_types", locales.McpToolListBookTypes(), "find_metadata", "Move books to the Trash.", "preview_book_updates", "scan_duplicate_formats", "list_import_batches", "get_import_batch", "convert_book", "get_conversion_job", "cancel_conversion_job", "list_transfer_targets", "send_books", "get_transfer_status"} {
 		if !tt.HasText(s) {
 			t.Fatalf("Settings › MCP misses %q: %q", s, tt.Texts())
 		}
@@ -161,6 +191,48 @@ func TestAgentsPopoverAndMCPSettings(t *testing.T) {
 	if !tt.HasText(locales.McpHintQwenCode()) || !strings.Contains(contents, `"httpUrl"`) ||
 		!strings.Contains(contents, "Bearer "+strings.Repeat("•", 16)) || strings.Contains(contents, a.mcpToken()) {
 		t.Fatal("Qwen Code did not show its hint and HTTP configuration with the token masked")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, client := range []struct {
+		name, hint, configField string
+	}{
+		{"Codex", locales.McpHintCodex(), "http_headers = { Authorization"},
+		{"ZCode", locales.McpHintZCode(), `"type": "http"`},
+		{locales.McpClientDoubaoWork(), locales.McpHintDoubaoWork(), exe},
+		{locales.McpClientQwenWork(), locales.McpHintQwenWork(), `"type": "streamable-http"`},
+		{locales.McpClientQwen(), locales.McpHintQwen(), `"type": "streamable-http"`},
+		{"WorkBuddy", locales.McpHintWorkBuddy(), `"command":`},
+	} {
+		if err := tt.Click(locales.McpAgentsHeading()); err != nil {
+			t.Fatal(err)
+		}
+		snippets := a.mcpSnippets()
+		target := slices.IndexFunc(snippets, func(s mcpSnippet) bool { return s.Client == client.name })
+		if target < 0 {
+			t.Fatalf("missing %s preset", client.name)
+		}
+		// The popup scrolls to the keyboard highlight for choices below the fold.
+		if offset := target - a.mcpTab; offset < 0 {
+			for range -offset {
+				tt.Key(0, ui.KeyUp)
+			}
+		} else {
+			for range offset {
+				tt.Key(0, ui.KeyDown)
+			}
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if a.mcpTab != target {
+			t.Fatalf("selected %s, want %s", snippets[a.mcpTab].Client, client.name)
+		}
+		preview := strings.Join(tt.Texts(), "\n")
+		if !tt.HasText(client.hint) || !strings.Contains(preview, client.configField) || strings.Contains(preview, a.mcpToken()) {
+			t.Errorf("%s did not show its hint and the expected configuration preview", client.name)
+		}
 	}
 	old := a.mcpToken()
 	if err := tt.Click("New token"); err != nil {

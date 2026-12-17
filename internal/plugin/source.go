@@ -89,6 +89,8 @@ type Result struct {
 	URL     string   `json:"url,omitempty"`
 	Fields  []Field  `json:"fields,omitempty"`
 	Formats []Format `json:"formats"`
+	// BookStatus is display metadata from an OPDS catalog.
+	BookStatus string `json:"-"`
 	// Extra is the plugin's own, handed back to it unchanged by resolve.
 	Extra json.RawMessage `json:"extra,omitempty"`
 }

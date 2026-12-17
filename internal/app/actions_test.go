@@ -231,6 +231,20 @@ func TestActionFormDialog(t *testing.T) {
 	}
 }
 
+func TestActionFormBookRemovedWhileOpen(t *testing.T) {
+	a := newTestApp(t)
+	book := &formBook{lib: a.lib, id: bookID(t, a, "Dune"), title: "Dune", author: "Frank Herbert"}
+	if err := a.lib.RemoveBooks([]int64{book.id}, nil); err != nil {
+		t.Fatal(err)
+	}
+	a.reload(nil)
+	tt := ui.NewTester(func(c *ui.Context) { a.formBookStrip(c, book) }, 600, 240)
+	tt.Frame()
+	if a.byID[book.id] != nil || !tt.HasText(book.title) || !tt.HasText(book.author) {
+		t.Fatalf("removed book's summary was lost: %q", tt.Texts())
+	}
+}
+
 // TestActionChanges writes a plugin's changes at once when it may change
 // books, with Undo, and shows them first when it may only read.
 func TestActionChanges(t *testing.T) {

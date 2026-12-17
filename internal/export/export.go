@@ -103,7 +103,7 @@ func Plan(dir string, books []Book, o Options) (items []Item, missing []string) 
 			_, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p)))
 			return err == nil
 		}
-		free := func(p string) bool { return !taken[strings.ToLower(p)] && (o.Policy != KeepBoth || !exists(p)) }
+		free := func(p string) bool { return !taken[strings.ToLower(p)] && !exists(p) }
 		if !taken[strings.ToLower(it.Path)] && exists(it.Path) {
 			switch o.Policy {
 			case Replace:
@@ -252,11 +252,12 @@ func write(ctx context.Context, dst string, it Item) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	part := filepath.Join(filepath.Dir(dst), ".dalibre-"+filepath.Base(dst)+".part")
-	out, err := os.Create(part)
+	out, err := os.CreateTemp(filepath.Dir(dst), ".dalibre-export-*.part")
 	if err != nil {
 		return err
 	}
+	part := out.Name()
+	defer os.Remove(part)
 	if it.data != nil {
 		_, err = out.Write(it.data())
 	} else {
@@ -269,13 +270,23 @@ func write(ctx context.Context, dst string, it Item) error {
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil {
-		err = os.Rename(part, dst)
-	}
 	if err != nil {
-		os.Remove(part)
+		return err
 	}
-	return err
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if it.Note != Replaces {
+		// The destination may have appeared since the preview, including
+		// while the file was being copied. Only an explicit replacement
+		// permits writing over an existing destination.
+		if _, err := os.Lstat(dst); err == nil {
+			return &os.PathError{Op: "export", Path: dst, Err: os.ErrExist}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return os.Rename(part, dst)
 }
 
 // readerCtx stops a copy when ctx is done.

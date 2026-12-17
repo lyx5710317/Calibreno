@@ -51,8 +51,3 @@ export function strings(code: string): Strings {
 export function locale(code: string): Locale {
   return locales.find((l) => l.code === code) ?? defaultLocale;
 }
-
-/** Fills "{name}" placeholders. */
-export function fmt(text: string, vars: Record<string, string | number>): string {
-  return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
-}

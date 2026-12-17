@@ -2,6 +2,7 @@ package bookconvert
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -35,6 +36,20 @@ type PDFWorkspaceSummary struct {
 	ReviewPages []int
 }
 
+// PDFRecognition selects the page records compatible with a conversion request.
+type PDFRecognition struct {
+	Layout, Language string
+	ForceOCR         bool
+}
+
+func (r Request) PDFRecognition() PDFRecognition {
+	return PDFRecognition{
+		Layout:   cmp.Or(r.SourceLayout, "horizontal"),
+		Language: cmp.Or(r.PDFLanguage, "auto"),
+		ForceOCR: r.OCR,
+	}
+}
+
 // PDFPage is a page's saved text and its optional cached original image.
 // An invalid image does not prevent access to the recognized text.
 type PDFPage struct {
@@ -42,6 +57,7 @@ type PDFPage struct {
 	Available     bool
 	Text          string
 	OCR           bool
+	AI            bool
 	Warning       string
 	LowConfidence []string
 	Preview       image.Image
@@ -57,7 +73,10 @@ func pdfDocumentRoot(workspace string) (*os.Root, error) {
 
 // ReadPDFWorkspace reads the same checkpoints that PDF conversion uses to
 // resume. It treats missing and unreadable page records as needing review.
-func ReadPDFWorkspace(ctx context.Context, workspace string) (PDFWorkspaceSummary, error) {
+func ReadPDFWorkspace(ctx context.Context, workspace string, recognition PDFRecognition) (PDFWorkspaceSummary, error) {
+	if err := ctx.Err(); err != nil {
+		return PDFWorkspaceSummary{}, err
+	}
 	root, err := pdfDocumentRoot(workspace)
 	if err != nil {
 		return PDFWorkspaceSummary{}, err
@@ -90,10 +109,11 @@ func ReadPDFWorkspace(ctx context.Context, workspace string) (PDFWorkspaceSummar
 		if bytesRead > pdfMaxReviewRead {
 			return PDFWorkspaceSummary{}, errors.New("PDF workspace records exceed the review size limit")
 		}
-		if err == nil {
+		compatible := err == nil && record.matches(recognition)
+		if compatible {
 			summary.Saved = append(summary.Saved, page)
 		}
-		if err != nil || record.needsReview() {
+		if !compatible || record.needsReview() {
 			summary.ReviewPages = append(summary.ReviewPages, page)
 		}
 	}
@@ -102,7 +122,7 @@ func ReadPDFWorkspace(ctx context.Context, workspace string) (PDFWorkspaceSummar
 
 // ReadPDFPage reads both sides of the review. When the text record is
 // invalid, the partially populated result can still hold the original image.
-func ReadPDFPage(workspace string, page, total int) (PDFPage, error) {
+func ReadPDFPage(workspace string, page, total int, recognition PDFRecognition) (PDFPage, error) {
 	result := PDFPage{Number: page}
 	if total < 1 || total > pdfMaxPages || page < 1 || page > total {
 		return result, errors.New("PDF page is outside the document")
@@ -123,7 +143,11 @@ func ReadPDFPage(workspace string, page, total int) (PDFPage, error) {
 	if err != nil {
 		return result, err
 	}
+	if !record.matches(recognition) {
+		return result, nil
+	}
 	result.Available = true
+	result.AI = record.AI == "recognized"
 	result.Text, result.OCR, result.Warning, result.LowConfidence = *record.Text, *record.OCR, record.Warning, record.LowConfidence
 	return result, nil
 }
@@ -140,6 +164,10 @@ type pdfPageRecord struct {
 	Warning       string   `json:"warning"`
 	LowConfidence []string `json:"lowConfidence"`
 	AI            string   `json:"ai"`
+}
+
+func (record pdfPageRecord) matches(recognition PDFRecognition) bool {
+	return record.Layout == recognition.Layout && record.Language == recognition.Language && *record.ForceOCR == recognition.ForceOCR
 }
 
 func (record pdfPageRecord) needsReview() bool {

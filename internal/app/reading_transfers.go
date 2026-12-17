@@ -18,13 +18,12 @@ import (
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/boox"
 	"dalibre/internal/calibre"
-	"dalibre/internal/weread"
+	"dalibre/internal/taskhistory"
 )
 
 type readingTransfers struct {
-	booxEdit  booxSettingsState
-	sending   bool
-	preparing bool
+	booxEdit booxSettingsState
+	sending  bool
 
 	probe    func(context.Context, string) (string, error)
 	send     func(context.Context, string, string, string, string) (boox.Outcome, error)
@@ -139,7 +138,22 @@ func formatForBOOX(formats []string, preferred string) string {
 	return ""
 }
 
+func booxFileName(book *calibre.Book, format, original string) string {
+	name := book.Title
+	if len(book.Authors) > 0 {
+		name += " - " + book.Authors[0]
+	}
+	if name = calibre.SafeFileName(name, 100); name == "" {
+		return filepath.Base(original)
+	}
+	return name + "." + strings.ToLower(format)
+}
+
 func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
+	a.sendBooksToBOOXAttempt(ids, preferred, "")
+}
+
+func (a *App) sendBooksToBOOXAttempt(ids []int64, preferred, previous string) {
 	lib, t := a.lib, &a.readingTransfers
 	if a.settings.BOOXAddress == "" {
 		a.openTransferSettings(transferBOOX)
@@ -164,6 +178,11 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 	if len(books) == 0 {
 		return
 	}
+	history, err := a.beginTransferHistory(lib, "boox", transferTargetID(address), "BOOXDrop", "desktop", previous, transferHistoryItems(books))
+	if err != nil {
+		a.toastError(err)
+		return
+	}
 	send := t.send
 	ctx, cancel := context.WithCancel(context.Background())
 	t.sending = true
@@ -186,20 +205,13 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 			format := formatForBOOX(b.Formats, preferred)
 			if format == "" {
 				noFormat = append(noFormat, b.Title)
+				history.finish(i, taskhistory.Failed, "", "", "no_format")
 			} else if original, file, err := libraryFormatPaths(lib, b, format); err != nil {
 				failures = append(failures, failure{title: b.Title, err: err})
-			} else {
-				name := b.Title
-				if len(b.Authors) > 0 {
-					name += " - " + b.Authors[0]
-				}
-				name = calibre.SafeFileName(name, 100)
-				if name == "" {
-					name = filepath.Base(original)
-				} else {
-					name += "." + strings.ToLower(format)
-				}
-				outcome, err := send(ctx, address, format, name, file)
+				history.finish(i, taskhistory.Failed, format, format, "unreadable")
+			} else if history.sending(i, file, format, format) {
+				outcome, err := send(ctx, address, format, booxFileName(b, format, original), file)
+				history.complete(i, booxHistoryResult(outcome, err, format))
 				switch {
 				case errors.Is(err, context.Canceled):
 					pending = len(books) - i
@@ -219,6 +231,7 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 			}
 			a.post(func() { a.busyDone = i + 1 })
 		}
+		history.finishRemaining(ctx.Err() != nil)
 		a.post(func() {
 			t.sending = false
 			a.busy, a.busyDone, a.busyTotal, a.busyStop = "", 0, 0, nil
@@ -252,6 +265,21 @@ func (a *App) sendBooksToBOOX(ids []int64, preferred string) {
 			}
 		})
 	})
+}
+
+func booxHistoryError(err error) string {
+	switch {
+	case errors.Is(err, boox.ErrRejected):
+		return "rejected"
+	case errors.Is(err, boox.ErrFileChanged), errors.Is(err, boox.ErrBadFileName):
+		return "unreadable"
+	case errors.Is(err, boox.ErrUnsupportedFormat):
+		return "no_format"
+	case errors.Is(err, boox.ErrIncompatible), errors.Is(err, boox.ErrAddress), errors.Is(err, boox.ErrDisconnected), errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		return "connection"
+	default:
+		return "transfer"
+	}
 }
 
 func booxMessage(err error) string {
@@ -314,43 +342,4 @@ func sourceForWeRead(formats []string) string {
 		}
 	}
 	return ""
-}
-
-func (a *App) prepareWeRead(b *calibre.Book) {
-	lib, t := a.lib, &a.readingTransfers
-	if lib == nil || a.busy != "" || a.loading || t.preparing {
-		return
-	}
-	if !slices.Contains(b.Formats, "EPUB") {
-		if source := sourceForWeRead(b.Formats); source != "" && a.conversionEnabled() {
-			a.openBookConversion(b, source)
-		}
-		a.toast("%s", locales.WeReadNeedsEPUB())
-		return
-	}
-	t.preparing = true
-	open, reveal, copyPath := t.openURL, t.reveal, t.copyPath
-	a.run(func() {
-		file, _, err := libraryFormatPaths(lib, b, "EPUB")
-		if err == nil {
-			err = weread.Handoff(file, open, reveal)
-		}
-		a.post(func() {
-			t.preparing = false
-			if err != nil {
-				a.toastErrorSummary(locales.WeReadOpenFailed(), err)
-				return
-			}
-			a.toasts = append(a.toasts, toastMsg{
-				text: locales.WeReadOpened(), action: locales.WeReadCopyPath(),
-				onAction: func() {
-					if err := copyPath(file); err != nil {
-						a.toastErrorSummary(locales.WeReadCopyPath(), err)
-						return
-					}
-					a.toast("%s", locales.WeReadCopiedPath())
-				},
-			})
-		})
-	})
 }

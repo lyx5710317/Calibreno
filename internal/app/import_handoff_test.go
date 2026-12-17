@@ -79,6 +79,25 @@ func readTestReceipt(t *testing.T, inbox string, message localhandoff.Manifest) 
 	return receipt
 }
 
+func TestZlibraryReceiptRejectsInvalidSavedBatch(t *testing.T) {
+	a := newTestApp(t)
+	inbox := t.TempDir()
+	message := publishTestHandoff(t, inbox, "broken.txt", "some bytes", "")
+	record := batch.New(a.batchKey, "Import")
+	record.Handoff = &batch.Handoff{Inbox: inbox, Manifest: message}
+	if err := a.batchStore.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	packet, err := localhandoff.LockPacket(inbox, message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer packet.Close()
+	if err := a.writeHandoffReceipt(packet, record); err == nil {
+		t.Fatal("published a receipt from a malformed batch")
+	}
+}
+
 func TestZlibraryInboxImportsRecoversAndStaysBoundToTheFirstLibrary(t *testing.T) {
 	a := newTestApp(t)
 	inbox := t.TempDir()

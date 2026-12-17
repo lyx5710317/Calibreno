@@ -102,14 +102,17 @@ func (h *testHost) Trash() func(string) error { return nil }
 
 func (h *testHost) BookSources(context.Context) []*plugin.Plugin     { return h.sources }
 func (h *testHost) MetadataSources(context.Context) []*plugin.Plugin { return nil }
-func (h *testHost) Download(ctx context.Context, p *plugin.Plugin, r plugin.Result, format string) (int64, error) {
+func (h *testHost) Download(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, r plugin.Result, format string, beforeImport func() error) (int64, error) {
 	dir := os.TempDir()
 	file, err := p.Download(ctx, r, format, dir, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer os.Remove(file)
-	return h.lib.ImportWith(file, calibre.Metadata{Title: r.Title, Authors: r.Authors}, nil)
+	if err := beforeImport(); err != nil {
+		return 0, err
+	}
+	return lib.ImportWith(file, calibre.Metadata{Title: r.Title, Authors: r.Authors}, nil)
 }
 
 func testLibrary(t *testing.T) *calibre.Library {
@@ -194,7 +197,7 @@ func TestReadTools(t *testing.T) {
 	s := New(&testHost{lib: lib}, "test", false)
 	cs := connect(t, s)
 
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets preview_book_updates scan_duplicate_formats search_books" {
 		t.Fatalf("read-only tools: %s", got)
 	}
 	for tool, _ := range cs.Tools(context.Background(), nil) {
@@ -237,11 +240,11 @@ func TestReadTools(t *testing.T) {
 
 	// Write tools appear when changes are allowed.
 	s.SetAllowChanges(true)
-	if n := len(toolNames(t, cs)); n != 21 {
+	if n := len(toolNames(t, cs)); n != 25 {
 		t.Errorf("with changes: %d tools", n)
 	}
 	s.SetAllowChanges(false)
-	if n := len(toolNames(t, cs)); n != 3 {
+	if n := len(toolNames(t, cs)); n != 7 {
 		t.Errorf("read-only again: %d tools", n)
 	}
 }
@@ -250,6 +253,10 @@ func TestNoLibrary(t *testing.T) {
 	cs := connect(t, New(&testHost{}, "test", true))
 	if msg := call(t, cs, "search_books", map[string]any{}, nil); msg != errNoLibrary.Error() {
 		t.Errorf("no library: %q", msg)
+	}
+	var info libraryContext
+	if msg := call(t, cs, "get_library_context", noIn{}, &info); msg != "" || info.LibraryOpen || info.LibraryID != "" {
+		t.Fatalf("empty context: %+v; %s", info, msg)
 	}
 }
 
@@ -359,7 +366,9 @@ func TestCheckFile(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, size int) string {
 		p := filepath.Join(dir, name)
-		os.WriteFile(p, make([]byte, size), 0o644)
+		if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		return p
 	}
 	books, _ := lib.Books()
@@ -393,11 +402,11 @@ func TestCheckFile(t *testing.T) {
 			t.Errorf("symlink into the library: %v", err)
 		}
 	})
-	big := filepath.Join(dir, "big.epub")
-	f, _ := os.Create(big)
-	f.Truncate(MaxFileSize + 1) // sparse
-	f.Close()
-	if err := checkFile(lib, big); err == nil || !strings.Contains(err.Error(), "over") {
+	// Truncating a file to this size can allocate gigabytes on Windows.
+	if err := checkImportSize("limit.epub", MaxFileSize); err != nil {
+		t.Errorf("file at size limit: %v", err)
+	}
+	if err := checkImportSize("big.epub", MaxFileSize+1); err == nil || !strings.Contains(err.Error(), "over") {
 		t.Errorf("big file: %v", err)
 	}
 }
@@ -445,8 +454,128 @@ func TestSourceTools(t *testing.T) {
 	if err != nil || b.Title != "Middlemarch" || do.Format != "EPUB" {
 		t.Fatalf("downloaded %+v: %v", b, err)
 	}
+	h.sources[0] = plugin.NewNative(m, oneBook{files.URL + "/replacement.epub"}, plugin.Options{})
+	if msg := call(t, cs, "download_book", map[string]any{"source": "test.books", "id": "1"}, nil); !strings.Contains(msg, "source changed") {
+		t.Fatalf("download from cached result after catalog edit: %q", msg)
+	}
+	call(t, cs, "find_books", map[string]any{"query": "middlemarch"}, &fo)
+	if msg := call(t, cs, "download_book", map[string]any{"source": "test.books", "id": "1"}, &do); msg != "" {
+		t.Fatalf("download after refreshing search: %s", msg)
+	}
 	if msg := call(t, cs, "find_books", map[string]any{"query": "x", "source": "nope"}, nil); !strings.Contains(msg, `no source "nope"`) {
 		t.Errorf("unknown source: %q", msg)
+	}
+}
+
+type switchingSourceHost struct {
+	testHost
+	next       *calibre.Library
+	downloaded bool
+}
+
+func (h *switchingSourceHost) BookSources(context.Context) []*plugin.Plugin {
+	h.lib = h.next
+	return h.sources
+}
+
+func (h *switchingSourceHost) Download(context.Context, *calibre.Library, *plugin.Plugin, plugin.Result, string, func() error) (int64, error) {
+	h.downloaded = true
+	return 1, nil
+}
+
+func TestSourceWriteGrantDoesNotSurvivePermissionToggle(t *testing.T) {
+	lib := testLibrary(t)
+	h := &testHost{lib: lib}
+	s := New(h, "test", true)
+	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		s.SetAllowChanges(false)
+		s.SetAllowChanges(true)
+		w.Header().Set("Content-Type", "application/epub+zip")
+		_, _ = w.Write([]byte("an epub"))
+	}))
+	defer files.Close()
+	m := &plugin.Manifest{ID: "test.books", Name: "Books", Capabilities: plugin.Capabilities{BookSource: &plugin.BookSource{}},
+		Permissions: plugin.Permissions{Hosts: []string{"*"}, LocalNetwork: true}}
+	h.sources = []*plugin.Plugin{plugin.NewNative(m, oneBook{files.URL + "/book.epub"}, plugin.Options{})}
+	if _, _, err := s.findBooks(t.Context(), nil, findIn{Query: "middlemarch"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.downloadBook(t.Context(), nil, downloadIn{Source: m.ID, ID: "1"}); !errors.Is(err, errReadOnly) {
+		t.Fatalf("download crossed a permission toggle: %v", err)
+	}
+	if books, err := lib.Books(); err != nil || len(books) != 3 {
+		t.Fatalf("download was imported: %d books, %v", len(books), err)
+	}
+}
+
+func TestSourceDownloadRejectsLibrarySwitchDuringPreparation(t *testing.T) {
+	m := &plugin.Manifest{ID: "test.books", Name: "Books", Capabilities: plugin.Capabilities{BookSource: &plugin.BookSource{}}}
+	p := plugin.NewNative(m, oneBook{}, plugin.Options{})
+	h := &switchingSourceHost{
+		testHost: testHost{lib: testLibrary(t), sources: []*plugin.Plugin{p}},
+		next:     testLibrary(t),
+	}
+	s := New(h, "test", true)
+	s.found["test.books\x001"] = sourceResult{source: p, result: plugin.Result{ID: "1", Title: "Middlemarch", Formats: []plugin.Format{{Format: "EPUB"}}}}
+	_, _, err := s.downloadBook(context.Background(), nil, downloadIn{Source: "test.books", ID: "1"})
+	if err == nil || !strings.Contains(err.Error(), "open library changed") || h.downloaded {
+		t.Fatalf("download after library switch = %v, host download called = %v", err, h.downloaded)
+	}
+}
+
+type switchingImportHost struct {
+	testHost
+	next    *calibre.Library
+	addedTo *calibre.Library
+}
+
+func (h *switchingImportHost) ProcessImport(_ context.Context, file string) (string, func(), []error) {
+	// Switch after the import commits and before the event is dispatched.
+	return file, func() { h.lib = h.next }, nil
+}
+
+func (h *switchingImportHost) Added(_ context.Context, lib *calibre.Library, _ int64, _ string, _ bool) {
+	h.addedTo = lib
+}
+
+func (*switchingImportHost) FormatRemoved(context.Context, *calibre.Library, int64, string) {}
+
+func TestImportEventKeepsOriginalLibraryAfterSwitch(t *testing.T) {
+	original := testLibrary(t)
+	h := &switchingImportHost{testHost: testHost{lib: original}, next: testLibrary(t)}
+	s := New(h, "test", true)
+	path := filepath.Join(t.TempDir(), "New Book.epub")
+	if err := os.WriteFile(path, []byte("new book"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out, err := s.addBooks(t.Context(), nil, addBooksIn{Paths: []string{path}})
+	if err != nil || len(out.Added) != 1 {
+		t.Fatalf("import = %+v, %v", out, err)
+	}
+	if h.lib != h.next || h.addedTo != original {
+		t.Fatal("the import event was not addressed to the library that received the book")
+	}
+}
+
+func TestCoverWriteGrantDoesNotSurvivePermissionToggle(t *testing.T) {
+	lib := testLibrary(t)
+	s := New(&testHost{lib: lib}, "test", true)
+	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		s.SetAllowChanges(false)
+		s.SetAllowChanges(true)
+		_, _ = w.Write([]byte{0xff, 0xd8, 0xff, 0xe0, 0, 0})
+	}))
+	defer files.Close()
+	books, err := lib.Books()
+	if err != nil || len(books) == 0 {
+		t.Fatalf("test library: %v, %v", books, err)
+	}
+	book := books[0]
+	if _, _, err := s.setCover(t.Context(), nil, coverIn{ID: book.ID, URL: files.URL}); !errors.Is(err, errReadOnly) {
+		t.Fatalf("cover download crossed a permission toggle: %v", err)
+	}
+	if _, err := os.Stat(lib.CoverPath(book)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cover was written: %v", err)
 	}
 }
 
@@ -503,7 +632,9 @@ func TestHTTP(t *testing.T) {
 
 func TestBridge(t *testing.T) {
 	lib := testLibrary(t)
-	s := New(&testHost{lib: lib}, "test", true)
+	host := &desktopTestHost{}
+	host.lib = lib
+	s := New(host, "test", true)
 	s.SetToken("secret")
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
@@ -532,7 +663,7 @@ func TestBridge(t *testing.T) {
 
 	// The app runs: every tool, and the app sees who called.
 	cs := bridge(srv.URL+Path, "secret", "")
-	if n := len(toolNames(t, cs)); n != 21 {
+	if n := len(toolNames(t, cs)); n != 33 {
 		t.Errorf("through the app: %d tools", n)
 	}
 	var sr searchOut
@@ -540,13 +671,19 @@ func TestBridge(t *testing.T) {
 	if sr.Total != 1 {
 		t.Fatalf("search through the app: %+v", sr)
 	}
+	var up updateOut
+	if msg := call(t, cs, "update_books", map[string]any{
+		"ids": []int64{sr.Books[0].ID}, "library_id": lib.UUID(), "patch": map[string]any{"add_book_type_ids": []string{"fiction"}},
+	}, &up); msg != "" || len(up.Updated) != 1 || len(up.Failed) != 0 {
+		t.Fatalf("classify through the app: %+v, %s", up, msg)
+	}
 	if name, when := s.LastUse(); name != "claude-code" || when.IsZero() {
 		t.Errorf("last use: %q %v", name, when)
 	}
 	s.SetAllowChanges(false)
 	until := time.Now().Add(connectTimeout)
 	for {
-		if names := toolNames(t, cs); len(names) == len(readTools) {
+		if names := toolNames(t, cs); len(names) == len(readTools)+len(Tools(ImportGroup)) {
 			break
 		} else if time.Now().After(until) {
 			t.Fatalf("bridge stayed writable after read-only change: %v", names)
@@ -558,17 +695,29 @@ func TestBridge(t *testing.T) {
 	srv.CloseClientConnections()
 	srv.Close()
 	cs = bridge(srv.URL+Path, "secret", lib.Root)
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets preview_book_updates scan_duplicate_formats search_books" {
 		t.Errorf("without the app: %s", got)
+	}
+	var info libraryContext
+	if msg := call(t, cs, "get_library_context", map[string]any{}, &info); msg != "" || !info.LibraryOpen ||
+		info.LibraryID != lib.UUID() || info.AllowsChanges || info.Conversion.Available {
+		t.Fatalf("context from the offline bridge: %+v, %s", info, msg)
 	}
 	call(t, cs, "search_books", map[string]any{"query": "earthsea"}, &sr)
 	if sr.Total != 1 {
 		t.Fatalf("search without the app: %+v", sr)
 	}
+	var types bookTypesOut
+	if msg := call(t, cs, "list_book_types", map[string]any{}, &types); msg != "" || !slices.ContainsFunc(types.BookTypes, func(typ calibre.BookType) bool { return typ.ID == "fiction" }) {
+		t.Fatalf("book types without the app: %+v, %s", types, msg)
+	}
+	if msg := call(t, cs, "search_books", map[string]any{"book_type_id": "fiction"}, &sr); msg != "" || sr.Total != 1 || sr.Books[0].Title != "Emma" || !slices.Equal(sr.Books[0].BookTypeIDs, []string{"fiction"}) {
+		t.Fatalf("book type search without the app: %+v, %s", sr, msg)
+	}
 
 	// The desktop service is disabled: stdio goes straight to the saved library.
 	cs = bridge("", "old-token", lib.Root)
-	if got := strings.Join(toolNames(t, cs), " "); got != "get_book list_facets search_books" {
+	if got := strings.Join(toolNames(t, cs), " "); got != "get_book get_library_context list_book_types list_facets preview_book_updates scan_duplicate_formats search_books" {
 		t.Errorf("desktop service disabled: %s", got)
 	}
 }
@@ -623,9 +772,11 @@ func TestBridgeConnectionErrors(t *testing.T) {
 
 // TestToolGroups checks that Settings' lists name every tool there is.
 func TestToolGroups(t *testing.T) {
-	s := New(&testHost{lib: testLibrary(t)}, "test", true)
+	host := &desktopTestHost{}
+	host.lib = testLibrary(t)
+	s := New(host, "test", true)
 	var all []string
-	for _, g := range []Group{ReadGroup, ChangeGroup, SourceGroup, PluginGroup} {
+	for _, g := range []Group{ReadGroup, ImportGroup, ChangeGroup, SourceGroup, PluginGroup, ConversionGroup, TransferGroup} {
 		all = append(all, Tools(g)...)
 	}
 	slices.Sort(all)

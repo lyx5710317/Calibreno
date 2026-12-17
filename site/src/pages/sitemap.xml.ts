@@ -4,6 +4,7 @@ import { defaultLocale, locales } from "../i18n";
 import { href, slugOf } from "../lib/docs-nav";
 
 export const GET: APIRoute = async ({ site }) => {
+  if (!site) return new Response(null, { status: 404 });
   const docs = await getCollection("docs");
   const abs = (p: string) => new URL(p, site).href;
   // Each language of the landing page lists all of them, itself included.

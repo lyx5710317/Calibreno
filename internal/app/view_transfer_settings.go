@@ -13,7 +13,6 @@ import (
 	"dalibre/internal/app/widgets"
 	"dalibre/internal/device"
 	"dalibre/internal/device/kindle"
-	"dalibre/internal/weread"
 )
 
 type transferTarget int
@@ -110,19 +109,6 @@ func (a *App) kindleUSBSettings(c *ui.Context) {
 			for _, d := range a.devices() {
 				if d.Info().Kind == "kindle" {
 					widgets.ButtonSized(c.Key(d.Info().ID), widgets.Secondary, icons.Tablet, locales.ClipsDevice(d.Info().Name), theme.ControlS).Disabled(a.dev.busy != "" || a.busy != "").OnClick(func() { a.openClips(d) })
-				}
-			}
-		})
-	})
-}
-
-func (a *App) weReadSettingsPane(c *ui.Context) {
-	pane(c, func() {
-		ui.Column(c).Gap(theme.Space12).AlignItems(ui.Start).Children(func() {
-			heading(c, locales.TransferWeRead(), locales.TransferWeReadHelp())
-			if widgets.ButtonSized(c, widgets.Secondary, icons.External, locales.TransferWeReadOpen(), theme.ControlS).Clicked() {
-				if err := a.readingTransfers.openURL(weread.UploadPage); err != nil {
-					a.toastErrorSummary(locales.TransferWeReadOpenFailed(), err)
 				}
 			}
 		})

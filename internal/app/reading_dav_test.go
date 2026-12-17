@@ -131,7 +131,7 @@ func TestReadingDavFlow(t *testing.T) {
 	}
 	mu.Unlock()
 	local.Fraction = 0.49
-	r.state.Position = &local
+	r.state.Progress = &local.Fraction
 	if err := a.readers.store.Save(key, local); err != nil {
 		t.Fatal(err)
 	}

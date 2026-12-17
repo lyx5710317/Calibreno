@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"dalibre/cmd/dalibre/locales"
+	"dalibre/internal/aimemory"
 	"dalibre/internal/app/icons"
 	"dalibre/internal/batch"
 	"dalibre/internal/bookconvert"
@@ -27,6 +28,7 @@ import (
 	"dalibre/internal/localhandoff"
 	"dalibre/internal/plugin"
 	"dalibre/internal/settings"
+	"dalibre/internal/taskhistory"
 )
 
 // App is the state the window shows. Every widgets.Field is read and written on
@@ -52,7 +54,10 @@ type App struct {
 	backups         *backupDialog
 	clips           *clipDialog
 
-	settings *settings.Settings
+	settings      *settings.Settings
+	aiMemory      *aimemory.Store
+	aiMemoryView  aiMemoryView
+	aiMemoryGrant atomic.Pointer[string] // current library authorized for MCP
 
 	lib     *calibre.Library
 	libID   string // lib's id, as in its book links
@@ -64,8 +69,9 @@ type App struct {
 	links []string
 	// loadingRoot is the library being opened; loadGen tells an open the
 	// user cancelled from the current one.
-	loadingRoot string
-	loadGen     int
+	loadingRoot        string
+	loadGen            int
+	libraryOpenWaiting bool // the requested library can open after pending book edits
 	// loadErr says why the last library didn't open, loadErrDetail what to
 	// do about it; the welcome screen shows them.
 	loadErr, loadErrDetail func() string
@@ -73,10 +79,15 @@ type App struct {
 	imports                []importRequest
 	batchKey               string
 	batchStore             *batch.Store
+	batchRecovery          batchRecoveryView
 	batch                  batchView
 	books                  []*calibre.Book
 	byID                   map[int64]*calibre.Book
+	ratingChanges          bookFieldChanges[int]
+	statusChanges          bookFieldChanges[calibre.BookStatus]
+	reloading              *libraryReload
 	counts                 catalog.Counts
+	bookTypes              []calibre.BookType
 	version                int // bumps when books change, to recompute shown
 	booksTime              time.Time
 
@@ -98,6 +109,8 @@ type App struct {
 	// tableLayout is the column layout table was last given.
 	tableLayout ui.TableLayout
 	sectionsOn  map[string]bool
+	// detailPanelOverride is the window's temporary visibility choice, if any.
+	detailPanelOverride *bool
 	// savingSettings is set while saveSettingsSoon waits to save.
 	savingSettings bool
 
@@ -106,12 +119,17 @@ type App struct {
 	covers     *coverCache
 
 	// dialogs
-	editOpen   bool
-	edit       editState
-	fetch      fetchState // the Edit metadata dialog's Fetch metadata step
-	deleteOpen bool
-	deleteIDs  []int64
-	jobsOpen   bool
+	editOpen        bool
+	edit            editState
+	fetch           fetchState // the Edit metadata dialog's Fetch metadata step
+	deleteOpen      bool
+	deleteIDs       []int64
+	jobsOpen        bool
+	taskHistory     *taskhistory.Store
+	taskHistoryView taskHistoryView
+	health          libraryHealthState
+	healthOpen      bool
+	healthFilter    healthFilter
 	// sharingOpen shows the Sharing popover, agentsOpen the AI agents one.
 	sharingOpen, agentsOpen bool
 	// agentsCall is the call whose arguments the AI agents popover shows.
@@ -122,8 +140,9 @@ type App struct {
 	agentIcons map[string]ui.ImageSource
 	// pickerOpen is which filter's picker is open, by kind; pickerQuery
 	// narrows its list.
-	pickerOpen  [catalog.ByLanguage + 1]bool
-	pickerQuery string
+	pickerOpen        [catalog.ByBookStatus + 1]bool
+	pickerQuery       string
+	tagPickerExpanded map[string]bool
 
 	// plugins
 	pluginDir string // "" loads none, as tests do
@@ -172,6 +191,7 @@ type App struct {
 
 	// settingsOpen shows the Settings window, on section.
 	settingsOpen bool
+	pdfAIEdit    pdfAIEdit
 	section      settingsSection
 	diagnostics  diagnostics
 	transferTab  transferTarget
@@ -186,14 +206,18 @@ type App struct {
 	// emailTestState is Settings › Email's last test email.
 	emailTestState   emailTest
 	readingTransfers readingTransfers
+	weRead           weReadState
+	mcpTransfers     mcpTransferState
 
 	// OPDS: the catalogs' sources, what checking each found (by catalog
 	// id), the catalog page, and the server sharing the library.
-	catalogs      []*plugin.Plugin
-	catalogStatus map[string]*catalogStatus
-	cp            catalogPage
-	share         *shareState
-	libShared     atomic.Pointer[calibre.Library]
+	catalogs              []*plugin.Plugin
+	catalogStatus         map[string]*catalogStatus
+	catalogLoadGeneration uint64
+	dirtyCatalogs         map[string]bool
+	cp                    catalogPage
+	share                 *shareState
+	libShared             atomic.Pointer[calibre.Library]
 	// mcpSrv is the server serving the library to the user's agents.
 	mcpSrv *mcpState
 	// device is the wireless connection readers connect to.
@@ -234,14 +258,11 @@ type App struct {
 	conversion       *conversionSession
 	conversionHome   string
 	conversionEngine bookconvert.Engine
-	// editors are the book editor windows open, by book; editorToasts
-	// the messages waiting for theirs.
-	editors      map[int64]*bookEditor
-	editorToasts map[int64][]toastMsg
-	readers      appReaders
-	searchFocus  ui.Handle
-	mainBox      ui.Handle // the middle column, measured to fit the toolbar
-	gridBox      ui.Handle // the Marketplace's grid, measured to fit its cards
+	editors          map[bookEditorKey]*bookEditor
+	readers          appReaders
+	searchFocus      ui.Handle
+	mainBox          ui.Handle // the middle column, measured to fit the toolbar
+	gridBox          ui.Handle // the Marketplace's grid, measured to fit its cards
 }
 
 type toastMsg struct {
@@ -255,6 +276,15 @@ type toastMsg struct {
 type shownKey struct {
 	q       catalog.Query
 	version int
+}
+
+type libraryReload struct {
+	lib    *calibre.Library
+	queued []func() // Non-nil when a fresh read is needed, even without callbacks.
+}
+
+func (k shownKey) equal(other shownKey) bool {
+	return k.version == other.version && k.q.Equal(other.q)
 }
 
 // New returns the app with the settings at settingsPath ("" keeps them
@@ -273,9 +303,15 @@ func New(settingsPath string) *App {
 		sectionsOn:       map[string]bool{"formats": true},
 		covers:           newCoverCache(),
 		settings:         settings.Load(settingsPath),
+		aiMemory:         aimemory.NewStore(batchPath),
 		batchStore:       batch.NewStore(batchPath),
+		taskHistory:      taskhistory.New(batchPath),
 		gb:               newGetBooks(),
 		readingTransfers: newReadingTransfers(),
+		weRead:           newWeReadState(settingsPath),
+	}
+	if a.settings.RecoveryDirectory != "" {
+		_ = a.batchStore.SetRecoveryDirectory(a.settings.RecoveryDirectory)
 	}
 	if settingsPath != "" {
 		home := filepath.Dir(settingsPath)
@@ -442,16 +478,32 @@ func (a *App) openLibrary(root string) {
 		a.toast("%s", locales.BooxSwitchBusy())
 		return
 	}
-	if a.readingTransfers.preparing || a.dev != nil && a.dev.sending != nil {
+	if a.weRead.busy || a.dev != nil && a.dev.sending != nil || a.device != nil && a.device.sending > 0 || a.mcpTransfers.active != nil {
 		a.toast("%s", locales.DeviceTransferSwitchBusy())
 		return
 	}
 	if a.duplicateScan != nil {
 		a.duplicateScan.cancel()
 	}
+	a.resetLibraryHealth()
+	a.healthOpen, a.jobsOpen = false, false
+	a.batchRecovery = batchRecoveryView{}
+	a.taskHistoryView = taskHistoryView{}
+	// A link can switch libraries even while the confirmation dialog is open.
+	a.deleteIDs, a.deleteOpen = nil, false
 	a.loadGen++
-	gen := a.loadGen
 	a.loading, a.loadingRoot, a.loadErr, a.loadErrDetail = true, root, nil, nil
+	a.libraryOpenWaiting = true
+	a.syncAIMemoryLibrary()
+	a.startLibraryOpen()
+}
+
+func (a *App) startLibraryOpen() {
+	if !a.libraryOpenWaiting || a.ratingChanges.hasWrites() || a.statusChanges.hasWrites() {
+		return
+	}
+	a.libraryOpenWaiting = false
+	root, gen := a.loadingRoot, a.loadGen
 	a.run(func() {
 		if _, err := os.Stat(root); err != nil {
 			a.post(func() {
@@ -460,14 +512,19 @@ func (a *App) openLibrary(root string) {
 				}
 				a.loading, a.linkWait = false, bookRef{}
 				a.inboxLinkWait = false
+				a.syncAIMemoryLibrary()
 				a.loadErr = func() string { return locales.AppCouldntOpenLibrary(filepath.Base(root)) }
 				a.loadErrDetail = func() string { return locales.AppLibraryGone(abbreviateHome(root)) }
+				if a.lib != nil {
+					a.toastErrorSummary(a.loadErr(), err)
+				}
 			})
 			return
 		}
 		lib, err := a.open(root)
 		var recoveryErr error
 		var books []*calibre.Book
+		var bookTypes []calibre.BookType
 		var ids map[string]int64
 		var uuid, batchKey string
 		if err == nil {
@@ -476,6 +533,7 @@ func (a *App) openLibrary(root string) {
 		}
 		if err == nil {
 			ids, _ = lib.Identifiers()
+			bookTypes, _ = lib.BookTypes()
 			uuid = lib.UUID()
 			batchKey = batch.LibraryKey(lib)
 		}
@@ -487,6 +545,7 @@ func (a *App) openLibrary(root string) {
 				return
 			}
 			a.loading = false
+			defer a.syncAIMemoryLibrary()
 			if err != nil {
 				a.linkWait = bookRef{}
 				a.inboxLinkWait = false
@@ -499,6 +558,9 @@ func (a *App) openLibrary(root string) {
 				}
 				a.loadErr = func() string { return locales.AppCouldntOpenLibrary(filepath.Base(root)) }
 				a.loadErrDetail = func() string { return presentError(err) }
+				if a.lib != nil {
+					a.toastErrorSummary(a.loadErr(), err)
+				}
 				return
 			}
 			if a.lib != nil {
@@ -511,6 +573,9 @@ func (a *App) openLibrary(root string) {
 			if recoveryErr != nil {
 				a.binError(recoveryErr)
 			}
+			a.ratingChanges = nil
+			a.statusChanges = nil
+			a.reloading = nil
 			a.batchKey, a.batch = batchKey, batchView{}
 			if a.page == pageBatch {
 				a.page = pageLibrary
@@ -518,10 +583,20 @@ func (a *App) openLibrary(root string) {
 			a.libShared.Store(lib)
 			a.idIndex = ids
 			a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]bool{}
-			a.curID, a.chosen = 0, ui.Selection[int64]{}
+			a.curID, a.cur, a.curAt, a.curList = 0, -1, -1, nil
+			a.chosen = ui.Selection[int64]{}
+			a.shown = nil
+			a.covers.reset()
 			a.grid, a.table, a.tableLayout = ui.GridState{}, ui.ListState{}, ui.TableLayout{}
 			a.query.Filter, a.query.Search, a.query.Shelf = catalog.Filter{}, "", catalog.AllBooks
+			a.query.Facets, a.query.MatchAnyTag = nil, false
+			clear(a.pickerOpen[:])
+			a.pickerQuery = ""
+			a.tagPickerExpanded = nil
+			a.edit, a.editOpen, a.fetch.open = editState{}, false, false
+			a.weRead.duplicate, a.weRead.resend, a.weRead.manual = nil, weReadRequest{}, weReadRequest{}
 			a.act.results, a.act.review = nil, nil
+			a.bookTypes = bookTypes
 			a.setBooks(books)
 			a.settings.Opened(root, uuid)
 			a.saveSettings()
@@ -540,8 +615,10 @@ func (a *App) openLibrary(root string) {
 // cancelOpen stops waiting for the library being opened.
 func (a *App) cancelOpen() {
 	a.loadGen++
+	a.libraryOpenWaiting = false
 	a.loading, a.linkWait = false, bookRef{}
 	a.inboxLinkWait = false
+	a.syncAIMemoryLibrary()
 }
 
 func (a *App) createLibrary(root string) {
@@ -585,22 +662,55 @@ func (a *App) reload(after func()) {
 	if lib == nil {
 		return
 	}
+	if r := a.reloading; r != nil && r.lib == lib {
+		if after != nil {
+			r.queued = append(r.queued, after)
+		} else if r.queued == nil {
+			r.queued = []func(){}
+		}
+		return
+	}
+	a.readLibrary(lib, []func(){after})
+}
+
+// readLibrary keeps at most one read in flight for the current library. Edits
+// that request a reload during that read trigger a fresh snapshot afterwards.
+func (a *App) readLibrary(lib *calibre.Library, completed []func()) {
+	acceptRatings := a.ratingChanges.afterSnapshot()
+	acceptStatuses := a.statusChanges.afterSnapshot()
+	r := &libraryReload{lib: lib}
+	a.reloading = r
 	a.run(func() {
 		books, err := lib.Books()
 		ids, _ := lib.Identifiers()
+		bookTypes, _ := lib.BookTypes()
 		a.post(func() {
-			if lib != a.lib {
+			if lib != a.lib || a.reloading != r {
 				return
 			}
 			if err != nil {
 				a.toastError(err)
-				return
+			} else {
+				a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]bool{}
+				a.idIndex = ids
+				a.bookTypes = bookTypes
+				a.setBooks(books)
+				acceptRatings()
+				acceptStatuses()
+				for _, after := range completed {
+					if lib != a.lib {
+						return
+					}
+					if after != nil {
+						after()
+					}
+				}
 			}
-			a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]bool{}
-			a.idIndex = ids
-			a.setBooks(books)
-			if after != nil {
-				after()
+			if a.reloading == r {
+				a.reloading = nil
+				if lib == a.lib && r.queued != nil {
+					a.readLibrary(lib, r.queued)
+				}
 			}
 		})
 	})
@@ -615,7 +725,7 @@ func (a *App) visible() []*calibre.Book {
 		return r.shown
 	}
 	k := shownKey{a.query, a.version}
-	if k != a.shownKey || a.shown == nil {
+	if !k.equal(a.shownKey) || a.shown == nil {
 		a.shown = catalog.Apply(a.books, a.query, a.booksTime)
 		a.shownKey = k
 	}
@@ -644,24 +754,32 @@ func (a *App) adoptCur() {
 // query, the order or an edit moved it.
 func (a *App) syncCur(shown []*calibre.Book) {
 	a.adoptCur()
-	a.cur = slices.IndexFunc(shown, func(b *calibre.Book) bool { return b.ID == a.curID })
+	if a.curID == 0 {
+		a.cur = -1
+	} else if a.cur < 0 || a.cur >= len(shown) || shown[a.cur].ID != a.curID {
+		a.cur = slices.IndexFunc(shown, func(b *calibre.Book) bool { return b.ID == a.curID })
+	}
 	a.curAt, a.curList = a.cur, shown
 }
 
 // selectedIDs are the books chosen, or the current one.
 func (a *App) selectedIDs() []int64 {
-	var ids []int64
-	for _, b := range a.visible() {
-		if a.chosen.Has(b.ID) {
-			ids = append(ids, b.ID)
+	current := a.current()
+	if n := a.chosen.Len(); n > 0 && (n != 1 || current == nil || !a.chosen.Has(current.ID)) {
+		var ids []int64
+		for _, b := range a.visible() {
+			if a.chosen.Has(b.ID) {
+				ids = append(ids, b.ID)
+			}
+		}
+		if len(ids) != 0 {
+			return ids
 		}
 	}
-	if len(ids) == 0 {
-		if b := a.current(); b != nil {
-			ids = []int64{b.ID}
-		}
+	if current != nil {
+		return []int64{current.ID}
 	}
-	return ids
+	return nil
 }
 
 // detailsOf returns the book's comments and files, loading them once.
@@ -671,11 +789,11 @@ func (a *App) detailsOf(b *calibre.Book) *calibre.Details {
 	}
 	if a.lib != nil && !a.detailsReq[b.ID] {
 		a.detailsReq[b.ID] = true
-		lib := a.lib
+		lib, version := a.lib, a.version
 		a.run(func() {
 			d, err := lib.Details(b)
 			a.post(func() {
-				if err == nil && lib == a.lib {
+				if err == nil && lib == a.lib && version == a.version {
 					a.details[b.ID] = d
 				}
 			})
@@ -756,35 +874,6 @@ func splitHandoffFolders(paths []string) (ordinary, inboxes []string) {
 	return ordinary, inboxes
 }
 
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
-}
-
-// saveMetadata writes the editor's changes.
-func (a *App) saveMetadata(id int64, m calibre.Metadata, cover []byte) {
-	lib := a.lib
-	if lib == nil {
-		return
-	}
-	a.run(func() {
-		err := lib.UpdateMetadata(id, m)
-		if err == nil && len(cover) > 0 {
-			err = lib.SetCover(id, cover)
-		}
-		a.post(func() {
-			if err != nil {
-				a.toastError(err)
-				return
-			}
-			a.covers.forget(id)
-			a.reload(func() { a.toast("%s", locales.AppToastSaved(m.Title)) })
-		})
-	})
-}
-
 // removeBooks moves the books to the Recycle Bin.
 func (a *App) removeBooks(ids []int64) {
 	lib := a.lib
@@ -796,12 +885,15 @@ func (a *App) removeBooks(ids []int64) {
 		err := lib.TrashBooks(ids)
 		a.post(func() {
 			a.bin.writing = false
-			a.chosen.Clear()
-			a.curID = 0
+			if a.lib != lib {
+				return
+			}
+			a.clearLibrarySelection()
 			a.reload(func() {
 				if err != nil {
 					a.binError(err)
 				}
+				// Report only the books absent from the refreshed library.
 				gone := 0
 				for _, id := range ids {
 					if a.byID[id] == nil {
@@ -819,10 +911,13 @@ func (a *App) removeBooks(ids []int64) {
 // addFormat asks for a file and adds it to the book.
 func (a *App) addFormat(id int64) {
 	lib := a.lib
+	if lib == nil || a.loading {
+		return
+	}
 	hooks, after := a.importPlugins(), a.hookPlugins()
 	a.run(func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: locales.AppAddFormatTitle(), Filters: ebookFilter()})
-		if err != nil || len(paths) == 0 || lib == nil {
+		if err != nil || len(paths) == 0 {
 			return
 		}
 		file, done, warned := processImport(context.Background(), hooks, paths[0])
@@ -832,6 +927,9 @@ func (a *App) addFormat(id int64) {
 			afterAdd(context.Background(), lib, after, id, strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), ".")), false)
 		}
 		a.post(func() {
+			if a.lib != lib {
+				return
+			}
 			for _, e := range warned {
 				a.toastError(e)
 			}
@@ -860,6 +958,9 @@ func (a *App) removeFormat(id int64, format string) {
 		}
 		a.post(func() {
 			a.bin.writing = false
+			if a.lib != lib {
+				return
+			}
 			if err != nil {
 				a.binError(err)
 				return

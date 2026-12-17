@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 export const pdfUnavailable = '缺少内置 PDF 识别组件，请检查 Windows 安装。';
 export const maxPdfTextBytes = 64 * 1024 * 1024;
 const maxFrame = 4 * 1024 * 1024;
+const maxImageBase64 = Math.ceil(2 * 1024 * 1024 / 3) * 4;
 export const maxPdfPages = 3000;
 export const maxPreviewPages = 20;
 export const pdfLayouts = new Set(['horizontal', 'vertical-rtl']);
@@ -36,7 +37,7 @@ export function validPageDetails(frame) {
     && typeof frame.text === 'string' && typeof frame.ocr === 'boolean'
     && (frame.warning === undefined || pageWarnings.has(frame.warning))
     && (frame.image === undefined || typeof frame.image === 'boolean')
-    && (frame.ai === undefined || frame.ai === 'checked' || frame.ai === 'fallback')
+    && (frame.ai === undefined || ['checked', 'fallback', 'recognized'].includes(frame.ai))
     && (frame.aiFallback === undefined || (frame.ai === 'fallback' && ['PROVIDER', 'RESPONSE'].includes(frame.aiFallback)))
     && (frame.lowConfidence === undefined || (Array.isArray(frame.lowConfidence) && frame.lowConfidence.length <= 25
       && frame.lowConfidence.every(item => typeof item === 'string' && item.length <= 200)));
@@ -51,7 +52,7 @@ export async function pdfWorkerAvailable(executable) {
 }
 
 async function readPdf({ executable, input, signal = new AbortController().signal, ocr, onProgress, layout, language,
-  pages, previewDirectory, continueOnPageError, onPage }) {
+  pages, previewDirectory, continueOnPageError, onPage, deferOcr }) {
   signal.throwIfAborted();
   if (pages !== undefined && !validPdfPages(pages)) throw new Error(messages.PAGE_RANGE);
   if (previewDirectory !== undefined && (typeof previewDirectory !== 'string' || !path.isAbsolute(previewDirectory)
@@ -62,39 +63,45 @@ async function readPdf({ executable, input, signal = new AbortController().signa
   if (pages) args.push('--pages', pages.join(','));
   if (previewDirectory) args.push('--preview-dir', previewDirectory);
   if (continueOnPageError) args.push('--continue-on-page-error');
+  if (deferOcr) args.push('--defer-ocr');
   const child = spawn(executable, args, {
     cwd: path.dirname(executable), windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
   });
-  const allPages = [];
   const textLimit = previewDirectory ? 8 * 1024 * 1024 : maxPdfTextBytes;
-  let total = 0, textSize = 0, workerError;
+  let total = 0, processed = 0, textSize = 0, workerError;
   let buffer = '';
   const decoder = new StringDecoder('utf8');
   const completed = new Promise(resolve => child.once('close', resolve));
   child.once('error', () => { workerError ??= new PdfWorkerError('无法启动内置 PDF 识别组件，请检查应用安装。'); });
   const invalidFrame = () => new PdfWorkerError('内置 PDF 组件返回了无法读取的页面结果。');
+  const textLimitError = () => new PdfWorkerError(previewDirectory
+    ? '试转文字过多，请缩小页码范围。' : 'PDF 提取的文字超过 64 MB，请拆分后转换。');
 
   async function accept(line) {
     let frame;
     try { frame = JSON.parse(line); } catch { throw invalidFrame(); }
     if (Object.hasOwn(messages, frame?.error)) throw new PdfWorkerError(messages[frame.error]);
-    const processed = allPages.length;
     if (!validPageDetails(frame) || (total && total !== frame.total)
         || frame.page !== (pages ? pages[processed] : processed + 1)) throw invalidFrame();
     total = frame.total;
-    textSize += Buffer.byteLength(frame.text);
-    if (textSize > textLimit) {
-      throw new PdfWorkerError(previewDirectory ? '试转文字过多，请缩小页码范围。' : 'PDF 提取的文字超过 64 MB，请拆分后转换。');
-    }
+    const originalSize = Buffer.byteLength(frame.text);
+    textSize += originalSize;
+    if (textSize > textLimit) throw textLimitError();
     const text = frame.text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/gu, '').trim();
     const { page, ocr, lowConfidence = [], image, warning } = frame;
     const record = { page, total, text, ocr, lowConfidence, ...(image && { image }), ...(warning && { warning }) };
-    allPages.push(record);
+    const ocrImage = frame.ocrImage;
+    if (ocrImage !== undefined && (!deferOcr || typeof ocrImage !== 'string' || ocrImage.length > maxImageBase64
+        || !ocrImage.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/u.test(ocrImage))) throw invalidFrame();
+    if (deferOcr && ocr && !warning && !ocrImage) throw invalidFrame();
     // Pause pipe consumption while the caller writes an ordered page checkpoint.
-    await onPage?.(record);
+    await onPage?.(record, ocrImage);
+    textSize += Buffer.byteLength(record.text) - originalSize;
+    if (textSize > textLimit) throw textLimitError();
+    processed++;
     signal.throwIfAborted();
     if (workerError) throw workerError;
-    onProgress?.({ page: allPages.length, total: pages?.length ?? total });
+    onProgress?.({ page: processed, total: pages?.length ?? total });
   }
   const abort = () => child.kill();
   signal.addEventListener('abort', abort, { once: true });
@@ -118,10 +125,9 @@ async function readPdf({ executable, input, signal = new AbortController().signa
     const code = await completed;
     signal.throwIfAborted();
     if (workerError) throw workerError;
-    if (code !== 0 || !total || allPages.length !== (pages?.length ?? total) || buffer || decoder.end()) {
+    if (code !== 0 || !total || processed !== (pages?.length ?? total) || buffer || decoder.end()) {
       throw new PdfWorkerError('内置 PDF 组件未能完成所有页面，请检查文件或应用安装。');
     }
-    return allPages;
   } catch (error) {
     child.kill();
     await completed;

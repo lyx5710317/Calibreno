@@ -1,15 +1,17 @@
+import { frameSource } from './frame.js'
+
 const parseViewport = str => str
     ?.split(/[,;\s]/) // NOTE: technically, only the comma is valid
     ?.filter(x => x)
     ?.map(x => x.split('=').map(x => x.trim()))
 
-const getViewport = (doc, viewport) => {
-    // use `viewBox` for SVG
-    if (doc.documentElement.localName === 'svg') {
-        const [, , width, height] = doc.documentElement
-            .getAttribute('viewBox')?.split(/\s/) ?? []
-        return { width, height }
-    }
+const getViewport = (doc, viewport, mediaType) => {
+    // A standalone SVG loaded through srcdoc is wrapped in an HTML body.
+    const svg = doc.documentElement.localName === 'svg'
+        ? doc.documentElement
+        : mediaType === 'image/svg+xml' ? doc.body?.querySelector(':scope > svg') : null
+    const box = svg?.viewBox.baseVal
+    if (box?.width > 0 && box.height > 0) return { width: box.width, height: box.height }
 
     // get `viewport` `meta` element
     const meta = parseViewport(doc.querySelector('meta[name="viewport"]')
@@ -72,6 +74,7 @@ export class FixedLayout extends HTMLElement {
         const srcOptionIsString = typeof srcOption === 'string'
         const src = srcOptionIsString ? srcOption : srcOption?.src
         const onZoom = srcOptionIsString ? null : srcOption?.onZoom
+        const source = src ? await frameSource(src) : null
         const element = document.createElement('div')
         element.setAttribute('dir', 'ltr')
         const iframe = document.createElement('iframe')
@@ -86,12 +89,16 @@ export class FixedLayout extends HTMLElement {
         iframe.setAttribute('scrolling', 'no')
         iframe.setAttribute('part', 'filter')
         this.#root.append(element)
-        if (!src) return { blank: true, element, iframe }
-        return new Promise(resolve => {
+        if (!source) return { blank: true, element, iframe }
+        return new Promise((resolve, reject) => {
             iframe.addEventListener('load', () => {
                 const doc = iframe.contentDocument
+                if (!doc) {
+                    reject(new Error('Cannot access chapter document'))
+                    return
+                }
                 this.dispatchEvent(new CustomEvent('load', { detail: { doc, index } }))
-                const { width, height } = getViewport(doc, this.defaultViewport)
+                const { width, height } = getViewport(doc, this.defaultViewport, source.mediaType)
                 resolve({
                     element, iframe,
                     width: parseFloat(width),
@@ -99,7 +106,7 @@ export class FixedLayout extends HTMLElement {
                     onZoom,
                 })
             }, { once: true })
-            iframe.src = src
+            Object.assign(iframe, source.attributes)
         })
     }
     #render(side = this.#side) {

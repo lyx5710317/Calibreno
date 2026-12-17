@@ -13,6 +13,7 @@ import (
 	"image"
 	"io"
 	"maps"
+	"math"
 	"net"
 	"os"
 	"path"
@@ -33,6 +34,8 @@ var claimedVersion = []int{8, 0, 0}
 const (
 	replyTimeout = 30 * time.Second
 	writeTimeout = 60 * time.Second
+	// Bound the entire farewell, including a write to a stalled reader.
+	disconnectTimeout = 5 * time.Second
 	// noopEvery is how long a quiet reader waits for a NOOP. KOReader
 	// lets go after five minutes without a word.
 	noopEvery = time.Minute
@@ -55,6 +58,7 @@ var (
 
 // Info is what a reader said of itself.
 type Info struct {
+	ID   string // calibre device_store_uuid, when known
 	Name string // as "KOReader (Kobo_spaBW)"
 	App  string // as "KOReader"
 	// Extensions are the formats it reads, lower case, the one it likes
@@ -143,8 +147,11 @@ func (d *Device) close() {
 func (d *Device) Disconnect() {
 	if d.mu.TryLock() {
 		d.busy.Store(true)
-		if d.send(opNoop, map[string]any{"ejecting": true}) == nil {
-			d.recvWithin(5*time.Second, nil)
+		deadline := time.Now().Add(disconnectTimeout)
+		if d.conn.SetWriteDeadline(deadline) == nil {
+			if writeFrame(d.conn, opNoop, map[string]any{"ejecting": true}) == nil {
+				d.recvWithin(time.Until(deadline), nil)
+			}
 		}
 		d.busy.Store(false)
 		d.mu.Unlock()
@@ -355,6 +362,9 @@ func (d *Device) handshake() error {
 	if err := d.ask(opSetCalibreDeviceInfo, di, nil); err != nil {
 		return err
 	}
+	d.state.Lock()
+	d.info.ID, _ = di["device_store_uuid"].(string)
+	d.state.Unlock()
 	if err := d.readFreeSpace(); err != nil {
 		return err
 	}
@@ -400,13 +410,29 @@ func (d *Device) handshake() error {
 
 func (d *Device) readFreeSpace() error {
 	var fs struct {
-		Free int64 `json:"free_space_on_device"`
+		Free json.Number `json:"free_space_on_device"`
 	}
 	if err := d.ask(opFreeSpace, nil, &fs); err != nil {
 		return err
 	}
+	var free int64
+	if fs.Free != "" {
+		var err error
+		free, err = fs.Free.Int64()
+		if err != nil {
+			// On 32-bit KOReader, RapidJSON can encode large byte counts as doubles.
+			value, err := fs.Free.Float64()
+			if err != nil || value < 0 || value >= 1<<63 || math.Trunc(value) != value {
+				return fmt.Errorf("%w: invalid free space %s", errProtocol, fs.Free)
+			}
+			free = int64(value)
+		}
+		if free < 0 {
+			return fmt.Errorf("%w: invalid free space %s", errProtocol, fs.Free)
+		}
+	}
 	d.state.Lock()
-	d.info.FreeSpace = fs.Free
+	d.info.FreeSpace = free
 	d.state.Unlock()
 	return nil
 }
@@ -420,19 +446,25 @@ func (d *Device) keepAlive() {
 		case <-d.done:
 			return
 		case <-t.C:
+			d.keepAliveIfIdle()
 		}
-		if !d.mu.TryLock() {
-			continue
-		}
-		d.busy.Store(true)
-		d.state.Lock()
-		due := time.Since(d.lastUsed) >= noopEvery
-		d.state.Unlock()
-		if due {
-			d.ask(opNoop, nil, nil)
-		}
-		d.end()
 	}
+}
+
+func (d *Device) keepAliveIfIdle() {
+	if !d.mu.TryLock() {
+		return
+	}
+	d.state.Lock()
+	due := time.Since(d.lastUsed) >= noopEvery
+	d.state.Unlock()
+	if !due {
+		d.mu.Unlock()
+		return
+	}
+	d.busy.Store(true)
+	defer d.end()
+	d.ask(opNoop, nil, nil)
 }
 
 // Book is a book to send.
@@ -467,37 +499,58 @@ func (e *RefusedError) Error() string {
 	return e.Title + ": " + e.Message
 }
 
-// Send sends books to the reader, one after the other, calling sent with
-// how many are done after each. A book that can't be read or that the
-// reader refuses is skipped and its error returned with the others'; when
-// the reader goes, Send stops.
-func (d *Device) Send(books []Book, sent func(n int)) error {
+// Send streams books to the reader, calling progress with how many it has
+// processed. It skips unreadable or refused books and returns their errors.
+// The sent count is reported after the reader responds following the stream.
+func (d *Device) Send(books []Book, progress func(done int)) (int, error) {
+	return d.SendTracked(books, progress, nil, nil)
+}
+
+// SendTracked reports the actual result of each stream within the original
+// batch exchange. A completed stream is separate from receipt verification.
+func (d *Device) SendTracked(books []Book, progress func(done int), start func(index int) error, finish func(index int, err error)) (int, error) {
 	// Told after the exchange ends, so whoever is told can start another.
 	defer d.s.changed()
 	d.begin()
 	defer d.end()
+	var sent int
 	var errs []error
 	for i, b := range books {
+		if start != nil {
+			if err := start(i); err != nil {
+				// The first stream announced the full batch size. End the
+				// session if the next book cannot be recorded safely.
+				if i > 0 {
+					d.close()
+				}
+				return sent, errors.Join(append(errs, err)...)
+			}
+		}
 		err := d.sendBook(b, i, len(books))
+		if finish != nil {
+			finish(i, err)
+		}
 		var refused *RefusedError
 		var pathErr *os.PathError
 		switch {
+		case err == nil:
+			sent++
 		case errors.As(err, &refused):
 			refused.Title = b.Title
 			errs = append(errs, err)
 		case errors.As(err, &pathErr):
 			errs = append(errs, err)
-		case err != nil:
-			return errors.Join(append(errs, err)...)
+		default:
+			return 0, errors.Join(append(errs, err)...)
 		}
-		if sent != nil {
-			sent(i + 1)
+		if progress != nil {
+			progress(i + 1)
 		}
 	}
 	if err := d.readFreeSpace(); err != nil {
-		errs = append(errs, err)
+		return 0, errors.Join(append(errs, err)...)
 	}
-	return errors.Join(errs...)
+	return sent, errors.Join(errs...)
 }
 
 func (d *Device) sendBook(b Book, i, total int) error {
@@ -509,6 +562,9 @@ func (d *Device) sendBook(b Book, i, total int) error {
 	st, err := f.Stat()
 	if err != nil {
 		return err
+	}
+	if !st.Mode().IsRegular() {
+		return &os.PathError{Op: "read", Path: b.Path, Err: errors.New("not a regular file")}
 	}
 	length := st.Size()
 	lpath := LPath(b)
@@ -544,29 +600,24 @@ func (d *Device) sendBook(b Book, i, total int) error {
 			lpath = ok.LPath
 		}
 	}
-	// Then the file, as it is; the reader knows its length.
+	// Send exactly the advertised length. Bytes appended to the file would
+	// otherwise be interpreted as the reader's next protocol message.
 	buf := make([]byte, 64<<10)
-	var n int64
-	for {
-		m, rerr := f.Read(buf)
-		if m > 0 {
-			d.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-			if _, err := d.conn.Write(buf[:m]); err != nil {
-				d.close()
-				return ErrGone
-			}
-			n += int64(m)
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil || n > length {
+	for remaining := length; remaining > 0; {
+		chunk := buf[:min(remaining, int64(len(buf)))]
+		if _, err := io.ReadFull(f, chunk); err != nil {
 			// The reader still waits for the rest; nothing can follow.
 			d.close()
-			return fmt.Errorf("smartdevice: reading %s: %v", b.Path, rerr)
+			return fmt.Errorf("smartdevice: reading %s: %v", b.Path, err)
 		}
+		d.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+		if _, err := d.conn.Write(chunk); err != nil {
+			d.close()
+			return ErrGone
+		}
+		remaining -= int64(len(chunk))
 	}
-	if n != length {
+	if current, err := f.Stat(); err != nil || current.Size() != length || !current.ModTime().Equal(st.ModTime()) {
 		d.close()
 		return fmt.Errorf("smartdevice: %s changed while it was sent", b.Path)
 	}
@@ -611,8 +662,17 @@ func thumbnail(file string) any {
 	if file == "" {
 		return nil
 	}
-	img, err := os.ReadFile(file)
+	const maxCoverBytes = 32 << 20
+	f, err := os.Open(file)
 	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() || info.Size() > maxCoverBytes {
+		return nil
+	}
+	img, err := io.ReadAll(io.LimitReader(f, maxCoverBytes+1))
+	if err != nil || len(img) > maxCoverBytes {
 		return nil
 	}
 	jpg := usbms.Thumbnail(img, thumbnailHeight)

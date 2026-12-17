@@ -142,6 +142,9 @@ func readHeader(p *palmDB, base int) (*mobiHeader, error) {
 func (b *Book) openKF8() error {
 	p := &palmDB{data: b.raw}
 	n := be16(b.raw, 76)
+	if n > (len(b.raw)-78)/8 {
+		return errors.New("kf8: truncated record table")
+	}
 	for i := 0; i < n; i++ {
 		off := be32(b.raw, 78+8*i)
 		if off == none || int(off) > len(b.raw) {
@@ -414,28 +417,35 @@ func readIndex(p *palmDB, idx int) (*index, error) {
 		return nil, errors.New("kf8: bad index")
 	}
 	count, ncncx := int(be32(hdr, 24)), int(be32(hdr, 52))
+	remaining := len(p.offsets) - idx - 1
+	if count < 0 || count > remaining || ncncx < 0 || ncncx > remaining-count {
+		return nil, errors.New("kf8: index record count exceeds the record table")
+	}
 	cncx := map[int]string{}
 	for j := 0; j < ncncx; j++ {
 		rec := p.record(idx + count + 1 + j)
 		for off := 0; off < len(rec) && rec[off] != 0; {
 			start := off
 			n, l := vwi(rec, off)
-			if n == 0 {
-				break
+			if n == 0 || l > len(rec)-off-n {
+				return nil, errors.New("kf8: bad index string length")
 			}
 			off += n
-			end := min(off+l, len(rec))
+			end := off + l
 			cncx[start+j*0x10000] = string(rec[off:end])
 			off = end
 		}
 	}
 	tagx := int(be32(hdr, 4))
-	if tagx+12 > len(hdr) || string(hdr[tagx:tagx+4]) != "TAGX" {
+	if tagx < 0 || tagx > len(hdr)-12 || string(hdr[tagx:tagx+4]) != "TAGX" {
 		return nil, errors.New("kf8: index without TAGX")
 	}
 	var defs []tagDef
-	tagEnd, ctrlBytes := tagx+int(be32(hdr, tagx+4)), int(be32(hdr, tagx+8))
-	for at := tagx + 12; at+4 <= tagEnd && at+4 <= len(hdr); at += 4 {
+	tagSize, ctrlBytes := int(be32(hdr, tagx+4)), int(be32(hdr, tagx+8))
+	if tagSize < 12 || tagSize > len(hdr)-tagx || ctrlBytes < 0 || ctrlBytes > len(hdr) {
+		return nil, errors.New("kf8: bad TAGX size")
+	}
+	for at := tagx + 12; at+4 <= tagx+tagSize; at += 4 {
 		defs = append(defs, tagDef{int(hdr[at]), int(hdr[at+1]), int(hdr[at+2]), int(hdr[at+3])})
 	}
 	var out []indexEntry
@@ -445,6 +455,9 @@ func readIndex(p *palmDB, idx int) (*index, error) {
 			return nil, errors.New("kf8: bad index record")
 		}
 		idxt, n := int(be32(rec, 20)), int(be32(rec, 24))
+		if idxt < 28 || idxt > len(rec)-4 || n < 0 || n > (len(rec)-idxt-4)/2 {
+			return nil, errors.New("kf8: bad index offsets")
+		}
 		pos := make([]int, 0, n+1)
 		for j := 0; j < n; j++ {
 			pos = append(pos, be16(rec, idxt+4+2*j))
@@ -452,7 +465,7 @@ func readIndex(p *palmDB, idx int) (*index, error) {
 		pos = append(pos, idxt)
 		for j := 0; j < n; j++ {
 			start, end := pos[j], pos[j+1]
-			if start >= len(rec) || end > len(rec) || start >= end {
+			if start < 28 || end > idxt || start >= end {
 				continue
 			}
 			tl := int(rec[start])
@@ -462,6 +475,9 @@ func readIndex(p *palmDB, idx int) (*index, error) {
 			e := indexEntry{text: string(rec[start+1 : start+1+tl]), tags: map[int][]int{}}
 			ctrl := start + 1 + tl
 			data := ctrl + ctrlBytes
+			if data > end {
+				return nil, errors.New("kf8: truncated index entry")
+			}
 			type found struct{ tag, count, bytes, per int }
 			var fs []found
 			ci := 0
@@ -470,7 +486,7 @@ func readIndex(p *palmDB, idx int) (*index, error) {
 					ci++
 					continue
 				}
-				if ctrl+ci >= len(rec) || d.mask == 0 {
+				if ci >= ctrlBytes || d.mask == 0 {
 					continue
 				}
 				v := int(rec[ctrl+ci]) & d.mask
@@ -478,7 +494,10 @@ func readIndex(p *palmDB, idx int) (*index, error) {
 					continue
 				}
 				if v == d.mask && bitsSet(d.mask) > 1 {
-					c, l := vwi(rec, data)
+					c, l := vwi(rec[:end], data)
+					if c == 0 || l > end-data-c {
+						return nil, errors.New("kf8: bad index value length")
+					}
 					data += c
 					fs = append(fs, found{d.tag, -1, l, d.per})
 					continue
@@ -494,18 +513,23 @@ func readIndex(p *palmDB, idx int) (*index, error) {
 				var vals []int
 				if f.count >= 0 {
 					for k := 0; k < f.count*f.per; k++ {
-						c, v := vwi(rec, data)
+						c, v := vwi(rec[:end], data)
+						if c == 0 {
+							return nil, errors.New("kf8: truncated index value")
+						}
 						data += c
 						vals = append(vals, v)
 					}
 				} else {
-					for used := 0; used < f.bytes; {
-						c, v := vwi(rec, data)
+					if f.bytes > end-data {
+						return nil, errors.New("kf8: truncated index values")
+					}
+					for limit := data + f.bytes; data < limit; {
+						c, v := vwi(rec[:limit], data)
 						if c == 0 {
-							break
+							return nil, errors.New("kf8: truncated index value")
 						}
 						data += c
-						used += c
 						vals = append(vals, v)
 					}
 				}
@@ -520,16 +544,20 @@ func readIndex(p *palmDB, idx int) (*index, error) {
 // vwi reads a forward variable-width integer: 7 bits a byte, the last with
 // its high bit set. It returns the bytes read and the value.
 func vwi(b []byte, at int) (int, int) {
-	v, n := 0, 0
-	for at+n < len(b) {
-		c := b[at+n]
-		n++
-		v = v<<7 | int(c&0x7F)
+	if at < 0 || at >= len(b) {
+		return 0, 0
+	}
+	var v uint64
+	for n, c := range b[at : at+min(5, len(b)-at)] {
+		v = v<<7 | uint64(c&0x7F)
 		if c&0x80 != 0 {
-			break
+			if v <= uint64(none) && int(v) >= 0 {
+				return n + 1, int(v)
+			}
+			return 0, 0
 		}
 	}
-	return n, v
+	return 0, 0
 }
 
 func bitsSet(v int) int {
@@ -600,8 +628,12 @@ func (k *kf8) read(firstResource int) error {
 	if len(fd) < 12 || string(fd[:4]) != "FDST" {
 		return errors.New("kf8: bad FDST")
 	}
+	n := int(be32(fd, 8))
+	if n < 0 || n > (len(fd)-12)/8 {
+		return errors.New("kf8: truncated FDST flow table")
+	}
 	var bounds [][2]int
-	for i, n := 0, int(be32(fd, 8)); i < n; i++ {
+	for i := range n {
 		s, e := int(be32(fd, 12+8*i)), int(be32(fd, 16+8*i))
 		s, e = min(s, len(k.text)), min(e, len(k.text))
 		bounds = append(bounds, [2]int{s, max(s, e)})

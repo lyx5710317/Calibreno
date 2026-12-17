@@ -90,23 +90,48 @@ func Create(root string) (*Library, error) {
 		return nil, err
 	}
 	dbPath := filepath.Join(root, "metadata.db")
-	if _, err := os.Stat(dbPath); err == nil {
-		return nil, fmt.Errorf("%s already exists", dbPath)
-	}
-	db, err := sql.Open(libraryDriver, dsn(dbPath))
+	// Reserve the database path before initializing it. Only this creator
+	// can change or clean up the file when initialization fails.
+	file, err := os.OpenFile(dbPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schemaSQL); err != nil {
-		db.Close()
-		os.Remove(dbPath)
-		return nil, fmt.Errorf("create schema: %w", err)
-	}
-	if _, err := db.Exec(`INSERT INTO library_id(uuid) VALUES(?)`, newUUID()); err != nil {
-		db.Close()
+	created := false
+	defer func() {
+		if !created {
+			os.Remove(dbPath)
+		}
+	}()
+	if err := file.Close(); err != nil {
 		return nil, err
 	}
+	db, err := sql.Open(libraryDriver, dsn(dbPath)+"&mode=rw")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if !created {
+			db.Close()
+		}
+	}()
+	db.SetMaxOpenConns(1)
+	// Publish the initial schema and UUID together, with a single commit
+	// instead of flushing the database after each schema statement.
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(schemaSQL); err != nil {
+		return nil, fmt.Errorf("create schema: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO library_id(uuid) VALUES(?)`, newUUID()); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	created = true
 	return &Library{Root: root, db: db}, nil
 }
 
@@ -138,7 +163,9 @@ type Book struct {
 	Series       string
 	SeriesIndex  float64
 	Rating       int // 0–10, calibre stores half stars as odd numbers
+	Status       BookStatus
 	Tags         []string
+	BookTypeIDs  []string
 	Publisher    string
 	Languages    []string
 	Formats      []string // upper case, as "EPUB"
@@ -208,6 +235,9 @@ func (l *Library) Books() ([]*Book, error) { return l.loadBooks(0) }
 
 // Book loads one book.
 func (l *Library) Book(id int64) (*Book, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("book %d: %w", id, sql.ErrNoRows)
+	}
 	books, err := l.loadBooks(id)
 	if err != nil {
 		return nil, err
@@ -310,7 +340,49 @@ func (l *Library) loadBooks(id int64) ([]*Book, error) {
 			return nil, err
 		}
 	}
+	if err := l.loadBookPluginData(byID, id); err != nil {
+		return nil, err
+	}
 	return books, nil
+}
+
+func (l *Library) loadBookPluginData(byID map[int64]*Book, id int64) error {
+	if len(byID) == 0 {
+		return nil
+	}
+	exists, err := hasTable(l.db, "books_plugin_data")
+	if err != nil || !exists {
+		return err
+	}
+	query := "SELECT book, name, val FROM books_plugin_data WHERE name IN (?, ?)"
+	args := []any{bookTypeData, bookStatusData}
+	if id != 0 {
+		query += " AND book = ?"
+		args = append(args, id)
+	}
+	rows, err := l.db.Query(query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var bookID int64
+		var name string
+		var val sql.NullString
+		if err := rows.Scan(&bookID, &name, &val); err != nil {
+			return err
+		}
+		if b := byID[bookID]; b != nil && val.Valid {
+			// Malformed or stale plugin data should keep the book browsable.
+			switch name {
+			case bookTypeData:
+				b.BookTypeIDs, _ = decodeBookTypes(val.String, b.UUID)
+			case bookStatusData:
+				b.Status = decodeBookStatus(val.String, b.UUID)
+			}
+		}
+	}
+	return rows.Err()
 }
 
 // Identifiers maps every identifier in the library, as "type:value" in
@@ -353,6 +425,9 @@ func (l *Library) Details(b *Book) (*Details, error) {
 		d.Identifiers[t] = v
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	rows, err = l.db.Query(`SELECT upper(format), name, uncompressed_size FROM data WHERE book = ? ORDER BY format`, b.ID)
 	if err != nil {
 		return nil, err

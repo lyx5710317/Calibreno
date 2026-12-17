@@ -22,7 +22,7 @@ import (
 // it on and something is selected to show in it. With nothing selected
 // it is away, not an empty panel.
 func (a *App) detailShown() bool {
-	if a.settings.HideDetail || a.page == pageBatch {
+	if !a.detailPanelEnabled() || a.page == pageBatch {
 		return false
 	}
 	if v := a.deviceView(); v != nil {
@@ -36,6 +36,24 @@ func (a *App) detailShown() bool {
 
 func (a *App) detailPanel(c *ui.Context) {
 	a.detailPanelOf(c, a.page, a.current(), a.selectedIDs())
+}
+
+func (a *App) detailPanelEnabled() bool {
+	if a.detailPanelOverride != nil {
+		return *a.detailPanelOverride
+	}
+	return !a.settings.HideDetail
+}
+
+func (a *App) toggleDetailPanel() {
+	on := !a.detailPanelEnabled()
+	a.detailPanelOverride = &on
+}
+
+func (a *App) detailToggleButton(c *ui.Context, label string) {
+	if widgets.IconButton(c, icons.PanelRight, label, a.detailPanelEnabled()).Clicked() {
+		a.toggleDetailPanel()
+	}
 }
 
 func (a *App) detailPanelOf(c *ui.Context, pg page, b *calibre.Book, ids []int64) {
@@ -187,12 +205,19 @@ func (a *App) bookDetail(c *ui.Context, b *calibre.Book) {
 			}
 			link("Edit metadata", locales.DetailEditMetadataLabel(), locales.DetailEdit(), func() { a.openEditor(b) })
 		})
+		const labelWidth = 84
+		ui.Row(c.Key("Book status")).Gap(theme.Space12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.CommonBookStatus()).FontSize(13).TextColor(pal().TextTertiary).Width(labelWidth)
+			bookStatusPicker(c.Key(b.UUID), a.bookStatus(b), locales.BookStatusChoose(), func(status calibre.BookStatus) {
+				a.setBookStatus(b, status)
+			}).Disabled(a.loading)
+		})
 		row := func(k, label, v string, mono bool, onClick func()) {
 			if v == "" {
 				return
 			}
 			ui.Row(c.Key(k)).Gap(theme.Space12).AlignItems(ui.Start).Children(func() {
-				ui.Text(c, label).FontSize(13).TextColor(pal().TextTertiary).Width(84)
+				ui.Text(c, label).FontSize(13).TextColor(pal().TextTertiary).Width(labelWidth)
 				t := ui.Text(c, v).FontSize(13).Grow(1).Selectable()
 				if mono {
 					t.Font(theme.FontMono).FontSize(12)
@@ -216,6 +241,7 @@ func (a *App) bookDetail(c *ui.Context, b *calibre.Book) {
 			langs[i] = languageName(l)
 		}
 		row("Language", locales.CommonLanguage(), strings.Join(langs, ", "), false, nil)
+		row("Book types", locales.BookTypesTitle(), a.bookTypeDetails(b.BookTypeIDs), false, nil)
 		if d != nil {
 			keys := make([]string, 0, len(d.Identifiers))
 			for k := range d.Identifiers {

@@ -18,6 +18,8 @@ AI 和 WebDAV 已排入独立版本，均能在不启用另一项的情况下使
 
 ## 开发记录
 
+**2026-12-18，0.8.7 集成与审计。** 已将下列预览功能合入以 0.8.6 为基础的开发分支。上表是原排期，实际版本见 [变更记录](../CHANGELOG.md)。本次修复阅读同步、断开认证、弹窗快捷键和 Kindle 重连权限问题。验证结果与尚未覆盖的设备见 [审计记录](audit-0.8.7.md)。Kindle 摘录仅在本机归档、编辑和导出，未接入 Bookno。
+
 **2026-12-17，MTP 传书与 Kindle 摘录归档预览。** 沿用现有设置、设备界面和预览弹窗。MTP 读写开关只在支持的设备上生效，限本次连接。传书只新建，文件回读一致后才算完成。移除仅限这次传送且可验证的文件，先在本地保留完整副本。摘录预览与持久化分开操作，按书库去重，支持手动关联、本地编辑、恢复原文和 TXT、Markdown 导出。见[传书操作与限制](devices.md#无盘符-kindle-传书与移除)和[本地归档](devices.md#本地归档与导出)。Windows x64 预览目录为 `build/reading-transfer-preview/windows-amd64/`，版本标识沿用 0.8.2。
 
 **2026-12-17，0.8.5 插件预览。** [中文拼音注音 0.1.0](../marketplace/plugins/chinese-pinyin/README.md) 可从文件安装到 0.8.2 及以上桌面端，使用已有插件表单和书籍右键菜单。已登记本地市场清单，未向线上市场发布。未更改桌面端版本号。
@@ -110,4 +112,4 @@ go tool mygo i18n check ./cmd/dalibre
 - 设置沿用 [settingsDialog](../internal/app/view_settings.go) 的 920 宽窗口、168 宽导航、540 高内容区。书库沿用 240 侧栏和 64 工具栏。阅读助手在正文旁展开，窄窗口时与目录互斥，关闭后保持当前定位。
 - 按 [theme](../internal/app/theme/tokens.go) 语义色与间距、[widgets](../internal/app/widgets/widgets.go) 的 Field、Button、Hairline、DialogFrame 还原。常规操作使用靛蓝，永久删除使用危险色，状态同时提供文字。复用现有字体回退与图标。新增文案进入 en、zh-Hans、zh-Hant 并重新生成目录。
 - 每页设计覆盖空态、正常、进行中、失败重试以及相关的冲突或二次确认。检查浅深色、键盘焦点、Esc、长标题和路径、中文输入法、125% 与 150% 缩放。用样本库比对 Figma 和实际桌面截图。验收记录区分模拟测试与真机测试。
-- 提交前运行 go test ./...，涉及阅读器时补跑 `node --test internal/readerengine/reader-wheel.test.mjs`。Node 20.10 需追加模块解析选项，运行 `node --experimental-default-type=module --test internal/readerengine/reader-wheel.test.mjs`。构建验收使用 go tool mygo build ./cmd/dalibre。同步更新 README、CHANGELOG 和对应操作说明，发布时再调整版本号。
+- 提交前在干净的源码目录运行 `go test ./...`，涉及阅读器时用 Node 24 运行 `node --test internal/readerengine/reader-wheel.test.mjs internal/readerengine/reader-passage.test.mjs internal/readerengine/reader-sync.test.mjs`。构建验收使用 `go tool mygo build ./cmd/dalibre`。同步更新 README、CHANGELOG 和对应操作说明。

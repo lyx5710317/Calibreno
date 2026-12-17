@@ -1,5 +1,5 @@
 {
-  "name": "dalibre-site",
+  "name": "calibreno-site",
   "private": true,
   "type": "module",
   "scripts": {
@@ -7,7 +7,7 @@
     "build": "npm run sdk && astro build",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
-    "sdk": "mkdir -p public/sdk && cp ../sdk/dalibre.d.ts ../sdk/plugin.schema.json ../sdk/template/jsconfig.json public/sdk/"
+    "sdk": "node scripts/stage-sdk.mjs"
   },
   "dependencies": {
     "@lucide/astro": "^1.70.0",
@@ -18,5 +18,11 @@
   },
   "devDependencies": {
     "wrangler": "^4.158.0"
+  },
+  "overrides": {
+    "svgo": {
+      "css-what": "8.1.0",
+      "css-select": "7.0.0"
+    }
   }
 }

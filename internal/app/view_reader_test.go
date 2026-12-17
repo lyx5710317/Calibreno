@@ -1,13 +1,13 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
-	"dalibre/internal/readingstate"
 )
 
 func TestReaderContentsToggleKeepsReadingControls(t *testing.T) {
@@ -18,12 +18,12 @@ func TestReaderContentsToggleKeepsReadingControls(t *testing.T) {
 		showContents: true,
 		state: readerViewState{
 			Status:   readerReady,
-			Position: &readingstate.Position{Fraction: 0.37},
+			Progress: new(0.37),
 			FontSize: 120,
-			TOC: []readerChapter{{
-				Label:    "Part I",
-				Children: []readerChapter{{Label: "First chapter", Href: "one.xhtml"}},
-			}},
+			TOC: []readerChapter{
+				{Label: "Part I"},
+				{Label: "First chapter", Href: "one.xhtml", Depth: 1},
+			},
 			ActiveHref: "one.xhtml",
 		},
 	}
@@ -47,6 +47,35 @@ func TestReaderContentsToggleKeepsReadingControls(t *testing.T) {
 	tt.Frame()
 	if !r.showContents || !tt.HasText("First chapter") {
 		t.Fatalf("contents did not reopen; texts %q", tt.Texts())
+	}
+}
+
+func TestReaderContentsOnlyBuildsVisibleRows(t *testing.T) {
+	r := &bookReader{
+		a: New(""), book: &calibre.Book{Title: "Long book"}, format: "EPUB", showContents: true,
+		commands: make(chan string, 1),
+		state:    readerViewState{Status: readerReady},
+	}
+	for i := range 4000 {
+		r.state.TOC = append(r.state.TOC, readerChapter{
+			Label: fmt.Sprintf("Chapter %d", i+1), Href: fmt.Sprintf("chapter%d.xhtml", i+1),
+		})
+	}
+	tt := ui.NewTester(r.view, 660, 460)
+	tt.Frame()
+	if !tt.HasText("Chapter 1") || tt.HasText("Chapter 4000") || len(tt.Texts()) > 70 {
+		t.Fatalf("expected only visible chapters, rendered %d text elements", len(tt.Texts()))
+	}
+	if err := tt.Click("Chapter 1"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case command := <-r.commands:
+		if command != `globalThis.calibrenoReader?.goTo("chapter1.xhtml")` {
+			t.Fatalf("chapter command = %q", command)
+		}
+	default:
+		t.Fatal("clicking a virtualized chapter did not navigate")
 	}
 }
 

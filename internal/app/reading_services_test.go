@@ -18,7 +18,7 @@ import (
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
 	"dalibre/internal/readerhost"
-	"dalibre/internal/readingstate"
+	"dalibre/internal/readingservice"
 	"dalibre/internal/settings"
 )
 
@@ -27,18 +27,18 @@ func serviceReader(t *testing.T, a *App) *bookReader {
 	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
 	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
 	store := a.readers.store
-	s, err := readerhost.Open(readerhost.Source{Library: "library", BookID: 9, Format: "EPUB", Path: writeTemp(t, "reading.epub", "test-book")}, nil, store)
+	s, err := readerhost.Open(t.Context(), readerhost.Source{Library: "library", BookID: 9, Format: "EPUB", Path: writeTemp(t, "reading.epub", "test-book")}, nil, store)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := &bookReader{a: a, book: &calibre.Book{Title: "阅读样书", UUID: "book-uuid"}, session: s, format: "EPUB", commands: make(chan string, 4),
-		state: readerViewState{Status: readerReady, FontSize: 100, PageMode: "single", Position: &readingstate.Position{Fraction: 0.32}},
+		state: readerViewState{Status: readerReady, FontSize: 100, PageMode: "single", Progress: new(0.32)},
 		evaluate: func(ctx context.Context, script string) (any, error) {
 			switch script {
 			case "globalThis.calibrenoReader?.passage(false,0)":
 				return `{"chapter":"第一章","text":"银行行长在看书。","locator":"epubcfi(/6/2)","part":0,"parts":1}`, nil
-			case "globalThis.calibrenoReader?.finish()":
-				return `{"status":"ready"}`, nil
+			case "globalThis.calibrenoReader?.checkpoint()":
+				return true, nil
 			}
 			return nil, fmt.Errorf("unexpected reader call")
 		}}
@@ -177,5 +177,26 @@ func TestReadingServiceCancellation(t *testing.T) {
 	task.post(false, func(*readerTools) { t.Error("late update") })
 	if task.ctx.Err() == nil {
 		t.Fatal("did not cancel when switching panels")
+	}
+}
+
+func TestReadingDisconnectWriteFailureKeepsAuthentication(t *testing.T) {
+	a := newTestApp(t)
+	// A regular file in place of the settings parent forces Save to fail.
+	parent := writeTemp(t, "occupied", "file")
+	a.settings = settings.Load(filepath.Join(parent, "settings.json"))
+	secrets := memorySecrets{}
+	a.secrets = secrets
+	conf := settings.ReadingService{Enabled: true, Endpoint: "https://example.org/api", Model: "reader", RequiresSecret: true}
+	a.settings.Assistant = conf
+	ep, err := readingservice.New(conf.Endpoint, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := secretIndex(sectionAI, ep, conf.Account)
+	secrets[key] = "test-secret"
+	a.disconnectReading(sectionAI)
+	if a.settings.Assistant != conf || secrets[key] != "test-secret" || a.readers.ai.message == "" {
+		t.Fatal("failed disconnect changed the saved credentials")
 	}
 }

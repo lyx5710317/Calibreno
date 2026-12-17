@@ -14,6 +14,7 @@ import (
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
 	"dalibre/internal/catalog"
+	"dalibre/internal/settings"
 )
 
 // view builds the window from the state, every frame.
@@ -104,6 +105,11 @@ func (a *App) view(c *ui.Context) {
 }
 
 func (a *App) shortcuts(c *ui.Context) {
+	// Don't let a focused modal trigger a library shortcut, including an
+	// import or a second settings dialog while choosing a remote snapshot.
+	if a.cloud != nil || a.clips != nil {
+		return
+	}
 	c.OnWindowShortcut(ui.Cmd, ui.KeyO, func() {
 		if a.lib != nil {
 			a.chooseBooks()
@@ -131,10 +137,7 @@ func (a *App) shortcuts(c *ui.Context) {
 	}
 	c.OnWindowShortcut(ui.Cmd, ui.KeyI, func() { a.openEditor(a.current()) })
 	c.OnWindowShortcut(ui.Cmd, ui.KeyE, func() { a.editBook(a.current(), "") })
-	c.OnWindowShortcut(ui.Cmd|ui.Alt, ui.KeyI, func() {
-		a.settings.HideDetail = !a.settings.HideDetail
-		a.saveSettings()
-	})
+	c.OnWindowShortcut(ui.Cmd|ui.Alt, ui.KeyI, a.toggleDetailPanel)
 	if !c.FocusTakesText() && (a.page == pageLibrary || a.page == pageDevice) {
 		if c.Shortcut(0, ui.KeyDelete) || c.Shortcut(0, ui.KeyBackspace) {
 			if v := a.deviceView(); v != nil {
@@ -147,8 +150,8 @@ func (a *App) shortcuts(c *ui.Context) {
 }
 
 func (a *App) anyDialog() bool {
-	return a.editOpen || a.deleteOpen || a.welcome.notLib.open || a.welcome.create.open || a.settingsOpen || a.errorDetailsOpen || a.consent != nil ||
-		a.bin.open || a.reviewCopies.open || a.backups != nil || a.act.form != nil || a.act.review != nil || a.dev != nil && a.dev.remove.open ||
+	return a.batchRecovery.open || a.healthOpen || a.editOpen || a.deleteOpen || a.welcome.notLib.open || a.welcome.create.open || a.settingsOpen || a.errorDetailsOpen || a.consent != nil ||
+		a.bin.open || a.reviewCopies.open || a.backups != nil || a.clips != nil || a.cloud != nil || a.act.form != nil || a.act.review != nil || a.dev != nil && a.dev.remove.open ||
 		a.conversion != nil && (a.conversion.form.open || a.conversion.pdf.open)
 }
 
@@ -180,10 +183,10 @@ func (a *App) sidebar(c *ui.Context) {
 			}
 			defer a.getBooksNav(c)
 			ui.Column(c).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
-				a.navItem(c, "all", icons.Library, locales.MainNavAllBooks(), a.counts.All, a.page == pageLibrary && a.query.Shelf == catalog.AllBooks && a.query.Filter.Kind == catalog.NoFilter, nil, func() {
+				a.navItem(c, "all", icons.Library, locales.MainNavAllBooks(), a.counts.All, a.page == pageLibrary && a.query.Shelf == catalog.AllBooks && len(a.query.Facets) == 0, nil, func() {
 					a.setQuery(catalog.AllBooks, catalog.Filter{})
 				})
-				a.navItem(c, "recent", icons.Clock, locales.MainNavRecentlyAdded(), a.counts.Recent, a.page == pageLibrary && a.query.Shelf == catalog.RecentlyAdded && a.query.Filter.Kind == catalog.NoFilter, nil, func() {
+				a.navItem(c, "recent", icons.Clock, locales.MainNavRecentlyAdded(), a.counts.Recent, a.page == pageLibrary && a.query.Shelf == catalog.RecentlyAdded, nil, func() {
 					a.setQuery(catalog.RecentlyAdded, catalog.Filter{})
 				})
 				a.navItem(c, "batch", icons.Folder, locales.BatchInbox(), 0, a.page == pageBatch, nil, a.openBatches)
@@ -204,10 +207,79 @@ func (a *App) sidebar(c *ui.Context) {
 }
 
 func (a *App) setQuery(shelf catalog.Shelf, f catalog.Filter) {
+	a.query.Shelf, a.query.Filter = shelf, catalog.Filter{}
+	a.query.Facets, a.query.MatchAnyTag = nil, false
+	if f.Kind != catalog.NoFilter {
+		a.query.Facets = []catalog.Filter{f}
+	}
+	clear(a.pickerOpen[:])
+	a.pickerQuery = ""
+	a.showLibraryQuery()
+}
+
+func (a *App) facetIndex(f catalog.Filter) int {
+	return slices.IndexFunc(a.query.Facets, func(selected catalog.Filter) bool {
+		if selected == f {
+			return true
+		}
+		return f.Kind == catalog.ByTag && selected.Kind == catalog.ByTag &&
+			catalog.TagContains(f.Value, selected.Value) && catalog.TagContains(selected.Value, f.Value)
+	})
+}
+
+func (a *App) toggleFacet(f catalog.Filter) {
+	index := a.facetIndex(f)
+	if index < 0 && a.inheritedTag(f) {
+		return
+	}
+	// Keep slices already stored in the shown query's cache key immutable.
+	facets := slices.Clone(a.query.Facets)
+	if index < 0 {
+		if f.Kind == catalog.ByTag {
+			facets = slices.DeleteFunc(facets, func(selected catalog.Filter) bool {
+				return selected.Kind == catalog.ByTag && catalog.TagContains(f.Value, selected.Value)
+			})
+		}
+		facets = append(facets, f)
+	} else {
+		facets = slices.Delete(facets, index, index+1)
+	}
+	a.query.Facets = facets
+	a.showLibraryQuery()
+}
+
+func (a *App) selectSingleFacet(f catalog.Filter) {
+	previous := a.query.Facets
+	position := slices.IndexFunc(previous, func(other catalog.Filter) bool { return other.Kind == f.Kind })
+	remaining := slices.DeleteFunc(slices.Clone(previous), func(other catalog.Filter) bool { return other.Kind == f.Kind })
+	if f.Value != "" {
+		if position < 0 {
+			position = len(remaining)
+		}
+		remaining = slices.Insert(remaining, position, f)
+	}
+	if !slices.Equal(previous, remaining) {
+		a.query.Facets = remaining
+		a.showLibraryQuery()
+	}
+}
+
+func (a *App) setTagMatchMode(matchAny bool) {
+	if a.query.MatchAnyTag == matchAny {
+		return
+	}
+	a.query.MatchAnyTag = matchAny
+	a.showLibraryQuery()
+}
+
+func (a *App) showLibraryQuery() {
 	a.page = pageLibrary
 	a.closeResults()
-	a.query.Shelf, a.query.Filter = shelf, f
-	a.curID = 0
+	a.clearLibrarySelection()
+}
+
+func (a *App) clearLibrarySelection() {
+	a.curID, a.cur, a.curAt = 0, -1, -1
 	a.chosen.Clear()
 }
 
@@ -287,9 +359,18 @@ func (a *App) navSection(c *ui.Context, key, title string, kind catalog.FilterKi
 			if kind == catalog.ByLanguage {
 				label = languageName(value)
 			}
-			sel := a.query.Filter == catalog.Filter{Kind: kind, Value: value}
+			f := catalog.Filter{Kind: kind, Value: value}
+			sel := a.facetIndex(f) >= 0
 			a.navItem(c, key+":"+value, icon, label, it.N, sel, col, func() {
-				a.setQuery(catalog.AllBooks, catalog.Filter{Kind: kind, Value: value})
+				if f.Kind != catalog.ByFormat {
+					a.toggleFacet(f)
+					return
+				}
+				selection := f
+				if a.facetIndex(f) >= 0 {
+					selection.Value = ""
+				}
+				a.selectSingleFacet(selection)
 			})
 		}
 	})
@@ -387,9 +468,6 @@ func (a *App) recentLibraryRow(x ui.MenuItemContent, root string) {
 }
 
 func (a *App) sidebarFooter(c *ui.Context) {
-	if a.busy == "" && len(a.downloads) == 0 {
-		return
-	}
 	ui.Column(c).Padding(0, theme.Space8, theme.Space12, theme.Space8).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() {
 		widgets.Hairline(c)
 		if a.busy != "" {
@@ -421,9 +499,7 @@ func (a *App) sidebarFooter(c *ui.Context) {
 				})
 			})
 		}
-		if len(a.downloads) > 0 {
-			a.jobsButton(c)
-		}
+		a.jobsButton(c)
 	})
 }
 
@@ -436,7 +512,13 @@ func (a *App) toolbar(c *ui.Context) {
 	if !a.detailShown() {
 		right += c.TitleBar().Right
 	}
-	ui.Row(c).Height(theme.ToolbarHeight).Padding(0, right, 0, theme.Space32).Gap(theme.Space8).AlignItems(ui.Center).DragWindow().Children(func() {
+	w := a.mainBox.Bounds(c).W
+	noTitle, compact := w > 0 && w < 640, w > 0 && w < 540
+	left, gap := float32(theme.Space32), float32(theme.Space8)
+	if compact {
+		left, gap = theme.Space16, theme.Space4
+	}
+	ui.Row(c).Height(theme.ToolbarHeight).Padding(0, right, 0, left).Gap(gap).AlignItems(ui.Center).DragWindow().Children(func() {
 		title, count := Name, ""
 		if a.lib != nil {
 			title, count = a.viewTitle(), groupDigits(len(a.visible()))
@@ -449,8 +531,6 @@ func (a *App) toolbar(c *ui.Context) {
 		// open) the controls come first: the search field gives up width,
 		// the title goes (the sidebar still names the view) and Add books
 		// keeps only its icon, so nothing runs under the detail panel.
-		w := a.mainBox.Bounds(c).W
-		noTitle, compact := w > 0 && w < 640, w > 0 && w < 540
 		ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space8).AlignItems(ui.Baseline).Children(func() {
 			if noTitle {
 				return
@@ -468,14 +548,12 @@ func (a *App) toolbar(c *ui.Context) {
 		if results == nil {
 			a.listControls(c)
 		}
-		if widgets.IconButton(c, icons.PanelRight, locales.MainDetailsTooltip(), !a.settings.HideDetail).Clicked() {
-			a.settings.HideDetail = !a.settings.HideDetail
-			a.saveSettings()
-		}
 		a.sharingButton(c)
 		a.agentsButton(c)
 		a.pluginsButton(c)
-		ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
+		if !compact {
+			ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
+		}
 		label := locales.CommonAddBooks()
 		if compact {
 			label = ""
@@ -487,20 +565,24 @@ func (a *App) toolbar(c *ui.Context) {
 		if add.Clicked() {
 			a.chooseBooks()
 		}
+		a.detailToggleButton(c, locales.MainDetailsTooltip())
 	})
 }
 
-// listControls are the toolbar's controls for the list of books: search,
-// grid or list, and the order.
+// listControls are the toolbar's search, layout, and sort controls.
 func (a *App) listControls(c *ui.Context) {
-	a.queryControls(c, &a.query, a.saveSettings, func() { a.curID = 0 })
+	a.queryControls(c, &a.query, a.saveSettings, a.clearLibrarySelection)
 }
 
-// queryControls are the search field, grid or list, and the order, of the
+// queryControls are the search field, layout, and sort order of the
 // list of books q selects: sorted is told when the order changes, searched
 // when the search does.
 func (a *App) queryControls(c *ui.Context, q *catalog.Query, sorted, searched func()) {
-	ui.SearchField(c, &q.Search).Placeholder(locales.MainSearchPlaceholder()).Label(locales.MainSearchLabel()).Width(260).Shrink(1).MinWidth(104).Bind(&a.searchFocus).OnChange(searched)
+	minSearch := float32(104)
+	if w := a.mainBox.Bounds(c).W; w > 0 && w < 540 {
+		minSearch = 88
+	}
+	ui.SearchField(c, &q.Search).Placeholder(locales.MainSearchPlaceholder()).Label(locales.MainSearchLabel()).Width(260).Shrink(1).MinWidth(minSearch).Bind(&a.searchFocus).OnChange(searched)
 	a.viewToggle(c)
 	sort := widgets.IconButton(c, icons.Sort, locales.MainSortButton(sortLabel(q.Sort)), false)
 	sort.PopoverMenuButton(func(m *ui.Menu) {
@@ -523,29 +605,55 @@ func (a *App) queryControls(c *ui.Context, q *catalog.Query, sorted, searched fu
 }
 
 func (a *App) viewTitle() string {
-	f := a.query.Filter
-	switch f.Kind {
-	case catalog.ByLanguage:
-		return languageName(f.Value)
-	case catalog.NoFilter:
-		if a.query.Shelf == catalog.RecentlyAdded {
-			return locales.MainNavRecentlyAdded()
-		}
-		return locales.MainNavAllBooks()
+	if a.query.Shelf == catalog.RecentlyAdded {
+		return locales.MainNavRecentlyAdded()
 	}
-	return f.Value
+	if len(a.query.Facets) == 1 {
+		f := a.query.Facets[0]
+		switch f.Kind {
+		case catalog.ByLanguage:
+			return languageName(f.Value)
+		case catalog.ByBookType:
+			return a.bookTypeLabel(f.Value)
+		case catalog.ByBookStatus:
+			return bookStatusFilterLabel(f.Value)
+		default:
+			return f.Value
+		}
+	}
+	return locales.MainNavAllBooks()
 }
 
-// viewToggle is the ViewToggle component: grid or list.
 func (a *App) viewToggle(c *ui.Context) {
-	sel := 0
-	if a.settings.ListView {
-		sel = 1
+	mode := a.settings.BookView()
+	if selected := bookViewToggle(c, mode); selected != mode {
+		a.settings.SetBookView(selected)
+		a.saveSettings()
 	}
-	seg := ui.SegmentedBase(c, &sel, 2)
+}
+
+// bookViewToggle is the shared ViewToggle component for book layouts.
+func bookViewToggle(c *ui.Context, current settings.BookView) settings.BookView {
+	options := [...]struct {
+		mode  settings.BookView
+		label string
+		icon  *ui.SVG
+	}{
+		{settings.BookViewGrid, locales.MainViewGrid(), icons.Grid},
+		{settings.BookViewCover, locales.MainViewCover(), icons.BookOpen},
+		{settings.BookViewList, locales.MainViewList(), icons.List},
+	}
+	sel := 0
+	for i, option := range options {
+		if option.mode == current {
+			sel = i
+			break
+		}
+	}
+	seg := ui.SegmentedBase(c, &sel, len(options))
 	seg.Track.Padding(theme.Space2).Gap(theme.Space2).Radius(theme.RadiusSM).Background(pal().Subtle).Label(locales.MainViewToggleLabel()).Children(func() {
-		for i, ic := range []*ui.SVG{icons.Grid, icons.List} {
-			s := seg.Segment(i).Size(36, 28).Radius(theme.RadiusXS).Center().Label([]string{locales.MainViewGrid(), locales.MainViewList()}[i])
+		for i, option := range options {
+			s := seg.Segment(i).Size(32, 28).Radius(theme.RadiusXS).Center().Label(option.label).Tooltip(option.label)
 			fg := pal().IconMuted
 			if i == sel {
 				s.Background(pal().SurfaceRaised).Shadow(0, 1, 2, 0, ui.RGBA(26, 23, 18, 0.08))
@@ -553,13 +661,10 @@ func (a *App) viewToggle(c *ui.Context) {
 			} else if s.Hovered() {
 				fg = pal().Text
 			}
-			s.TextColor(fg).Children(func() { ui.Icon(c, ic).FontSize(16) })
+			s.TextColor(fg).Children(func() { ui.Icon(c, option.icon).FontSize(16) })
 		}
 	})
-	if (sel == 1) != a.settings.ListView {
-		a.settings.ListView = sel == 1
-		a.saveSettings()
-	}
+	return options[sel].mode
 }
 
 // ---- Main content
@@ -584,11 +689,7 @@ func (a *App) mainContent(c *ui.Context) {
 		return
 	}
 	a.syncCur(shown)
-	if a.settings.ListView {
-		a.listView(c, a.libraryShelf(), shown)
-	} else {
-		a.gridView(c, a.libraryShelf(), shown)
-	}
+	a.bookView(c, a.libraryShelf(), shown)
 	a.adoptCur()
 }
 
@@ -606,6 +707,10 @@ func filterKindName(k catalog.FilterKind) string {
 		return locales.CommonPublisher()
 	case catalog.ByLanguage:
 		return locales.CommonLanguage()
+	case catalog.ByBookType:
+		return locales.BookTypesTitle()
+	case catalog.ByBookStatus:
+		return locales.CommonBookStatus()
 	}
 	return ""
 }
@@ -653,8 +758,12 @@ func (a *App) emptyState(c *ui.Context) {
 		ui.Text(c, locales.MainNoMatchTitle()).FontWeight(600).FontSize(18)
 		ui.Text(c, locales.MainNoMatchHint()).TextColor(pal().TextSecondary)
 		if widgets.Button(c, widgets.Secondary, nil, locales.MainClearFilters()).Margin(theme.Space8, 0, 0, 0).Clicked() {
+			shelf := catalog.AllBooks
+			if a.query.Search != "" || len(a.query.Facets) > 0 {
+				shelf = a.query.Shelf
+			}
 			a.query.Search = ""
-			a.setQuery(catalog.AllBooks, catalog.Filter{})
+			a.setQuery(shelf, catalog.Filter{})
 		}
 	})
 }

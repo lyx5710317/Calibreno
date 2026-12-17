@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -68,6 +69,9 @@ type entry struct {
 
 // ErrNotEPUB means the file is not a zip with an OPF package.
 var ErrNotEPUB = errors.New("epub: not an EPUB")
+
+// ErrSourceChanged means the file no longer matches the editor's saved copy.
+var ErrSourceChanged = errors.New("the ebook file changed while it was open for editing")
 
 // Open opens the book at file: an EPUB or KEPUB zip, an AZW3, or a .txt
 // file.
@@ -174,6 +178,14 @@ func (b *Book) Read(name string) ([]byte, error) {
 }
 
 func (b *Book) load(e *entry) ([]byte, error) {
+	data, err := entryContents(e)
+	if err == nil {
+		e.data, e.read = data, true
+	}
+	return data, err
+}
+
+func entryContents(e *entry) ([]byte, error) {
 	if e.read {
 		return e.data, nil
 	}
@@ -182,18 +194,17 @@ func (b *Book) load(e *entry) ([]byte, error) {
 		return nil, err
 	}
 	defer rc.Close()
-	data, err := io.ReadAll(rc)
-	if err != nil {
-		return nil, err
-	}
-	e.data, e.read = data, true
-	return data, nil
+	return io.ReadAll(rc)
 }
 
 // Set replaces a file's contents; Save writes them.
 func (b *Book) Set(name string, data []byte) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.set(name, data)
+}
+
+func (b *Book) set(name string, data []byte) error {
 	e := b.byName[name]
 	if e == nil {
 		return os.ErrNotExist
@@ -230,6 +241,38 @@ func (b *Book) Changed() bool {
 func (b *Book) Save() (int64, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.save()
+}
+
+// SaveEdits applies the edits and saves the book in one operation. If saving
+// fails, readers of the book continue to see the state from before this call.
+func (b *Book) SaveEdits(edits map[string][]byte) (size int64, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	previous := make(map[*entry]entry, len(edits))
+	spine, changed := slices.Clone(b.spine), b.changed
+	defer func() {
+		if err != nil {
+			for entry, value := range previous {
+				*entry = value
+			}
+			b.spine, b.changed = spine, changed
+		}
+	}()
+	for name, data := range edits {
+		e := b.byName[name]
+		if e == nil {
+			return 0, os.ErrNotExist
+		}
+		previous[e] = *e
+		if err := b.set(name, data); err != nil {
+			return 0, err
+		}
+	}
+	return b.save()
+}
+
+func (b *Book) save() (int64, error) {
 	var out bytes.Buffer
 	switch {
 	case b.k != nil:
@@ -285,16 +328,20 @@ func (b *Book) Save() (int64, error) {
 			return 0, err
 		}
 	}
-	if err := replaceFile(b.path, out.Bytes()); err != nil {
+	var zr *zip.Reader
+	if b.zipped {
+		var err error
+		zr, err = zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+		if err != nil {
+			return 0, err
+		}
+	}
+	if err := replaceFile(b.path, out.Bytes(), b.raw); err != nil {
 		return 0, err
 	}
 	// The saved file is the new original: unchanged entries copy from it.
 	b.raw = out.Bytes()
-	if b.zipped {
-		zr, err := zip.NewReader(bytes.NewReader(b.raw), int64(len(b.raw)))
-		if err != nil {
-			return 0, err
-		}
+	if zr != nil {
 		for _, f := range zr.File {
 			if e := b.byName[f.Name]; e != nil {
 				e.zf, e.edited = f, false
@@ -305,7 +352,17 @@ func (b *Book) Save() (int64, error) {
 	return int64(out.Len()), nil
 }
 
-func replaceFile(name string, data []byte) error {
+func replaceFile(name string, data, original []byte) error {
+	info, err := os.Stat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrSourceChanged
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != int64(len(original)) {
+		return ErrSourceChanged
+	}
 	f, err := os.CreateTemp(filepath.Dir(name), ".dalibre-part-*")
 	if err != nil {
 		return err
@@ -315,11 +372,7 @@ func replaceFile(name string, data []byte) error {
 	if _, err := f.Write(data); err != nil {
 		return err
 	}
-	if info, err := os.Stat(name); err == nil {
-		if err := f.Chmod(info.Mode().Perm()); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	if err := f.Chmod(info.Mode().Perm()); err != nil {
 		return err
 	}
 	if err := f.Sync(); err != nil {
@@ -328,7 +381,55 @@ func replaceFile(name string, data []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	if err := verifyOriginalFile(name, original, info); err != nil {
+		return err
+	}
 	return os.Rename(f.Name(), name)
+}
+
+// Compare the current file in chunks so a save does not need an extra copy of
+// the entire ebook. Check that the path still names the file we read.
+func verifyOriginalFile(name string, original []byte, info os.FileInfo) error {
+	file, err := os.Open(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrSourceChanged
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, opened) || opened.Size() != info.Size() || !opened.ModTime().Equal(info.ModTime()) {
+		return ErrSourceChanged
+	}
+	var buffer [64 << 10]byte
+	for len(original) > 0 {
+		part := buffer[:min(len(original), len(buffer))]
+		if _, err := io.ReadFull(file, part); err != nil {
+			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				return ErrSourceChanged
+			}
+			return err
+		}
+		if !bytes.Equal(part, original[:len(part)]) {
+			return ErrSourceChanged
+		}
+		original = original[len(part):]
+	}
+	current, err := os.Stat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrSourceChanged
+	}
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(opened, current) || current.Size() != opened.Size() || !current.ModTime().Equal(opened.ModTime()) {
+		return ErrSourceChanged
+	}
+	return nil
 }
 
 // ---- The package: container.xml, the OPF, the table of contents.
@@ -505,35 +606,41 @@ func (b *Book) navTitles(name string, titles map[string]string) {
 // else their opening words, else their name.
 func (b *Book) setSpine(names []string, toc map[string]string) {
 	type page struct {
-		name, title, doc string
-		data             []byte
+		item         Item
+		doc, opening string
 	}
 	pages := make([]page, 0, len(names))
 	docs := map[string]int{}
 	for _, name := range names {
-		data, _ := b.load(b.byName[name])
-		p := page{name: name, title: toc[name], data: data}
+		// Summarize one chapter at a time. Only chapters actually opened by
+		// the editor need to stay decompressed in memory.
+		data, _ := entryContents(b.byName[name])
+		p := page{item: Item{Name: name, Title: toc[name], Words: countMarkupWords(data)}}
 		if m := titleRe.FindSubmatch(data); m != nil {
 			p.doc = clean(string(m[1]))
 			docs[p.doc]++
 		}
+		if p.item.Title == "" {
+			p.item.Title = firstHeading(data)
+			if p.item.Title == "" {
+				p.opening = openingWords(data)
+			}
+		}
 		pages = append(pages, p)
 	}
 	for _, p := range pages {
-		t := p.title
-		if t == "" {
-			t = firstHeading(p.data)
-		}
+		t := p.item.Title
 		if t == "" && p.doc != "" && docs[p.doc] == 1 {
 			t = p.doc
 		}
 		if t == "" {
-			t = openingWords(p.data)
+			t = p.opening
 		}
 		if t == "" {
-			t = strings.TrimSuffix(path.Base(p.name), path.Ext(p.name))
+			t = strings.TrimSuffix(path.Base(p.item.Name), path.Ext(p.item.Name))
 		}
-		b.spine = append(b.spine, Item{Name: p.name, Title: unquote(t), Words: countMarkupWords(p.data)})
+		p.item.Title = unquote(t)
+		b.spine = append(b.spine, p.item)
 	}
 }
 

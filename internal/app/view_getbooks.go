@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
@@ -48,7 +49,7 @@ func formatPurpose(format string) string {
 		return locales.GetBooksPurposeEpub()
 	case "KEPUB":
 		return locales.GetBooksPurposeKepub()
-	case "AZW3":
+	case "AZW", "AZW3":
 		return locales.GetBooksPurposeAzw3()
 	case "MOBI":
 		return locales.GetBooksPurposeMobi()
@@ -113,10 +114,7 @@ func (a *App) getBooksToolbar(c *ui.Context) {
 				a.openCatalogSheet(strings.TrimPrefix(one.Manifest.ID, catalogPrefix))
 			}
 		}
-		if widgets.IconButton(c, icons.PanelRight, locales.GetBooksDetailsTooltip(), !a.settings.HideDetail).Clicked() {
-			a.settings.HideDetail = !a.settings.HideDetail
-			a.saveSettings()
-		}
+		a.detailToggleButton(c, locales.GetBooksDetailsTooltip())
 		a.sharingButton(c)
 		a.agentsButton(c)
 		a.pluginsButton(c)
@@ -399,9 +397,14 @@ func (a *App) resultsList(c *ui.Context, p *plugin.Plugin, collection string) {
 // resultRow is the ResultRow component: a book a source found, and what
 // can be done with it.
 func (a *App) resultRow(c *ui.Context, p *plugin.Plugin, r plugin.Result) {
+	a.resultRowWithCover(c, p, r, a.resultCover(p.Manifest.ID, r))
+}
+
+func (a *App) resultRowWithCover(c *ui.Context, p *plugin.Plugin, r plugin.Result, bmp *ui.Bitmap) {
 	src := p.Manifest.ID
 	sel := a.gb.selected != nil && a.gb.selected.source == src && a.gb.selected.result.ID == r.ID
-	row := ui.ButtonBase(c).Padding(theme.Space10, theme.Space12).Gap(theme.Space16).Radius(theme.RadiusMD).AlignItems(ui.Center).Label(r.Title)
+	row := ui.ButtonBase(c).Padding(theme.Space10, theme.Space12).Gap(theme.Space16).Radius(theme.RadiusMD).
+		AlignItems(ui.Center).Label(r.Title).AccessSelected(sel)
 	switch {
 	case sel:
 		row.Background(pal().Selected).Border(1, pal().BorderSelected)
@@ -409,7 +412,7 @@ func (a *App) resultRow(c *ui.Context, p *plugin.Plugin, r plugin.Result) {
 		row.Background(pal().Hover)
 	}
 	row.OnClick(func() { a.gbSelect(src, r) }).Children(func() {
-		coverOf(c, &calibre.Book{Title: r.Title, Authors: r.Authors}, a.resultCover(src, r), 40, 58, true)
+		coverOf(c, &calibre.Book{Title: r.Title, Authors: r.Authors}, bmp, 40, 58, true)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space2).Children(func() {
 			t := ui.Text(c, r.Title).FontSize(14).FontWeight(500).SingleLine()
 			if sel {
@@ -996,6 +999,10 @@ func (a *App) resultFacts(c *ui.Context, p *plugin.Plugin, r plugin.Result, f *f
 			row("published", locales.CommonPublished(), r.Pubdate)
 		}
 		row("publisher", locales.CommonPublisher(), r.Publisher)
+		isCatalog := strings.HasPrefix(p.Manifest.ID, catalogPrefix)
+		if isCatalog {
+			row("book-status", locales.CommonBookStatus(), locales.In(i18n.Locale()).LibraryBookStatusLabel(r.BookStatus))
+		}
 		if r.Series != "" {
 			s := r.Series
 			if r.SeriesIndex > 0 {
@@ -1010,7 +1017,9 @@ func (a *App) resultFacts(c *ui.Context, p *plugin.Plugin, r plugin.Result, f *f
 		if f != nil && f.err != nil {
 			ui.Text(c, locales.GetBooksDetailsError(errText(f.err))).FontSize(12).TextColor(pal().TextTertiary)
 		}
-		if len(r.Tags) > 0 {
+		if isCatalog {
+			row("tags", locales.CommonTags(), strings.Join(r.Tags, ", "))
+		} else if len(r.Tags) > 0 {
 			ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
 				for _, t := range r.Tags {
 					if widgets.Tag(c.Key(t), t, false, nil).Tooltip(locales.GetBooksSearchTag(t)).Clicked() {

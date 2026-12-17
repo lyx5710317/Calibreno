@@ -4,7 +4,7 @@
 //
 // A catalog is a tree of feeds. A navigation feed lists other feeds ("By
 // author", "New books"); an acquisition feed lists books with links to
-// their files. Dalibre reads both as Feed, and tells a book entry from a
+// their files. Calibreno reads both as Feed, and tells a book entry from a
 // navigation entry by its links.
 package opds
 
@@ -18,6 +18,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"dalibre/internal/calibre"
 )
 
 // Link relations and media types OPDS uses.
@@ -30,6 +32,8 @@ const (
 	TypeAtom       = "application/atom+xml"
 	TypeOpenSearch = "application/opensearchdescription+xml"
 )
+
+const bookStatusScheme = "urn:calibreno:book-status"
 
 // MaxFeed is the most a feed may hold, in bytes.
 const MaxFeed = 16 << 20
@@ -67,6 +71,7 @@ type Entry struct {
 	Issued           string // dc:issued, as "2006" or "2006-01-02"
 	Identifiers      []string
 	Categories       []string
+	BookStatus       calibre.BookStatus
 	Links            []Link
 }
 
@@ -179,7 +184,7 @@ func Parse(r io.Reader, base string) (*Feed, error) {
 	}
 	trimmed := bytes.TrimSpace(data)
 	if bytes.HasPrefix(trimmed, []byte("{")) {
-		return nil, fmt.Errorf("%w: it is an OPDS 2 catalog, which Dalibre can’t read yet", ErrNotOPDS)
+		return nil, fmt.Errorf("%w: it is an OPDS 2 catalog, which Calibreno can’t read yet", ErrNotOPDS)
 	}
 	b, err := url.Parse(base)
 	if err != nil {
@@ -215,6 +220,16 @@ func Parse(r io.Reader, base string) (*Feed, error) {
 			}
 		}
 		for _, c := range xe.Categories {
+			if c.Scheme == bookStatusScheme {
+				status := calibre.BookStatus(c.Term)
+				switch status {
+				case calibre.BookStatusWantToRead, calibre.BookStatusReading, calibre.BookStatusRead, calibre.BookStatusDropped, calibre.BookStatusArchived:
+					if e.BookStatus == "" {
+						e.BookStatus = status
+					}
+				}
+				continue
+			}
 			label := strings.TrimSpace(c.Label)
 			if label == "" {
 				label = strings.TrimSpace(c.Term)
@@ -303,8 +318,9 @@ type xmlAuthor struct {
 }
 
 type xmlCategory struct {
-	Term  string `xml:"term,attr"`
-	Label string `xml:"label,attr"`
+	Term   string `xml:"term,attr"`
+	Label  string `xml:"label,attr"`
+	Scheme string `xml:"scheme,attr"`
 }
 
 type xmlLink struct {
@@ -374,5 +390,5 @@ func charsetReader(charset string, input io.Reader) (io.Reader, error) {
 		}
 		return strings.NewReader(string(runes)), nil
 	}
-	return nil, fmt.Errorf("the feed is in %s, which Dalibre can’t read", charset)
+	return nil, fmt.Errorf("the feed is in %s, which Calibreno can’t read", charset)
 }

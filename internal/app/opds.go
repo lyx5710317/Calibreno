@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
@@ -22,7 +23,7 @@ import (
 	"dalibre/internal/settings"
 )
 
-// OPDS in Dalibre (Figma "08 · OPDS & Settings"): catalogs the user adds
+// OPDS (Figma "08 · OPDS & Settings"): catalogs the user adds
 // show in the sidebar, where each opens a page browsing its feeds; ones
 // that can search are Get books sources too. They are book sources written
 // in Go (plugin.NewNative), so they reach the network through the same
@@ -32,6 +33,8 @@ import (
 // catalogPrefix starts the plugin id of a catalog; plugin ids can't hold
 // a colon, so the two never clash.
 const catalogPrefix = "opds:"
+
+const catalogRequestTimeout = 30 * time.Second
 
 // secretStore keeps passwords; the system's credential store in the app,
 // a map in tests.
@@ -95,6 +98,41 @@ func errKind(err error) plugin.ErrorKind {
 	return ""
 }
 
+func catalogErrorText(err error) string {
+	switch {
+	case errors.Is(err, errCatalogAddress):
+		return locales.OpdsAddressError()
+	case errors.Is(err, opds.ErrNotOPDS):
+		return locales.ErrorNotOPDS()
+	case errors.Is(err, context.DeadlineExceeded):
+		return locales.ErrorTimeout()
+	case errors.Is(err, context.Canceled):
+		return locales.ErrorCancelled()
+	}
+	switch errKind(err) {
+	case plugin.KindTimeout:
+		return locales.ErrorTimeout()
+	case plugin.KindUnavailable:
+		return locales.ErrorUnavailable()
+	case plugin.KindRateLimited:
+		return locales.ErrorRateLimit()
+	case plugin.KindNotFound:
+		return locales.ErrorMissing()
+	case plugin.KindInvalid:
+		return locales.ErrorInvalid()
+	case plugin.KindPermission:
+		return locales.ErrorPermission()
+	}
+	var networkErr net.Error
+	if errors.As(err, &networkErr) {
+		if networkErr.Timeout() {
+			return locales.ErrorTimeout()
+		}
+		return locales.ErrorUnavailable()
+	}
+	return errText(err)
+}
+
 // newCatalogSource makes the book source of a catalog.
 func newCatalogSource(cat *settings.Catalog, password string, transport http.RoundTripper) *plugin.Plugin {
 	host := ""
@@ -113,8 +151,13 @@ func newCatalogSource(cat *settings.Catalog, password string, transport http.Rou
 	return plugin.NewNative(m, &opds.Source{Root: cat.URL}, plugin.Options{
 		Transport: transport,
 		Authorize: func(req *http.Request) {
-			// The account is the catalog's: never sent to another host.
-			if user != "" && req.URL.Host == host {
+			if !strings.EqualFold(req.URL.Host, host) {
+				return
+			}
+			if lang := i18n.Locale(); lang != "" {
+				req.Header.Set("Accept-Language", lang)
+			}
+			if user != "" {
 				req.SetBasicAuth(user, password)
 			}
 		},
@@ -124,6 +167,8 @@ func newCatalogSource(cat *settings.Catalog, password string, transport http.Rou
 // loadCatalogs makes the catalogs' sources from the settings, reading
 // their passwords in the background, and checks each.
 func (a *App) loadCatalogs() {
+	a.catalogLoadGeneration++
+	generation := a.catalogLoadGeneration
 	cats := make([]settings.Catalog, 0, len(a.settings.OPDS.Catalogs))
 	for _, c := range a.settings.OPDS.Catalogs {
 		cats = append(cats, *c)
@@ -139,6 +184,9 @@ func (a *App) loadCatalogs() {
 			out = append(out, newCatalogSource(&cats[i], pw, transport))
 		}
 		a.post(func() {
+			if a.catalogLoadGeneration != generation {
+				return
+			}
 			a.catalogs = out
 			if a.catalogStatus == nil {
 				a.catalogStatus = map[string]*catalogStatus{}
@@ -146,11 +194,21 @@ func (a *App) loadCatalogs() {
 			for _, p := range out {
 				a.checkCatalog(p)
 			}
-			if a.page == pageCatalog && a.catalogByID(a.cp.id) == nil {
+			id, visible := a.cp.id, a.page == pageCatalog
+			reload := a.dirtyCatalogs[id]
+			clear(a.dirtyCatalogs)
+			if visible && a.catalogByID(id) == nil {
 				a.page = pageLibrary
 			}
 			// Get books keeps no results of the old sources.
 			a.setPlugins(a.plugins)
+			if reload {
+				// Replacing the feed map also discards late replies from the old source.
+				a.cp = catalogPage{searchID: a.cp.searchID}
+				if a.page == pageCatalog {
+					a.openCatalog(id)
+				}
+			}
 		})
 	})
 }
@@ -163,7 +221,7 @@ func (a *App) checkCatalog(p *plugin.Plugin) {
 	a.catalogStatus[id] = st
 	src := p.Native().(*opds.Source)
 	a.run(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), catalogRequestTimeout)
 		defer cancel()
 		f, err := opds.Fetch(ctx, p.Fetcher(), src.Root)
 		searchable := false
@@ -229,6 +287,10 @@ func (a *App) saveCatalog(cat settings.Catalog, password string) {
 			if err != nil {
 				a.toastError(errors.New(locales.OpdsKeychainError(presentError(err))))
 			}
+			if a.dirtyCatalogs == nil {
+				a.dirtyCatalogs = make(map[string]bool)
+			}
+			a.dirtyCatalogs[id] = true
 			a.loadCatalogs()
 		})
 	})
@@ -265,17 +327,19 @@ type catalogProbe struct {
 	local      bool
 }
 
+var errCatalogAddress = errors.New("invalid catalog address")
+
 // probeCatalog reads the feed at rawURL as a catalog would, with the
 // account given, to say what it is before it is added.
 func (a *App) probeCatalog(rawURL, user, password string) *catalogProbe {
 	pr := &catalogProbe{url: rawURL, checking: true}
 	transport := a.pluginTransport
 	a.run(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), catalogRequestTimeout)
 		defer cancel()
 		u, err := url.Parse(rawURL)
-		if err == nil && (u.Scheme != "http" && u.Scheme != "https" || u.Host == "") {
-			err = errors.New(locales.OpdsAddressError())
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https" || u.Host == "") {
+			err = errCatalogAddress
 		}
 		var f *opds.Feed
 		local, searchable := false, false
@@ -305,21 +369,37 @@ func (a *App) probeCatalog(rawURL, user, password string) *catalogProbe {
 // catalogPage is the page browsing a catalog: the feeds opened from its
 // root, as a path the breadcrumb shows.
 type catalogPage struct {
-	id    string
-	path  []crumb
-	feeds map[string]*feedState
-	text  string // the search box
+	id       string
+	path     []crumb
+	feeds    map[string]*feedState
+	text     string // the search box
+	locale   string // the language requested for the cached feeds
+	native   bool
+	searchID uint64
 }
 
-type crumb struct{ title, url string }
+type crumb struct {
+	title, url string
+	nativeID   string
+	query      string
+}
 
 // feedState is a feed being read, with the pages after its first.
 type feedState struct {
+	layout               catalogLayout
 	loading, loadingMore bool
-	err                  error
+	err, moreErr         error
 	feed                 *opds.Feed
-	entries              []opds.Entry
+	items                []catalogItem
+	hasBooks             bool
+	unsupported          bool
 	next                 string
+}
+
+type catalogItem struct {
+	entry  opds.Entry
+	result plugin.Result
+	nav    *opds.Link
 }
 
 // openCatalog shows catalog id's root feed.
@@ -330,48 +410,87 @@ func (a *App) openCatalog(id string) {
 	}
 	src := p.Native().(*opds.Source)
 	a.page = pageCatalog
-	if a.cp.id != id || len(a.cp.path) == 0 {
-		a.cp = catalogPage{id: id, feeds: map[string]*feedState{}, path: []crumb{{title: p.Manifest.Name, url: src.Root}}}
+	if a.cp.id != id || len(a.cp.path) == 0 || a.cp.path[0].url != src.Root || a.cp.path[0].title != p.Manifest.Name {
+		a.cp = catalogPage{
+			id: id, feeds: map[string]*feedState{}, path: []crumb{{title: p.Manifest.Name, url: src.Root}},
+			locale: i18n.Locale(), searchID: a.cp.searchID,
+		}
 	} else {
 		a.cp.path = a.cp.path[:1]
 	}
+	a.resetCatalogSelection()
 	a.cp.text = ""
 	a.loadFeed(a.cp.path[0].url, false)
 }
 
 // openFeed opens a feed under the one shown.
-func (a *App) openFeed(title, u string) {
-	a.cp.path = append(a.cp.path, crumb{title: title, url: u})
-	a.loadFeed(u, false)
+func (a *App) openFeed(cr crumb) {
+	a.resetCatalogSelection()
+	a.cp.path = append(a.cp.path, cr)
+	a.loadFeed(cr.url, false)
+}
+
+func (a *App) backToFeed(i int) {
+	a.resetCatalogSelection()
+	a.cp.path = a.cp.path[:i+1]
+	a.cp.text = a.cp.path[i].query
+	a.loadFeed(a.cp.path[i].url, false)
 }
 
 // replaceFeed shows another view of the feed shown, as a facet.
-func (a *App) replaceFeed(title, u string) {
-	if n := len(a.cp.path); n > 0 {
-		a.cp.path[n-1] = crumb{title: title, url: u}
+func (a *App) replaceFeed(u string) {
+	if n := len(a.cp.path); n > 0 && a.cp.path[n-1].url != u {
+		a.resetCatalogSelection()
+		a.cp.path[n-1].url = u
+		a.loadFeed(u, false)
 	}
-	a.loadFeed(u, false)
+}
+
+func (a *App) resetCatalogSelection() {
+	a.gb.selected = nil
+	a.cp.searchID++
 }
 
 // catalogSearch searches the catalog shown for what the box holds.
 func (a *App) catalogSearch() {
 	text := strings.TrimSpace(a.cp.text)
 	p := a.catalogByID(a.cp.id)
-	if text == "" || p == nil {
+	if text == "" || p == nil || len(a.cp.path) == 0 {
 		return
 	}
+	a.resetCatalogSelection()
+	searchID := a.cp.searchID
 	src := p.Native().(*opds.Source)
 	a.run(func() {
-		t, err := src.SearchTemplate(context.Background(), p.Fetcher())
+		ctx, cancel := context.WithTimeout(context.Background(), catalogRequestTimeout)
+		defer cancel()
+		t, err := src.SearchTemplate(ctx, p.Fetcher())
 		a.post(func() {
+			if a.page != pageCatalog || a.catalogByID(a.cp.id) != p || a.cp.searchID != searchID || strings.TrimSpace(a.cp.text) != text || len(a.cp.path) == 0 {
+				return
+			}
 			if err != nil || t == "" {
 				a.toast("%s", locales.OpdsCantSearch(p.Manifest.Name))
 				return
 			}
-			a.cp.path = append(a.cp.path[:1], crumb{title: locales.OpdsSearchCrumb(text), url: opds.FillTemplate(t, text)})
+			a.gb.selected = nil
+			a.cp.path = append(a.cp.path[:1], crumb{query: text, url: opds.FillTemplate(t, text)})
 			a.loadFeed(a.cp.path[1].url, false)
 		})
 	})
+}
+
+// refreshCatalogLocale drops stale feed text after the app changes language.
+// The current path and filters still point to the same directories and books.
+func (a *App) refreshCatalogLocale() {
+	lang := i18n.Locale()
+	if len(a.cp.path) == 0 || a.cp.locale == lang {
+		return
+	}
+	a.cp.locale = lang
+	a.cp.feeds = make(map[string]*feedState)
+	a.resetCatalogSelection()
+	a.loadFeed(a.cp.path[len(a.cp.path)-1].url, false)
 }
 
 // curFeed is the feed the page shows.
@@ -401,23 +520,45 @@ func (a *App) loadFeed(u string, more bool) {
 			return
 		}
 		fs.loadingMore, target = true, fs.next
+		fs.moreErr = nil
 	case fs.loading || fs.feed != nil:
 		return
 	default:
 		fs.loading, fs.err = true, nil
 	}
 	a.run(func() {
-		f, err := opds.Fetch(context.Background(), p.Fetcher(), target)
+		ctx, cancel := context.WithTimeout(context.Background(), catalogRequestTimeout)
+		defer cancel()
+		f, err := opds.Fetch(ctx, p.Fetcher(), target)
 		a.post(func() {
+			if a.cp.feeds[u] != fs {
+				return
+			}
 			fs.loading, fs.loadingMore = false, false
 			if err != nil {
-				fs.err = err
+				if more {
+					fs.moreErr = err
+				} else {
+					fs.err = err
+				}
 				return
 			}
 			if fs.feed == nil {
 				fs.feed = f
+				if u == p.Native().(*opds.Source).Root {
+					a.cp.native = f.ID == "urn:dalibre:root"
+				}
 			}
-			fs.entries = append(fs.entries, f.Entries...)
+			for _, entry := range f.Entries {
+				if result, ok := opds.EntryResult(entry); ok {
+					fs.items = append(fs.items, catalogItem{result: result})
+					fs.hasBooks = true
+				} else if nav := entry.Navigation(); nav != nil {
+					fs.items = append(fs.items, catalogItem{entry: entry, nav: nav})
+				} else {
+					fs.unsupported = true
+				}
+			}
 			fs.next = f.Next()
 		})
 	})
@@ -429,6 +570,7 @@ func (a *App) retryFeed() {
 		return
 	}
 	u := a.cp.path[len(a.cp.path)-1].url
+	a.resetCatalogSelection()
 	delete(a.cp.feeds, u)
 	a.loadFeed(u, false)
 }
@@ -437,53 +579,67 @@ func (a *App) retryFeed() {
 
 // shareState is the server sharing the library, while it runs.
 type shareState struct {
-	server *http.Server
-	opds   *opds.Server
-	port   int
-	user   string
-	err    error
+	server   *http.Server
+	opds     *opds.Server
+	settings settings.Share
+	ready    chan func() // stop function once startup has finished, or nil
+	err      error
 }
 
 // applyShare starts, stops or restarts sharing to match the settings.
 func (a *App) applyShare() {
-	sh := a.settings.OPDS.Share
-	want := sh.On
-	port := sh.SharePort()
-	user := ""
-	if sh.Password {
-		user = sh.Username
-	}
-	if cur := a.share; cur != nil && cur.server != nil {
-		if want && cur.port == port && cur.user == user && cur.err == nil {
-			return
-		}
-		srv := cur.server
-		go srv.Close()
-	}
-	a.share = nil
-	if !want {
+	if cur := a.share; cur != nil && cur.settings == a.settings.OPDS.Share && cur.err == nil {
 		return
 	}
-	st := &shareState{port: port, user: user}
+	a.restartShare()
+}
+
+func (a *App) restartShare() {
+	sh, previous := a.settings.OPDS.Share, a.share
+	if !sh.On && previous == nil {
+		return
+	}
+	st := &shareState{settings: sh, ready: make(chan func(), 1)}
 	a.share = st
 	secrets := a.secrets
 	a.run(func() {
+		if previous != nil {
+			if stop := <-previous.ready; stop != nil {
+				stop()
+			}
+		}
+		if !sh.On {
+			st.ready <- nil
+			return
+		}
+		port := sh.SharePort()
+		user := ""
+		if sh.Password {
+			user = sh.Username
+		}
 		pw := ""
 		if user != "" && secrets != nil {
 			pw, _ = secrets.Get(shareSecret)
 		}
-		o := &opds.Server{Library: a.sharedLibrary, Title: Name, Username: user, Password: pw}
+		o := &opds.Server{Library: a.sharedLibrary, Title: Name, Username: user, Password: pw, Locale: i18n.Locale}
 		if user != "" && pw == "" {
 			// A username with no password would let anyone in; refuse all.
 			o.Password = newCatalogID() + newCatalogID()
 		}
 		ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
 		srv := &http.Server{Handler: o, ReadHeaderTimeout: 10 * time.Second}
+		var stop func()
+		if err == nil {
+			go srv.Serve(ln)
+			stop = func() {
+				// Serve may not have registered the listener yet.
+				ln.Close()
+				srv.Close()
+			}
+		}
+		st.ready <- stop
 		a.post(func() {
 			if a.share != st {
-				if ln != nil {
-					ln.Close()
-				}
 				return
 			}
 			if err != nil {
@@ -491,7 +647,6 @@ func (a *App) applyShare() {
 				return
 			}
 			st.server, st.opds = srv, o
-			go srv.Serve(ln)
 		})
 	})
 }
@@ -505,7 +660,7 @@ func (a *App) shareAddress() string {
 	if a.share == nil || a.share.server == nil {
 		return ""
 	}
-	return fmt.Sprintf("http://%s:%d/opds", lanAddress(), a.share.port)
+	return fmt.Sprintf("http://%s:%d/opds", lanAddress(), a.share.settings.SharePort())
 }
 
 // lanAddress is this computer's address on the local network.

@@ -128,6 +128,24 @@ func TestMCPPortInUse(t *testing.T) {
 	}
 }
 
+func TestMCPReopensSamePortImmediately(t *testing.T) {
+	a := newTestApp(t)
+	a.settings.MCP = settings.MCP{Port: freePort(t)}
+	t.Cleanup(a.ShutdownMCP)
+	for range 12 {
+		a.settings.MCP.On = true
+		a.applyMCP()
+		if st := a.mcpStatus(); !st.Running || st.Err != nil {
+			t.Fatalf("MCP did not bind on restart: %+v", st)
+		}
+		a.settings.MCP.On = false
+		a.applyMCP()
+	}
+	if a.mcpStatus().Running {
+		t.Error("MCP still reports that it is running after it was disabled")
+	}
+}
+
 // An agent's plugin loads only once the user allows it in the window; it
 // can't take an installed plugin's id, nor remove what the user installed.
 func TestMCPPlugins(t *testing.T) {

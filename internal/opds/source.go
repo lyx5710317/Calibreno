@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"mime"
 	"net/url"
 	"path"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -148,7 +151,7 @@ func SearchTemplate(ctx context.Context, get plugin.Getter, root *Feed) string {
 			Template string `xml:"template,attr"`
 		} `xml:"Url"`
 	}
-	dec := xml.NewDecoder(resp.Body)
+	dec := xml.NewDecoder(io.LimitReader(resp.Body, MaxFeed))
 	dec.Strict = false
 	dec.CharsetReader = charsetReader
 	if dec.Decode(&d) != nil {
@@ -178,6 +181,7 @@ func SearchTemplate(ctx context.Context, get plugin.Getter, root *Feed) string {
 // parameters it doesn't know are left empty; the first page is asked for.
 func FillTemplate(t, terms string) string {
 	var b strings.Builder
+	inQuery := false
 	for {
 		i := strings.IndexByte(t, '{')
 		if i < 0 {
@@ -189,14 +193,20 @@ func FillTemplate(t, terms string) string {
 			b.WriteString(t)
 			return b.String()
 		}
-		b.WriteString(t[:i])
+		literal := t[:i]
+		b.WriteString(literal)
+		inQuery = inQuery || strings.Contains(literal, "?")
 		name := strings.TrimSuffix(t[i+1:i+j], "?")
 		if k := strings.LastIndexByte(name, ':'); k >= 0 {
 			name = name[k+1:]
 		}
 		switch name {
 		case "searchTerms":
-			b.WriteString(url.QueryEscape(terms))
+			if inQuery {
+				b.WriteString(url.QueryEscape(terms))
+			} else {
+				b.WriteString(url.PathEscape(terms))
+			}
 		case "startPage":
 			b.WriteString("1")
 		case "startIndex":
@@ -237,32 +247,72 @@ var formatTypes = map[string]string{
 	"application/rtf":                  "RTF",
 	"application/x-ms-reader":          "LIT",
 	"application/x-zip-compressed-fb2": "FB2",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "DOCX",
 }
 
-// formatOf is a link's format, by its media type or else its file's
-// extension; "" for a file Dalibre doesn't keep.
+// formatOf uses the media type and the available format hints in the link.
+// It returns an empty string for a file Calibreno doesn't keep.
 func formatOf(l Link) string {
-	if f := formatTypes[mediaType(l.Type)]; f != "" {
+	mt := mediaType(l.Type)
+	f := formatTypes[mt]
+	ambiguousKindle := mt == "application/vnd.amazon.ebook" || mt == "application/x-amazon-ebook"
+	if f != "" && !ambiguousKindle {
 		return f
 	}
-	if u, err := url.Parse(l.Href); err == nil {
-		ext := strings.ToUpper(strings.TrimPrefix(path.Ext(u.Path), "."))
-		if ext == "AZW" || ext == "AZW3" || ext == "EPUB" || ext == "MOBI" || ext == "PDF" || ext == "FB2" || ext == "CBZ" || ext == "KEPUB" {
+	u, err := url.Parse(l.Href)
+	if err != nil {
+		return f
+	}
+	ext := strings.ToUpper(strings.TrimPrefix(path.Ext(u.Path), "."))
+	if ambiguousKindle {
+		if ext == "AZW" || ext == "AZW3" {
 			return ext
 		}
+		if format := nativeBookFormat(u.Path); format == "AZW" || format == "AZW3" {
+			return format
+		}
+		return f
+	}
+	if mt == "application/octet-stream" {
+		if format := nativeBookFormat(u.Path); format != "" && format == l.Title {
+			return format
+		}
+	}
+	switch ext {
+	case "AZW", "AZW3", "EPUB", "MOBI", "PDF", "FB2", "CBZ", "KEPUB", "DOCX":
+		return ext
+	}
+	return ""
+}
+
+// nativeBookFormat recognizes the book link shape emitted by an OPDS server
+// in Calibreno, including when a caller mounts it under a custom prefix.
+func nativeBookFormat(bookPath string) string {
+	parts := strings.Split(bookPath, "/")
+	if len(parts) < 4 || parts[len(parts)-3] != "book" {
+		return ""
+	}
+	rawID := parts[len(parts)-2]
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != rawID {
+		return ""
+	}
+	format := strings.ToUpper(parts[len(parts)-1])
+	if slices.Contains(plugin.KnownFormats, format) {
+		return format
 	}
 	return ""
 }
 
 // order is the formats' order of preference, for the Get button.
-var order = []string{"EPUB", "KEPUB", "AZW3", "MOBI", "PDF", "FB2", "CBZ", "CBR", "DJVU", "TXT", "RTF", "LIT"}
+var order = []string{"EPUB", "KEPUB", "AZW3", "MOBI", "PDF", "FB2", "CBZ", "CBR", "DJVU", "TXT", "RTF", "LIT", "AZW", "DOCX"}
 
 // EntryResult is a book entry as a book source's result; false for an
-// entry with no file Dalibre keeps.
+// entry with no file Calibreno keeps.
 func EntryResult(e Entry) (plugin.Result, bool) {
 	r := plugin.Result{
 		ID: e.ID, Title: e.Title, Authors: e.Authors, Publisher: e.Publisher, Language: e.Language,
-		Tags: e.Categories, Identifiers: map[string]string{},
+		Tags: e.Categories, BookStatus: string(e.BookStatus), Identifiers: map[string]string{},
 	}
 	r.Description = e.Content
 	if r.Description == "" {
@@ -277,14 +327,26 @@ func EntryResult(e Entry) (plugin.Result, bool) {
 			r.Identifiers["isbn"] = strings.ReplaceAll(isbn, "-", "")
 		}
 	}
-	seen := map[string]bool{}
+	type acquisition struct {
+		index   int
+		preview bool
+	}
+	acquisitions := map[string]acquisition{}
 	for _, l := range e.Links {
 		switch {
 		case isAcquisition(l.Rel):
 			f := formatOf(l)
-			if f != "" && !seen[f] {
-				seen[f] = true
-				r.Formats = append(r.Formats, plugin.Format{Format: f, URL: l.Href, Size: l.Length})
+			if f == "" {
+				continue
+			}
+			preview := l.Rel == RelAcquisition+"/sample" || l.Rel == RelAcquisition+"/preview"
+			format := plugin.Format{Format: f, URL: l.Href, Size: l.Length}
+			if prior, seen := acquisitions[f]; !seen {
+				acquisitions[f] = acquisition{index: len(r.Formats), preview: preview}
+				r.Formats = append(r.Formats, format)
+			} else if prior.preview && !preview {
+				acquisitions[f] = acquisition{index: prior.index}
+				r.Formats[prior.index] = format
 			}
 		case l.Rel == RelImage:
 			r.Cover = l.Href

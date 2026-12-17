@@ -1,8 +1,8 @@
 {
   "meta": {
-    "title": "Dalibre — een calibre-alternatief voor jou en je AI-agent",
+    "title": "Calibreno — een calibre-alternatief voor jou en je AI-agent",
     "description": "Lichtgewicht calibre-alternatief voor mensen en AI-agents: een snelle, native e-bookmanager die je bestaande calibre-bibliotheek opent, en waarmee je agent boeken beheert en plugins schrijft.",
-    "ogAlt": "Dalibre: een bibliotheek voor jou, en voor je AI-agent.",
+    "ogAlt": "De Calibreno-desktopapp tijdens het importeren en controleren van boeken.",
     "features": [
       "Opent bestaande calibre-bibliotheken",
       "Bewerk metadata en haal die op uit online bronnen",
@@ -25,12 +25,10 @@
     "eyebrow": "Het calibre-alternatief voor jou en je AI-agent",
     "title1": "Een bibliotheek voor jou,",
     "title2": "en je AI-agent.",
-    "lead": "Dalibre is een rustige, snelle e-bookmanager die de calibre-bibliotheek opent die je al hebt. Beheer hem zelf, of vraag het gewoon aan je AI: die ruimt je planken op en bouwt de functies die je mist.",
+    "lead": "Calibreno is een rustige, snelle e-bookmanager die de calibre-bibliotheek opent die je al hebt. Beheer hem zelf, of vraag het gewoon aan je AI: die ruimt je planken op en bouwt de functies die je mist.",
     "downloadFor": "Download voor {os}",
     "otherPlatforms": "Andere platforms",
     "allDownloads": "Alle downloads →",
-    "sponsoredBy": "Mogelijk gemaakt door",
-    "sponsorTagline": "Toon het AI-agent-quotum op je telefoon",
     "windowTheme": "Vensterthema",
     "light": "Licht",
     "dark": "Donker"
@@ -70,7 +68,7 @@
     "extend": {
       "ask": "Ik wil ontbrekende boekgegevens aanvullen met Open Library.",
       "steps": [
-        "Dalibre’s plugin-gids gelezen",
+        "Calibreno’s plugin-gids gelezen",
         "Een metadata-plugin voor Open Library geschreven",
         "Je gevraagd openlibrary.org toe te staan",
         "Zoeken op ISBN getest",
@@ -80,26 +78,22 @@
     }
   },
   "light": {
-    "eyebrow": "Lichtgewicht",
-    "title1": "{ratio}× kleiner",
-    "title2": "dan calibre.",
-    "lead": "calibre is een gereedschapskist voor alles wat je met een e-book kunt doen. Dalibre doet het dagelijkse werk: je bibliotheek beheren.",
-    "wholeApp": "← dat is de hele app",
-    "note": "Grootte op schijf op macOS: calibre.app 9.18 zoals geïnstalleerd, en de release-binary van Dalibre.",
+    "eyebrow": "Bibliotheekfuncties",
+    "title1": "Beheer je boeken",
+    "title2": "op één plek.",
+    "lead": "Open je bestaande calibre-bibliotheek om boeken te ordenen, metadata te bewerken, formaten om te zetten en boeken naar je e-reader te sturen.",
     "rows": [
       "Opent je calibre-bibliotheek, zonder import",
       "Wijzigingen zijn ook in de andere app zichtbaar",
       "Stuurt boeken naar KOReader via Wi-Fi",
       "Zet formaten om"
-    ],
-    "notYet": "Nog niet",
-    "size": "Grootte op schijf"
+    ]
   },
   "both": {
     "eyebrow": "Voor beide",
     "title1": "Eén bibliotheek.",
     "title2": "Twee manieren om erin te komen.",
-    "lead": "Dalibre is vanaf het begin ontworpen voor mensen én voor AI. Doe dingen zelf in een rustig venster, of zeg wat je wilt en laat je AI het doen. Beide werken met dezelfde boeken.",
+    "lead": "Calibreno is vanaf het begin ontworpen voor mensen én voor AI. Doe dingen zelf in een rustig venster, of zeg wat je wilt en laat je AI het doen. Beide werken met dezelfde boeken.",
     "hand": {
       "label": "Zelf doen",
       "title": "Doe het zelf.",
@@ -128,7 +122,7 @@
     "eyebrow": "Beheren",
     "title1": "Je AI-agent",
     "title2": "kent je planken.",
-    "lead": "Vraag Claude, Cursor of elke AI-app die MCP spreekt om je bibliotheek te doorzoeken, de details te repareren, boeken toe te voegen of formaten om te zetten. Het blijft op je computer, en Dalibre laat je zien wat het doet.",
+    "lead": "Vraag Claude, Cursor of elke AI-app die MCP spreekt om je bibliotheek te doorzoeken, de details te repareren, boeken toe te voegen of formaten om te zetten. Het blijft op je computer, en Calibreno laat je zien wat het doet.",
     "popover": {
       "status": "Actief · kan boeken wijzigen",
       "agents": "Agents",
@@ -162,9 +156,9 @@
     "eyebrow": "Uitbreiden",
     "title1": "Mist er een functie?",
     "title2": "Vraag erom.",
-    "lead": "Dalibre groeit met plugins. Installeer de meestgebruikte van calibre, overgezet, uit de Marketplace, of vraag je AI om de plugin die je mist: het bouwt de plugin, probeert hem uit en repareert wat faalt. Jij bepaalt alleen wat hij mag bereiken.",
+    "lead": "Calibreno groeit met plugins. Installeer de meestgebruikte van calibre, overgezet, uit de Marketplace, of vraag je AI om de plugin die je mist: het bouwt de plugin, probeert hem uit en repareert wat faalt. Jij bepaalt alleen wat hij mag bereiken.",
     "dialog": {
-      "label": "Dalibre vraagt je",
+      "label": "Calibreno vraagt je",
       "title": "‘Open Library Metadata’ toevoegen?",
       "lead": "Deze plugin wil één website bereiken:",
       "note": "De plugin vraagt ook toestemming om de metadata van je bibliotheek te lezen.",
@@ -185,7 +179,7 @@
     "eyebrow": "Naar apparaat sturen",
     "title1": "Uit je bibliotheek",
     "title2": "naar je e-reader.",
-    "lead": "Zet delen aan en Dalibre serveert je bibliotheek via OPDS op je Wi-Fi. KOReader, Moon+ Reader, Thorium en KyBook bladeren erdoorheen als in een boekwinkel en downloaden wat je kiest. Geen kabels, geen cloud, geen account.",
+    "lead": "Zet delen aan en Calibreno serveert je bibliotheek via OPDS op je Wi-Fi. KOReader, Moon+ Reader, Thorium en KyBook bladeren erdoorheen als in een boekwinkel en downloaden wat je kiest. Geen kabels, geen cloud, geen account.",
     "steps": [
       "Zet delen aan in Settings › OPDS.",
       "Voeg het adres toe aan je leesapp.",
@@ -198,7 +192,7 @@
     "eyebrow": "Geen migratie",
     "title1": "Houd je bibliotheek.",
     "title2": "Houd calibre ook.",
-    "lead": "Dalibre leest en schrijft het eigen formaat van calibre. Open je bibliotheek in elke app, elke dag; niets om te importeren, niets om te exporteren.",
+    "lead": "Calibreno leest en schrijft het eigen formaat van calibre. Open je bibliotheek in elke app, elke dag; niets om te importeren, niets om te exporteren.",
     "items": [
       "Gebruikt het <code>metadata.db</code>-schema van calibre, inclusief triggers",
       "Mappen en bestanden benoemd zoals calibre die benoemt",
@@ -210,64 +204,62 @@
     "eyebrow": "Vragen",
     "title1": "Een calibre-alternatief,",
     "title2": "beantwoord.",
-    "lead": "Wat Dalibre doet, wat het aan calibre overlaat, en hoe de twee een bibliotheek delen.",
+    "lead": "Wat Calibreno doet, wat het aan calibre overlaat, en hoe de twee een bibliotheek delen.",
     "items": [
       {
-        "q": "Is Dalibre een calibre-alternatief?",
-        "a": "Ja, voor het beheren van je e-bibliotheek. Dalibre doet het dagelijkse werk van calibre (bladeren, zoeken, metadata bewerken, lokale boeken toevoegen en naar je e-reader sturen) in een native app die {ratio}× kleiner is. Het omzetten van formaten komt eraan; de e-bookeditor van calibre valt buiten de scope."
+        "q": "Is Calibreno een calibre-alternatief?",
+        "a": "Ja. Calibreno opent je bestaande calibre-bibliotheek zodat je kunt bladeren, zoeken, metadata bewerken, boeken toevoegen en ze naar je e-reader sturen."
       },
       {
         "q": "Moet ik mijn calibre-bibliotheek migreren?",
-        "a": "Nee. Dalibre leest en schrijft het eigen bibliotheekformaat van calibre (metadata.db, de mappenstructuur en metadata.opf), dus het opent de bibliotheek die je al hebt. Niets om te importeren, niets om te exporteren."
+        "a": "Nee. Calibreno leest en schrijft het eigen bibliotheekformaat van calibre (metadata.db, de mappenstructuur en metadata.opf), dus het opent de bibliotheek die je al hebt. Niets om te importeren, niets om te exporteren."
       },
       {
-        "q": "Kan ik Dalibre en calibre op dezelfde bibliotheek gebruiken?",
-        "a": "Ja. Beide apps werken met dezelfde bestanden, dus je kunt je bibliotheek elke dag in een van beide openen, en calibre houden voor de klussen die Dalibre niet doet."
+        "q": "Kan ik Calibreno en calibre op dezelfde bibliotheek gebruiken?",
+        "a": "Ja. Beide apps werken met dezelfde bestanden, dus je kunt je bibliotheek elke dag in een van beide openen, en calibre houden voor de klussen die Calibreno niet doet."
       },
       {
-        "q": "Zet Dalibre e-bookformaten om?",
-        "a": "Nog niet. We werken eraan. Gebruik tot die tijd calibre op dezelfde bibliotheek om tussen EPUB, MOBI, AZW3 of PDF om te zetten, of vraag een AI-agent die via MCP is verbonden: die kan een boek met ebook-convert van calibre omzetten en het resultaat eraan toevoegen."
+        "q": "Zet Calibreno e-bookformaten om?",
+        "a": "Ja. Op Windows x64 zet Calibreno ondersteunde EPUB-, Kindle- en PDF-formaten om. Bekijk het conversiemenu van een boek voor de beschikbare opties."
       },
       {
         "q": "Hoe krijg ik boeken op mijn e-reader?",
-        "a": "Zet delen aan en Dalibre serveert je bibliotheek via OPDS op je Wi-Fi. Leesapps zoals KOReader, Moon+ Reader, Thorium en KyBook bladeren erdoorheen en downloaden de boeken die je kiest. Geen kabels, geen cloud, geen account."
+        "a": "Zet delen aan en Calibreno serveert je bibliotheek via OPDS op je Wi-Fi. Leesapps zoals KOReader, Moon+ Reader, Thorium en KyBook bladeren erdoorheen en downloaden de boeken die je kiest. Geen kabels, geen cloud, geen account."
       },
       {
         "q": "Kunnen AI-agents mijn bibliotheek gebruiken?",
-        "a": "Ja. Zet MCP aan en agents zoals Claude Code, Claude Desktop en Cursor kunnen je bibliotheek doorzoeken, metadata bewerken, boeken toevoegen en formaten omzetten met de tools die ze al hebben. Alleen programma’s op je computer kunnen verbinden, met een token, en Dalibre laat elke aanroep zien die ze doen."
+        "a": "Ja. Zet MCP aan en agents zoals Claude Code, Claude Desktop en Cursor kunnen je bibliotheek doorzoeken, metadata bewerken, boeken toevoegen en formaten omzetten met de tools die ze al hebben. Alleen programma’s op je computer kunnen verbinden, met een token, en Calibreno laat elke aanroep zien die ze doen."
       },
       {
-        "q": "Kan een AI-agent een Dalibre-plugin voor me schrijven?",
-        "a": "Ja. Via MCP kan een agent een plugin starten vanuit de sjabloon, hem aan Dalibre toevoegen, hem aanroepen, de resultaten, logs en fouten lezen, en hem repareren tot hij werkt. Dalibre vraagt je nog steeds om de hosts toe te staan die de plugin bereikt; de agent kan die niet voor je toestaan."
+        "q": "Kan een AI-agent een Calibreno-plugin voor me schrijven?",
+        "a": "Ja. Via MCP kan een agent een plugin starten vanuit de sjabloon, hem aan Calibreno toevoegen, hem aanroepen, de resultaten, logs en fouten lezen, en hem repareren tot hij werkt. Calibreno vraagt je nog steeds om de hosts toe te staan die de plugin bereikt; de agent kan die niet voor je toestaan."
       },
       {
-        "q": "Op welke platforms draait Dalibre?",
-        "a": "macOS, Windows en Linux. Dalibre is één native binary geschreven in Go: geen webview, geen meegeleverd Python, geen runtime om te installeren."
+        "q": "Op welke platforms draait Calibreno?",
+        "a": "Bij Downloads staan de installatiebestanden van de huidige versie."
       },
       {
-        "q": "Draait Dalibre calibre-plugins?",
-        "a": "Niet die van calibre zelf. Dalibre heeft zijn eigen plugins: kleine JavaScript-modules in een sandbox die iedereen kan schrijven. De Marketplace, via de knop Plugins in de werkbalk, heeft de meestgebruikte calibre-plugins daarnaar overgezet, zoals Find Duplicates, Quality Check, EpubMerge en KePub."
+        "q": "Draait Calibreno calibre-plugins?",
+        "a": "Niet die van calibre zelf. Calibreno heeft zijn eigen plugins: kleine JavaScript-modules in een sandbox die iedereen kan schrijven. De Marketplace, via de knop Plugins in de werkbalk, heeft de meestgebruikte calibre-plugins daarnaar overgezet, zoals Find Duplicates, Quality Check, EpubMerge en KePub."
       }
     ]
   },
   "cta": {
     "title1": "Minder app.",
     "title2": "Meer lezen.",
-    "lead": "Eén kleine download voor macOS, Windows en Linux."
+    "lead": "Download Calibreno vanuit de nieuwste GitHub-release."
   },
   "footer": {
     "tagline": "Een lichter thuis voor je calibre-bibliotheek.",
     "product": "Product",
     "contact": "Contact",
-    "moreApps": "Meer apps",
     "devices": "Naar apparaat sturen",
     "calibre": "Compatibiliteit met calibre",
-    "nowdex": "Je AI-quota op elk scherm",
-    "disclaimer": "calibre is een apart project van Kovid Goyal. Dalibre is er niet aan verbonden.",
+    "disclaimer": "calibre is een apart project van Kovid Goyal. Calibreno is er niet aan verbonden.",
     "language": "Taal"
   },
   "banner": {
-    "text": "Dalibre is er ook in het Nederlands.",
+    "text": "Calibreno is er ook in het Nederlands.",
     "action": "Bekijk in het Nederlands",
     "dismiss": "Sluiten"
   }

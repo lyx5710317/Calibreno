@@ -111,7 +111,7 @@ func (s *ToolStore) Fetch(ctx context.Context, b Build, progress func(done, tota
 	if err := os.WriteFile(filepath.Join(tmp, complete), nil, 0o644); err != nil {
 		return "", err
 	}
-	unlock, err := lockToolStore(ctx, s.Dir)
+	unlock, err := lockPublication(ctx, s.Dir)
 	if err != nil {
 		return "", err
 	}
@@ -134,9 +134,9 @@ func (s *ToolStore) Fetch(ctx context.Context, b Build, progress func(done, tota
 	return exe, nil
 }
 
-// lockToolStore serializes cache publication across processes. The lock file
-// stays in place so every publisher locks the same file, including after a crash.
-func lockToolStore(ctx context.Context, dir string) (func(), error) {
+// lockPublication serializes publication across processes. The lock file stays
+// in place so every publisher locks the same file, including after a crash.
+func lockPublication(ctx context.Context, dir string) (func(), error) {
 	f, err := os.OpenFile(filepath.Join(dir, ".publish.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err

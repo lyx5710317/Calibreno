@@ -39,6 +39,11 @@ func TestCloudBackupFlow(t *testing.T) {
 	if a.cloud == nil || len(a.cloud.plan) == 0 {
 		t.Fatal(tt.Texts())
 	}
+	tt.Key(0, ui.KeyDelete)
+	tt.Frame()
+	if !a.anyDialog() || a.deleteOpen || a.cloud == nil {
+		t.Fatal("library shortcut escaped backup dialog")
+	}
 	id := a.cloud.plan[0].UUID
 	mu.Lock()
 	if len(files) > 0 {

@@ -1,6 +1,6 @@
 # Builds Calibreno for every platform when a version tag such as v0.2.0 is
 # pushed, then attaches packages to the draft release in this repository.
-# A manual run builds Windows installers for an existing release draft.
+# A manual run fills in missing packages for an existing release draft.
 #
 # Optional macOS signing secrets:
 #   MACOS_CERTIFICATE            the Developer ID Application certificate with its
@@ -25,6 +25,15 @@ on:
         description: Existing release tag, such as v0.8.1
         required: true
         type: string
+      platform:
+        description: Build all platforms or rebuild one platform
+        type: choice
+        default: all
+        options:
+          - all
+          - macOS
+          - Windows
+          - Linux
 
 permissions:
   contents: write # the draft release, and the uploads to it
@@ -75,15 +84,14 @@ jobs:
 
   build:
     needs: draft-release
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.platform }}
+    runs-on: ${{ fromJSON('{"macOS":"macos-latest","Windows":"windows-latest","Linux":"ubuntu-latest"}')[matrix.platform] }}
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON(github.event_name == 'workflow_dispatch'
-            && '[{"name":"Windows","os":"windows-latest","platform":"windows/amd64,windows/arm64"}]'
-            || '[{"name":"macOS","os":"macos-latest","platform":"darwin/arm64,darwin/amd64"},{"name":"Windows","os":"windows-latest","platform":"windows/amd64,windows/arm64"},{"name":"Linux","os":"ubuntu-latest","platform":"linux/amd64,linux/arm64"}]') }}
+        platform: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["macOS","Windows","Linux"]') }}
+    env:
+      TARGET_PLATFORMS: ${{ fromJSON('{"macOS":"darwin/universal","Windows":"windows/amd64,windows/arm64","Linux":"linux/amd64,linux/arm64"}')[matrix.platform] }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,6 +99,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Run macOS regression tests
+        if: runner.os == 'macOS'
+        run: go test -p 1 ./... -timeout 12m
       - name: Import the Developer ID certificate and the notary credentials
         if: runner.os == 'macOS'
         env:
@@ -155,14 +166,38 @@ jobs:
           node scripts/stage.mjs
       - name: Build the application packages
         shell: pwsh
-        run: go tool mygo build -platform "${{ matrix.platform }}" -o "$env:RUNNER_TEMP/calibreno-release" ./cmd/dalibre
+        run: go tool mygo build -platform "$env:TARGET_PLATFORMS" -o "$env:RUNNER_TEMP/calibreno-release" ./cmd/dalibre
+      - name: Verify the packaged Windows x64 PDF runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # MyGo excludes the OCR worker's optional video and AVIF codecs.
+          # Check the exact runtime shipped alongside the Windows executable.
+          & "$env:RUNNER_TEMP/calibreno-release/windows-amd64/book-conversion/pdf-ocr/pdf-ocr.exe" --check-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify the packaged macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version="${RELEASE_TAG#v}"
+          dmg="$RUNNER_TEMP/calibreno-release/darwin-universal/calibreno-$version.dmg"
+          hdiutil verify "$dmg"
+          mount="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"; rmdir "$mount"' EXIT
+          app="$mount/Calibreno.app"
+          plist="$app/Contents/Info.plist"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version"
+          lipo "$app/Contents/MacOS/$executable" -verify_arch arm64 x86_64
+          codesign --verify --strict "$app"
       - name: Attach packages to the draft release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $out = "$env:RUNNER_TEMP/calibreno-release"
-          $targets = "${{ matrix.platform }}".Split(",")
+          $targets = $env:TARGET_PLATFORMS.Split(",")
           $packages = @(
             foreach ($target in $targets) {
               $dir = Join-Path $out ($target.Replace("/", "-"))
@@ -178,7 +213,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $packages = @($packages | Where-Object { (Split-Path -Leaf $_) -notin $existing })
             if ($packages.Count -eq 0) {
-              Write-Output 'The draft already contains both Windows installers.'
+              Write-Output 'The draft already contains the packages for this platform.'
               exit 0
             }
             gh release upload "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" @packages

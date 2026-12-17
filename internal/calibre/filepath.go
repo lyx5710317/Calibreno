@@ -52,18 +52,20 @@ func (l *Library) resolveLibraryPath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !withinLibrary(root, file) {
-		return "", ErrLibraryFileOutside
-	}
-	root, err = filepath.EvalSymlinks(root)
+	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return "", err
+	}
+	// Callers may pass a file that was already resolved. A library opened
+	// through an alias, such as /var on macOS, has both valid spellings.
+	if !withinLibrary(root, file) && !withinLibrary(realRoot, file) {
+		return "", ErrLibraryFileOutside
 	}
 	file, err = filepath.EvalSymlinks(file)
 	if err != nil {
 		return "", err
 	}
-	if !withinLibrary(root, file) {
+	if !withinLibrary(realRoot, file) {
 		return "", ErrLibraryFileOutside
 	}
 	return file, nil

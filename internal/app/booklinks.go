@@ -14,13 +14,19 @@ import (
 	"dalibre/internal/localhandoff"
 )
 
-// Book links, dalibre://book/{library}/{book}, bring Dalibre forward with
+// Book links, calibreno://book/{library}/{book}, bring Calibreno forward with
 // a book chosen, from notes and other apps. {library} is the library's id
 // (calibre's library_id uuid), so a link works wherever its folder is;
 // {book} is calibre's book id, which renaming a book doesn't change.
 
-// LinkScheme is the URL scheme of book links.
-const LinkScheme = "dalibre"
+const (
+	LinkScheme       = "calibreno"
+	LegacyLinkScheme = "dalibre" // Links already saved in notes or sent by other apps.
+)
+
+func isAppLinkScheme(scheme string) bool {
+	return strings.EqualFold(scheme, LinkScheme) || strings.EqualFold(scheme, LegacyLinkScheme)
+}
 
 // bookRef is the book a link names; the zero value names none.
 type bookRef struct {
@@ -35,7 +41,7 @@ func (r bookRef) String() string {
 // parseBookLink reads a book link.
 func parseBookLink(raw string) (bookRef, bool) {
 	u, err := url.Parse(raw)
-	if err != nil || !strings.EqualFold(u.Scheme, LinkScheme) || !strings.EqualFold(u.Host, "book") {
+	if err != nil || !isAppLinkScheme(u.Scheme) || !strings.EqualFold(u.Host, "book") {
 		return bookRef{}, false
 	}
 	// Some launchers add a slash at the end.
@@ -67,7 +73,8 @@ func (a *App) OpenLink(raw string) {
 }
 
 func (a *App) openLink(raw string) {
-	if raw == LinkScheme+"://inbox" || raw == LinkScheme+"://inbox/" {
+	scheme, target, _ := strings.Cut(raw, "://")
+	if isAppLinkScheme(scheme) && (target == "inbox" || target == "inbox/") {
 		a.openZlibraryInboxLink()
 		return
 	}
@@ -132,7 +139,7 @@ func (a *App) showLinked(id int64) {
 	a.showBook(id)
 }
 
-// linkNoLibrary says ref's library isn't one Dalibre has opened, offering
+// linkNoLibrary says ref's library isn't one Calibreno has opened, offering
 // to pick its folder and try the link again.
 func (a *App) linkNoLibrary(ref bookRef) {
 	a.toasts = append(a.toasts, toastMsg{text: locales.LinkNoLibrary(), error: true,

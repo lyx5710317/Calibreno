@@ -4,9 +4,11 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"time"
 )
@@ -15,13 +17,20 @@ import (
 type Settings struct {
 	Library string   `json:"library"`
 	Recent  []string `json:"recent"`
+	// RecoveryDirectory holds new recovery snapshots. Existing records retain their paths.
+	RecoveryDirectory string `json:"recoveryDirectory,omitempty"`
 	// LibraryIDs are the folders of the libraries opened, by their ids,
 	// for book links.
 	LibraryIDs map[string]string `json:"libraryIds,omitempty"`
-	ListView   bool              `json:"listView"`
-	HideDetail bool              `json:"hideDetail"`
-	Sort       int               `json:"sort"`
-	Descending bool              `json:"descending"`
+	// ListView preserves the existing grid/list preference. BookViewMode
+	// stores the cover choice when that preference is not used.
+	ListView     bool     `json:"listView"`
+	BookViewMode BookView `json:"bookView,omitempty"`
+	HideDetail   bool     `json:"hideDetail"`
+	Sort         int      `json:"sort"`
+	Descending   bool     `json:"descending"`
+	// HideGridBookStatus disables status labels in the grid layout.
+	HideGridBookStatus bool `json:"hideGridBookStatus,omitempty"`
 	// KeepNames names books' folders and files in the script of their
 	// titles and authors, not calibre's ASCII transliteration.
 	KeepNames bool `json:"keepNames,omitempty"`
@@ -61,6 +70,12 @@ type Settings struct {
 	AppUpdates AppUpdates `json:"appUpdates,omitzero"`
 	// MCP is serving the library to the user's agents.
 	MCP MCP `json:"mcp,omitzero"`
+	// AIMemoryLibraries contains the library UUIDs whose AI memories the user
+	// has chosen to share with agents.
+	AIMemoryLibraries map[string]bool `json:"aiMemoryLibraries,omitempty"`
+	// PDFAI holds the optional PDF recognition service. KeyID refers to the
+	// system credential store and is never the API key itself.
+	PDFAI PDFAI `json:"pdfAI,omitzero"`
 	// Wireless is letting readers connect as they connect to calibre,
 	// to be sent books.
 	Wireless Wireless `json:"wireless,omitzero"`
@@ -85,6 +100,42 @@ type ReadingService struct {
 	Account        string `json:"account,omitempty"`
 	Model          string `json:"model,omitempty"`
 	Space          string `json:"space,omitempty"`
+}
+
+type PDFAI struct {
+	BaseURL string `json:"baseUrl"`
+	Model   string `json:"model"`
+	KeyID   string `json:"keyId,omitempty"`
+}
+
+// BookView identifies a layout for a collection of books.
+type BookView string
+
+const (
+	BookViewGrid  BookView = "grid"
+	BookViewList  BookView = "list"
+	BookViewCover BookView = "cover"
+)
+
+// BookView returns the saved layout, defaulting to the grid.
+func (s *Settings) BookView() BookView {
+	if s.ListView {
+		return BookViewList
+	}
+	if s.BookViewMode == BookViewCover {
+		return BookViewCover
+	}
+	return BookViewGrid
+}
+
+// SetBookView updates the layout while retaining the grid/list preference
+// understood by earlier releases.
+func (s *Settings) SetBookView(mode BookView) {
+	s.ListView = mode == BookViewList
+	s.BookViewMode = ""
+	if mode == BookViewCover {
+		s.BookViewMode = BookViewCover
+	}
 }
 
 // Email is the Kindles books are emailed to and the account they are
@@ -157,10 +208,31 @@ type AppUpdates struct {
 // OPDS is what the user set up of OPDS. Passwords aren't here: they are
 // kept in the system's credential store.
 type OPDS struct {
-	Catalogs []*Catalog `json:"catalogs,omitempty"`
+	Catalogs     []*Catalog `json:"catalogs,omitempty"`
+	BookViewMode BookView   `json:"bookView,omitempty"`
 	// NotInGetBooks keeps catalogs out of Get books' sources.
 	NotInGetBooks bool  `json:"notInGetBooks,omitempty"`
 	Share         Share `json:"share,omitzero"`
+}
+
+// BookView returns the saved OPDS layout, defaulting to its existing list.
+func (o *OPDS) BookView() BookView {
+	switch o.BookViewMode {
+	case BookViewGrid, BookViewCover:
+		return o.BookViewMode
+	default:
+		return BookViewList
+	}
+}
+
+// SetBookView updates the layout for all OPDS catalogs on this client.
+func (o *OPDS) SetBookView(mode BookView) {
+	switch mode {
+	case BookViewGrid, BookViewCover:
+		o.BookViewMode = mode
+	default:
+		o.BookViewMode = ""
+	}
 }
 
 // Catalog is an OPDS catalog the user added.
@@ -340,6 +412,8 @@ func Load(path string) *Settings {
 			_ = json.Unmarshal(data, s)
 		}
 	}
+	maps.DeleteFunc(s.Plugins, func(_ string, state *PluginState) bool { return state == nil })
+	s.OPDS.Catalogs = slices.DeleteFunc(s.OPDS.Catalogs, func(c *Catalog) bool { return c == nil })
 	return s
 }
 
@@ -355,12 +429,32 @@ func (s *Settings) Save() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	// Only the user may read it: it holds the MCP token.
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// A separate, private file for each write keeps concurrent app instances
+	// from truncating or publishing another writer's temporary file.
+	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".settings-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); closeErr != nil && err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	for attempt := 0; ; attempt++ {
+		err = os.Rename(tmp.Name(), s.path)
+		if runtime.GOOS != "windows" || !errors.Is(err, os.ErrPermission) || attempt == 4 {
+			return err
+		}
+		// Windows can refuse replacement while another reader or saver is
+		// finishing an operation on the destination.
+		time.Sleep(time.Duration(attempt+1) * 10 * time.Millisecond)
+	}
 }
 
 // Opened records root, whose library's id is id, as the library in use,

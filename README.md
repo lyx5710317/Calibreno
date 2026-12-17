@@ -1,32 +1,86 @@
 # Calibreno
 
-Calibreno 是面向个人书库的开源电子书管理桌面应用。它基于 [Dalibre](https://github.com/djyde/dalibre)，使用 Go 和 [MyGo](https://github.com/egoist/mygo) 开发，可以直接打开已有的 Calibre 书库。首版在 Windows x64 上验收。
+Calibreno 是面向个人书库的开源桌面应用。你可以直接打开已有的 Calibre 书库，也可以新建书库，在同一个应用里浏览、阅读、整理、转换和传送电子书。
 
-![Calibreno 待整理页面，显示导入批次、待查重与待补资料的书籍](docs/images/calibreno-inbox.png)
+## 下载
 
-## 功能
+从 [GitHub Releases](https://github.com/lyx5710317/Calibreno/releases/latest) 下载 Windows 或 macOS 安装包。
+
+- **Windows x64（Intel 或 AMD）**。选择文件名以 `amd64.exe` 结尾的安装包。
+- **Windows ARM64**。选择文件名以 `arm64.exe` 结尾的安装包。
+- **macOS**。选择 `.dmg` 通用安装包，适用于 Apple Silicon 和 Intel。
+
+下方截图使用当前开发版和示例书库。已发布版本的变更见 [发布说明](https://github.com/lyx5710317/Calibreno/releases)。
+
+![Calibreno 简体中文书库，使用网格模式显示封面、书名和作者](docs/images/calibreno-library.png)
+
+## 浏览和阅读
+
+- **三种书库视图**。网格显示书名、作者和封面，紧凑的封面模式只显示封面，列表适合按列浏览和排序。可按作者、格式或书籍类型筛选，也可以搜索书名、作者和标签。
+- **内置阅读器**。直接打开 EPUB、MOBI 和 AZW3，支持目录导航、记住阅读进度和鼠标滚轮翻页。可重排书籍可通过「Aa」调整字号、单栏、双栏或滚动模式，支持时也可切换横排、竖排或原书排版。
+- **书目详情**。编辑书名、作者、系列等资料并管理多个格式。已绑定豆瓣书页的书籍可以从详情跳转到对应页面。
+
+<details>
+<summary>查看只显示封面的书库</summary>
+
+![Calibreno 封面模式，使用更小的封面在同一个窗口显示更多图书](docs/images/calibreno-cover.png)
+
+</details>
+
+## 导入和批量整理
+
+- 从文件、文件夹或 [ZlibraryNo](https://github.com/lyx5710317/zlibrary-no-public) 交接导入书籍，在「待整理」查看批次进度和待复核项。关闭应用后可以继续处理已有批次。
+- 将新文件与库内书目对照，可补充格式、保留为新书、替换现有格式或跳过。全库查重可按格式和内容找出同一文件的重复副本。
+- 使用内置 NeoDB 查询元数据，或批量补充作者、出版社、语言等字段。应用前逐本预览，默认只补空白字段，查询失败的书可以单独重试。
+
+![Calibreno 待整理页面，显示导入批次、待查重和待补资料的书目](docs/images/calibreno-inbox.png)
+
+## 阅读与书库保护
 
 - **拼音搜书**。书名、作者和系列可用无声调全拼或至少三个字母的首字母搜索。输入 `sgyy` 查《三国演义》，输入 `lcx epub` 筛选刘慈欣的 EPUB。部分多音字、罕见字可能无法匹配。
-- **待整理**。导入文件或文件夹后按批次查看进度，复核未决项，中途退出后也能继续。
-- **ZlibraryNo 交接**。在 ZlibraryNo 点「送到 CalibreNo」，首次需选择待整理文件夹，交接文件保留原名。在 CalibreNo 打开目标书库，从「待整理 → 添加文件夹」选择同一目录。单份交接由首次收取的书库负责，导入结果可在 ZlibraryNo 的「发送记录」查看。
-- **导入查重**。对照新文件和库内书目，可为已有书目补充格式、保留为单独书目、替换已有格式或跳过。内容完全相同的导入副本会记录在批次结果中。
-- **批量补元数据**。可使用内置 NeoDB 查询书目信息，也可统一补充作者、出版社、语言等资料。应用前逐本预览，默认只补空白字段，查询失败的书可以单独重试。
 - **全库查重**。按格式和文件内容分组。选中结果后点「处理本组」，选择要保留的副本，取消勾选不想处理的文件。确认后仅将勾选的重复格式移至回收站，保留书目和其他格式。
 - **书库回收站**。从侧栏「工具」或「设置 → 书库」进入。可按书名、格式或批次筛选，恢复整书或单个格式，也能撤销一批操作。[回收站与恢复](docs/recycle-bin.md)
-- **格式转换**。Windows x64 支持 EPUB、Kindle 格式、TXT、FB2 和 PDF 转换。PDF 可以选页试转、对照原页、重跑识别和恢复进度。 [格式与使用说明](docs/conversion.md)
-- **传书**。在「设置 → 传送设置」配置设备，从书籍菜单的「传输」发送到 Kindle、微信读书、BOOX 或 KOReader。 [阅读设备说明](docs/devices.md)
 - **无盘符 Kindle 与本地摘录**。Windows 可浏览 MTP Kindle、复制书籍到本地，并在支持的设备上为本次连接开启传书。Kindle 设置可预览中英文 My Clippings.txt，按书库归档、本地编辑、恢复原文，按书导出 TXT 或 Markdown。[传书与摘录说明](docs/devices.md#无盘符-kindle-只读预览)
 - **运行诊断**。从设置检查本机组件和设备连接，按需测试 AI 与 WebDAV，预览并保存不含路径和账号的文本报告。[检查范围](docs/devices.md#运行诊断)
-- **OPDS 书目**。在「设置 → OPDS」添加自己的目录，在书库侧栏浏览并导入选中的书。添加可搜索的目录后，侧栏会显示「获取书籍」。
-- **插件市场**。首推「在网上搜书」，从书籍菜单打开浏览器搜索。自研「中文书目校对」可离线检查所选书籍，并预览建议修改。市场还提供中文简繁转换、ISBN 提取与 EPUB 工具。 [市场说明](marketplace/README.md)
 - **[中文拼音注音插件](marketplace/plugins/chinese-pinyin/README.md)**。预览版可从文件安装，支持离线为简繁体 EPUB 全书或指定章节标注拼音，可只标生僻字。写入前逐章预览，完成后可撤销。
 - **AI 阅读助手（预览）**。在设置中测试并启用兼容 OpenAI 的服务。阅读时点击工具栏的星光按钮，读取选文或本章，删减内容后预览并确认发送。支持解释、提问、分段摘要、停止、复制和定位原文。
 - **WebDAV 阅读位置同步与书籍备份（预览）**。阅读器按书手动同步进度。在书库右键备份选中的格式、封面和书目，在设置中选择快照恢复。加密备份需要独立保管恢复密钥。[连接与恢复说明](docs/reading-services.md#预览版使用方法)
-- **简体中文**。支持简体中文桌面界面，覆盖批次整理流程和常用内置插件交互。
+
+## 批次恢复
+
+从「待整理 → 批次结果 → 恢复批次修改」预览元数据修改、封面和格式替换的快照。恢复按书籍和字段核对。若文件或字段后来被修改，预览会标为冲突。快照从启用后产生，撤销结果可在「恢复记录」中查看。
+
+在「设置 → 书库」可为新的文件快照选择独立目录。现有快照保留原位置。需要释放空间时，在恢复预览中选择要清理的快照。
+
+## 书库体检
+
+在「工具 → 书库体检」开始只读检查。报告按文件问题、书目资料、内容完全相同和疑似重复分组，可定位到受影响的书。文件大小和路径等问题以报告为线索，结合书目资料和实际文件复核。
+
+## 转换和传书
+
+- **格式转换**。Windows x64 支持 EPUB、Kindle 格式、TXT、FB2 和 PDF 转换，以及可重排 EPUB 的横竖排转换。扫描 PDF 可离线 OCR，支持选页试转、原页与识别文字对照、重跑和续转。[转换说明](docs/conversion.md)
+- **设备和微信读书**。在「设置 → 传送设置」配置 Kindle、微信读书、BOOXDrop 或 KOReader，然后从书籍菜单的「传输」发送。KOReader 直传显示进度和结果，微信读书可扫码登录并查看最近的导入结果。[传书说明](docs/devices.md)
+
+## OPDS、插件和 MCP
+
+- **OPDS**。在侧栏浏览已添加的书目并导入书籍，也可以在局域网共享自己的书库。[设备与 OPDS 说明](docs/devices.md)
+- **插件市场**。按需安装书目校对、中文简繁转换、ISBN 提取、EPUB 处理等工具。[插件市场](marketplace/README.md)
+- **MCP 和 Agent Skills**。从「设置 → MCP」复制客户端配置，让本机的 AI 助手搜索书库、复核导入或重复项。授权后也可补资料、转换格式或向已配置的目标传书。[MCP 接入](docs/mcp/README.md)
+
+## 第一次启动
+
+选择「打开书库」并指定含有 `metadata.db` 的 Calibre 书库文件夹，也可以选择「新建书库」，随后从「添加书籍」导入文件。
+
+<details>
+<summary>查看首次选择书库的界面</summary>
+
+![Calibreno 首次启动页，提供打开书库和新建书库两个入口](docs/images/calibreno-welcome.png)
+
+</details>
 
 ## 开发与运行
 
-安装 [Go](https://go.dev/dl/) 1.27.3 或更新版本，在仓库根目录运行以下命令。
+安装 [Go](https://go.dev/dl/) 1.27.5 或更新版本，在仓库根目录运行以下命令。
 
 ```sh
 go tool mygo dev ./cmd/dalibre
@@ -57,14 +111,29 @@ go tool mygo build ./cmd/dalibre
 
 ## 文档
 
+- [阅读服务与书库保护开发计划](docs/reading-roadmap.md)
+- [0.8.7 代码审计与验证记录](docs/audit-0.8.7.md)
 - [首版开发文档](docs/calibreno-v1-development.md)
 - [下一阶段更新文档](docs/calibreno-next-update.md)
-- [书库保护、AI 阅读助手与 WebDAV 开发计划](docs/reading-roadmap.md)
 - [变更记录](CHANGELOG.md)
 - [插件开发](docs/plugins/README.md)
 - [MCP 接入](docs/mcp/README.md)
 - [电子书转换](docs/conversion.md)
 - [阅读设备](docs/devices.md)
+
+## Agent Skills
+
+将所需技能文件夹放入支持 Agent Skills 的客户端技能目录，并按 [MCP 接入说明](docs/mcp/README.md) 连接 Calibreno。
+
+- [书库分类与元数据复核](skills/calibreno-metadata-review/SKILL.md)
+- [导入与重复文件复核](skills/calibreno-import-review/SKILL.md)
+- [格式转换与设备传书](skills/calibreno-convert-and-transfer/SKILL.md)
+
+## 反馈
+
+- 软件崩溃或出现错误时，请提供 Calibreno 版本、操作系统和复现步骤。 [报告问题](https://github.com/lyx5710317/Calibreno/issues/new?template=bug-report.md)
+- 提议新功能时，请描述你想完成的操作和目前遇到的困难。 [建议新功能](https://github.com/lyx5710317/Calibreno/issues/new?template=feature-request.md)
+- 没有 GitHub 账号或需要私下发送日志时，可以联系项目邮箱。发送前请移除附件中的 API Key、令牌和个人书库路径。 [luoyixiao13@gmail.com](mailto:luoyixiao13@gmail.com)
 
 ## 开源许可
 

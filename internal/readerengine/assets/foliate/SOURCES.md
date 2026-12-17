@@ -9,6 +9,10 @@ The included modules are the dependencies of `view.js` for EPUB and MOBI, includ
 
 All modules are embedded in the reader engine and loaded locally.
 
+On the reader's custom URL scheme, chapter frames use `srcdoc` so WebKit
+can access their documents for pagination. The chapter sandbox still blocks
+scripts. This applies to reflowable and fixed-layout books, including SVG pages.
+
 Calibreno's reader controls select the paginator's column count, change
 writing direction before measuring a chapter, and scroll along the reading
 axis. The engine reports relocation reasons so changes in layout can preserve

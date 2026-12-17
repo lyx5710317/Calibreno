@@ -267,35 +267,52 @@ func parseDate(s string) time.Time {
 
 func readMOBI(file string) (Meta, error) {
 	var m Meta
-	data, err := os.ReadFile(file)
+	f, err := os.Open(file)
 	if err != nil {
 		return m, err
 	}
-	if len(data) < 78 || string(data[60:68]) != "BOOKMOBI" {
+	defer f.Close()
+	var header [78]byte
+	if _, err := io.ReadFull(f, header[:]); err != nil || string(header[60:68]) != "BOOKMOBI" {
 		return m, errors.New("mobi: not a MOBI file")
 	}
-	numRecords := int(binary.BigEndian.Uint16(data[76:78]))
-	recordOffset := func(i int) int {
-		if i < 0 || i >= numRecords || 78+8*i+4 > len(data) {
-			return -1
-		}
-		return int(binary.BigEndian.Uint32(data[78+8*i:]))
+	info, err := f.Stat()
+	if err != nil {
+		return m, err
 	}
-	recordBytes := func(i int) []byte {
-		start, end := recordOffset(i), recordOffset(i+1)
-		if start < 0 || start > len(data) {
-			return nil
-		}
-		if end < 0 || end > len(data) {
-			end = len(data)
-		}
-		return data[start:end]
+	numRecords := int(binary.BigEndian.Uint16(header[76:78]))
+	table := make([]byte, 8*numRecords)
+	if _, err := io.ReadFull(f, table); err != nil {
+		return m, err
 	}
-	r0 := recordBytes(0)
+	recordBytes := func(i int64) ([]byte, error) {
+		if i < 0 || i >= int64(numRecords) {
+			return nil, errors.New("mobi: missing record")
+		}
+		start := int64(binary.BigEndian.Uint32(table[8*i:]))
+		end := info.Size()
+		if i+1 < int64(numRecords) {
+			end = int64(binary.BigEndian.Uint32(table[8*(i+1):]))
+		}
+		// Only read the metadata and cover records. Bound those allocations
+		// even if a damaged record table points to the rest of a large book.
+		if start < int64(len(header)+len(table)) || end < start || end > info.Size() || end-start > 32<<20 {
+			return nil, errors.New("mobi: invalid metadata or cover record")
+		}
+		data := make([]byte, end-start)
+		if _, err := f.ReadAt(data, start); err != nil {
+			return nil, err
+		}
+		return data, nil
+	}
+	r0, err := recordBytes(0)
+	if err != nil {
+		return m, err
+	}
 	if len(r0) < 132 || string(r0[16:20]) != "MOBI" {
 		return m, errors.New("mobi: no MOBI header")
 	}
-	headerLen := int(binary.BigEndian.Uint32(r0[20:24]))
+	headerLen := binary.BigEndian.Uint32(r0[20:24])
 	encoding := binary.BigEndian.Uint32(r0[28:32])
 	decode := func(b []byte) string {
 		if encoding == 1252 || !utf8.Valid(b) {
@@ -305,25 +322,29 @@ func readMOBI(file string) (Meta, error) {
 		}
 		return string(b)
 	}
-	nameOff, nameLen := int(binary.BigEndian.Uint32(r0[84:88])), int(binary.BigEndian.Uint32(r0[88:92]))
-	if nameOff > 0 && nameOff+nameLen <= len(r0) {
+	nameOff, nameLen := binary.BigEndian.Uint32(r0[84:88]), binary.BigEndian.Uint32(r0[88:92])
+	if nameOff > 0 && nameOff <= uint32(len(r0)) && nameLen <= uint32(len(r0))-nameOff {
 		m.Title = clean(decode(r0[nameOff : nameOff+nameLen]))
 	}
-	firstImage := int(binary.BigEndian.Uint32(r0[108:112]))
+	firstImage := int64(binary.BigEndian.Uint32(r0[108:112]))
 	exthFlags := binary.BigEndian.Uint32(r0[128:132])
-	coverOffset := -1
+	coverOffset := int64(-1)
 	if exthFlags&0x40 != 0 {
+		if headerLen < 116 || headerLen > uint32(len(r0)-16) {
+			return m, errors.New("mobi: invalid EXTH offset")
+		}
 		ex := r0[16+headerLen:]
 		if len(ex) >= 12 && string(ex[0:4]) == "EXTH" {
-			count := int(binary.BigEndian.Uint32(ex[8:12]))
+			count := binary.BigEndian.Uint32(ex[8:12])
 			pos := 12
-			for i := 0; i < count && pos+8 <= len(ex); i++ {
+			for i := uint32(0); i < count && pos+8 <= len(ex); i++ {
 				typ := binary.BigEndian.Uint32(ex[pos:])
-				size := int(binary.BigEndian.Uint32(ex[pos+4:]))
-				if size < 8 || pos+size > len(ex) {
+				size := binary.BigEndian.Uint32(ex[pos+4:])
+				if size < 8 || size > uint32(len(ex)-pos) {
 					break
 				}
-				val := ex[pos+8 : pos+size]
+				next := pos + int(size)
+				val := ex[pos+8 : next]
 				switch typ {
 				case 100:
 					if a := clean(decode(val)); a != "" {
@@ -353,16 +374,16 @@ func readMOBI(file string) (Meta, error) {
 					m.CDEType = clean(decode(val))
 				case 201:
 					if len(val) >= 4 {
-						coverOffset = int(binary.BigEndian.Uint32(val))
+						coverOffset = int64(binary.BigEndian.Uint32(val))
 					}
 				}
-				pos += size
+				pos = next
 			}
 		}
 	}
 	if coverOffset >= 0 && firstImage > 0 && firstImage != 0xffffffff {
-		if img := recordBytes(firstImage + coverOffset); isImage(img) {
-			m.Cover = bytes.Clone(img)
+		if img, err := recordBytes(firstImage + coverOffset); err == nil && isImage(img) {
+			m.Cover = img
 		}
 	}
 	return m, nil

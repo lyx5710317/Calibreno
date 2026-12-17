@@ -84,7 +84,13 @@ for (const [target, filename] of [
   const info = await stat(file).catch(() => null);
   if (!info?.isFile() || !info.size) throw new Error(`Missing runtime file: ${file}`);
 }
-build(path.join(directories['pdf-ocr'], 'pdf-ocr.exe'), ['--check-runtime']);
+const pdfWorker = path.join(directories['pdf-ocr'], 'pdf-ocr.exe');
+const pdfHelp = spawnSync(pdfWorker, ['--help'], { encoding: 'utf8', windowsHide: true });
+if (pdfHelp.error) throw pdfHelp.error;
+if (pdfHelp.status !== 0 || !pdfHelp.stdout.includes('--defer-ocr')) {
+  throw new Error('Rebuild the Calibreno PDF worker before staging custom API conversion.');
+}
+build(pdfWorker, ['--check-runtime']);
 build(path.join(directories['kindle-runtime'], 'mobitool.exe'), ['-v']);
 
 await mkdir(parent, { recursive: true });

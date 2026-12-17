@@ -27,12 +27,24 @@ func presentError(err error) string {
 	if err == nil {
 		return ""
 	}
+	switch {
+	case errors.Is(err, calibre.ErrInvalidBookTypeName):
+		return locales.BookTypesInvalidName()
+	case errors.Is(err, calibre.ErrDuplicateBookType):
+		return locales.BookTypesDuplicate()
+	case errors.Is(err, calibre.ErrBookTypesChanged):
+		return locales.BookTypesChanged()
+	case errors.Is(err, calibre.ErrBookTypesUnavailable):
+		return locales.BookTypesUnavailable()
+	case errors.Is(err, calibre.ErrUnknownBookType):
+		return locales.BookTypesUnknown()
+	}
 	raw := err.Error()
 	if !simplifiedChinese() {
 		return raw
 	}
 	switch {
-	case errors.Is(err, calibre.ErrBookChanged):
+	case errors.Is(err, calibre.ErrBookChanged) || errors.Is(err, epub.ErrSourceChanged):
 		return locales.BatchChanged()
 	case errors.Is(err, calibre.ErrNotLibrary):
 		return locales.ErrorNotLibrary()
