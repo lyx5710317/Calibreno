@@ -6,5 +6,7 @@ test/vendor/
 # Bundles: node build.mjs makes them from src/.
 plugins/*/main.js
 plugins/japanese-furigana/assets/
+plugins/chinese-pinyin/assets/
+src/chinese-pinyin/common.generated.js
 .DS_Store
 /dalibre-plugin

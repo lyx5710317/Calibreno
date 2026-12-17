@@ -41,6 +41,7 @@ func (k readerKey) writingPreferenceKey() string {
 }
 
 type appReaders struct {
+	ai, dav  serviceEditor
 	windows  map[readerKey]*bookReader
 	store    *readingstate.Store
 	setupErr error
@@ -70,13 +71,15 @@ type readerViewState struct {
 }
 
 type bookReader struct {
-	a      *App
-	key    readerKey
-	book   *calibre.Book
-	file   calibre.FormatFile
-	format string
-	win    *mygo.Window
-	web    *mygo.WebView
+	tools    readerTools
+	a        *App
+	key      readerKey
+	book     *calibre.Book
+	file     calibre.FormatFile
+	format   string
+	win      *mygo.Window
+	web      *mygo.WebView
+	evaluate func(context.Context, string) (any, error)
 
 	state        readerViewState
 	showContents bool
@@ -217,6 +220,7 @@ func (r *bookReader) attach(s *readerhost.Session) {
 	}
 	r.web = web
 	page := web.Page()
+	r.evaluate = page.EvalContext
 	start, err := s.Attach(page)
 	if err != nil {
 		r.fail(err)
@@ -414,6 +418,7 @@ func (r *bookReader) fail(err error) {
 
 func (r *bookReader) releaseResources() {
 	r.stopWatching()
+	r.evaluate = nil
 	if web := r.web; web != nil {
 		r.web = nil
 		web.Destroy()
@@ -425,6 +430,7 @@ func (r *bookReader) releaseResources() {
 }
 
 func (r *bookReader) stopWatching() {
+	r.closeTools()
 	if r.cancel != nil {
 		r.cancel()
 		r.cancel = nil

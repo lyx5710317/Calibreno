@@ -95,6 +95,32 @@ func (s *Store) RecordError(b *Batch, item *Item, state State, problem string, e
 
 // Apply writes a confirmed choice and returns the resulting book when applicable.
 func (s *Store) Apply(b *Batch, item *Item, lib *calibre.Library, act Action, target *calibre.Book, before string) (*calibre.Book, error) {
+	return s.apply(b, item, lib, act, target, before, nil)
+}
+
+// RestoreFormat records one already compared, verified format in the normal
+// import journal. It never runs an ebook parser or requests replacement.
+func (s *Store) RestoreFormat(b *Batch, lib *calibre.Library, source calibre.NewBook, digest string, target *calibre.Book) (*calibre.Book, error) {
+	item := NewItem(filepath.Base(source.File), Waiting)
+	item.Metadata = source.Metadata
+	hash, size, err := s.Stage(b, &item, source.File)
+	if err != nil {
+		return nil, err
+	}
+	if hash != digest {
+		s.Clean(b, &item)
+		return nil, calibre.ErrBookChanged
+	}
+	item.Digest, item.Size = hash, size
+	b.Items = append(b.Items, item)
+	act := AddBook
+	if target != nil {
+		act = AddFormat
+	}
+	return s.apply(b, &b.Items[len(b.Items)-1], lib, act, target, "", &source)
+}
+
+func (s *Store) apply(b *Batch, item *Item, lib *calibre.Library, act Action, target *calibre.Book, before string, restored *calibre.NewBook) (*calibre.Book, error) {
 	state := item.State
 	if state != Waiting && state != Review && state != Failed {
 		return nil, nil
@@ -139,6 +165,9 @@ func (s *Store) Apply(b *Batch, item *Item, lib *calibre.Library, act Action, ta
 	switch act {
 	case AddBook:
 		op.UUID = uuid.NewString()
+		if restored != nil && restored.UUID != "" {
+			op.UUID = restored.UUID
+		}
 	case AddFormat, Replace:
 		if target == nil || (act == Replace) != (before != "") {
 			return nil, calibre.ErrBookChanged
@@ -153,9 +182,15 @@ func (s *Store) Apply(b *Batch, item *Item, lib *calibre.Library, act Action, ta
 	}
 	switch act {
 	case AddBook:
-		p := calibre.Prepare(source, item.Metadata, nil)
 		var id int64
-		id, err = lib.AddBook(calibre.NewBook{UUID: op.UUID, Metadata: item.Metadata, File: source, Cover: p.Cover})
+		nb := calibre.NewBook{UUID: op.UUID, Metadata: item.Metadata, File: source}
+		if restored != nil {
+			nb.Cover = restored.Cover
+			id, err = lib.AddRestoredBook(nb)
+		} else {
+			nb.Cover = calibre.Prepare(source, item.Metadata, nil).Cover
+			id, err = lib.AddBook(nb)
+		}
 		if err == nil {
 			target, err = lib.Book(id)
 		}

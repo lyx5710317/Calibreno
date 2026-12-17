@@ -1,12 +1,18 @@
 package app
 
 import (
+	"os"
+	"runtime"
+
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/device"
+	"dalibre/internal/device/kindle"
 	"dalibre/internal/weread"
 )
 
@@ -47,18 +53,66 @@ func (a *App) transferSettingsPane(c *ui.Context) {
 
 func (a *App) kindleUSBSettings(c *ui.Context) {
 	ui.Column(c.Key("kindle-usb")).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
-		heading(c, locales.TransferKindleUSB(), locales.TransferKindleUSBHelp())
+		heading(c, locales.MtpStorage(), locales.TransferKindleUSBHelp())
 		hasKindle := false
 		for _, d := range a.devices() {
 			info := d.Info()
 			if info.Kind == "kindle" {
 				hasKindle = true
+				if p, ok := d.(device.Portable); ok && p.SupportsTransfer() {
+					enabled := !info.ReadOnly
+					key := c.Key(info.ID)
+					if ui.Checkbox(key, &enabled, locales.MtpEnable()).Disabled(a.dev.busy != "" || a.busy != "").Changed() {
+						p.EnableTransfer(enabled)
+						if v := a.dev.view; v != nil && v.dev == d {
+							v.info = d.Info()
+						}
+					}
+					serviceMessage(key, locales.MtpSending(), false)
+					continue
+				}
+				if info.ReadOnly {
+					serviceMessage(c.Key(info.ID), locales.MtpHint(), false)
+					continue
+				}
 				ui.Text(c.Key(d.Storage().ID()), locales.TransferKindleUSBConnected(info.Name)).FontSize(12).TextColor(pal().Success.FG)
 			}
 		}
 		if !hasKindle {
 			ui.Text(c, locales.TransferKindleUSBNotConnected()).FontSize(12).TextColor(pal().TextTertiary)
 		}
+		ui.Row(c).Gap(theme.Space8).Wrap().Children(func() {
+			if a.kindleBackupDir != "" {
+				if widgets.ButtonSized(c, widgets.Secondary, icons.Folder, locales.BackupTitle(), theme.ControlS).Clicked() {
+					a.openBackups()
+				}
+			}
+			if runtime.GOOS == "windows" && a.kindleBackupDir != "" {
+				widgets.ButtonSized(c, widgets.Secondary, icons.Folder, locales.MtpCopies(), theme.ControlS).OnClick(func() {
+					dir := kindle.RemovedBooksDir(a.kindleBackupDir)
+					a.run(func() {
+						err := os.MkdirAll(dir, 0700)
+						if err == nil {
+							err = mygo.Shell.OpenPath(dir)
+						}
+						if err != nil {
+							a.post(func() { a.toastError(err) })
+						}
+					})
+				})
+			}
+		})
+		ui.Row(c).Gap(theme.Space8).Wrap().Children(func() {
+			widgets.ButtonSized(c, widgets.Secondary, icons.BookOpen, locales.ClipsFile(), theme.ControlS).OnClick(func() { a.openClips(nil) })
+			if a.canArchiveClips() {
+				widgets.ButtonSized(c, widgets.Secondary, icons.Library, locales.ClipsArchive(), theme.ControlS).OnClick(a.openClipArchive)
+			}
+			for _, d := range a.devices() {
+				if d.Info().Kind == "kindle" {
+					widgets.ButtonSized(c.Key(d.Info().ID), widgets.Secondary, icons.Tablet, locales.ClipsDevice(d.Info().Name), theme.ControlS).Disabled(a.dev.busy != "" || a.busy != "").OnClick(func() { a.openClips(d) })
+				}
+			}
+		})
 	})
 }
 

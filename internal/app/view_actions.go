@@ -24,6 +24,7 @@ func (a *App) toolsNav(c *ui.Context) {
 		r := a.act.results
 		a.navItem(c, "tool:library-duplicates", icons.Copy, locales.LibraryDuplicateScan(), 0,
 			r != nil && r.duplicates != nil, nil, a.runLibraryDuplicateScan)
+		a.navItem(c, "tool:recycle-bin", icons.Trash, locales.BinTitle(), 0, false, nil, a.openRecycleBin)
 		if a.conversionEnabled() {
 			a.navItem(c, "tool:convert-file", icons.Replace, locales.ConversionLocal(), 0, false, nil, a.chooseLocalConversion)
 		}
@@ -330,6 +331,15 @@ func (a *App) resultsView(c *ui.Context) {
 	ui.Row(c).Padding(0, theme.Space32, theme.Space12, theme.Space32).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 		if r.duplicates != nil {
 			a.duplicateResultSummary(c, r.duplicates)
+			if r.duplicates.version == a.version && len(r.duplicates.report.Groups) > 0 {
+				if widgets.ButtonSized(c, widgets.Secondary, nil, locales.BinReview(), theme.ControlS).Disabled(a.bin.writing || a.busy != "").Clicked() {
+					group := 1
+					if r.cur >= 0 && r.cur < len(r.rows) {
+						group = r.rows[r.cur].duplicateGroup
+					}
+					a.reviewGroup(r, group)
+				}
+			}
 		} else if r.message != "" {
 			ui.Text(c, r.message).FontSize(12).TextColor(pal().TextSecondary).SingleLine().Shrink(1)
 		}

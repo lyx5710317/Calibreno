@@ -521,6 +521,9 @@ func (a *App) bookMenu(b *calibre.Book) func(m *ui.Menu) {
 		if m.Item(locales.ExportMenu()).Icon(icons.Menu(icons.Download)).Disabled(a.busy != "").Chosen() {
 			a.openExport(ids)
 		}
+		if a.connection(sectionDAV).Enabled && m.Item(locales.CloudBackup()).Icon(icons.Menu(icons.Upload)).Disabled(a.busy != "" || a.loading).Chosen() {
+			a.openCloud(ids, false)
+		}
 		above = true
 		if !many {
 			a.shareMenu(m, b)

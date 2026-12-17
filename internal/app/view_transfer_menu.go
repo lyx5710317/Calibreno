@@ -18,7 +18,7 @@ func (a *App) readingTransferMenu(m *ui.Menu, ids []int64) {
 		m.Submenu(locales.TransferKindle(), func(m *ui.Menu) {
 			hasUSB := false
 			for _, d := range a.devices() {
-				if d.Info().Kind != "kindle" {
+				if d.Info().Kind != "kindle" || d.Info().ReadOnly {
 					continue
 				}
 				hasUSB = true

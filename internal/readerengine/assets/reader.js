@@ -1,6 +1,7 @@
 import { makeBook } from './foliate/view.js'
 import { restrictBookContent } from './book-content.js'
 import { canScrollInside, createWheelPager } from './reader-wheel.js'
+import { passage } from './reader-passage.js'
 
 const view = document.createElement('foliate-view')
 document.body.append(view)
@@ -290,6 +291,27 @@ globalThis.calibrenoReader = Object.freeze({
     get fixedLayout() { return view.isFixedLayout },
     get fontSize() { return fontSize },
     snapshot,
+    passage: (chapter, part) => JSON.stringify(state === 'ready' && !reflowing ? passage(view, chapter, part) : null),
+    locations: points => JSON.stringify(points.map(point => {
+        if (!point) return null
+        try {
+            const { index } = view.resolveCFI(point.locator)
+            if (!Number.isInteger(index) || !view.book.sections[index]) return null
+            const label = view.lastLocation?.index === index ? view.lastLocation.tocItem?.label : ''
+            return { section: index + 1, title: label ?? '' }
+        } catch { return null }
+    })),
+    syncPosition: saved => navigate(async () => {
+        reflowing = true
+        try {
+            const target = await view.goTo(saved.locator)
+            if (!target) await view.goToFraction(saved.fraction)
+            position = layoutAnchor = saved
+            return true
+        } finally {
+            reflowing = false
+        }
+    }),
     next: () => navigate(() => view.next()),
     prev: () => navigate(() => view.prev()),
     goTo: href => navigate(() => view.goTo(href)),

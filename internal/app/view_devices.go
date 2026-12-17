@@ -23,6 +23,9 @@ import (
 func (a *App) deviceSubtitle(d device.Device) string {
 	n := len(d.Books())
 	s := locales.CommonBookCount(n)
+	if d.Info().ReadOnly {
+		s += " · " + locales.MtpReadOnly()
+	}
 	if v := a.dev.view; v != nil && v.dev == d && v.total > 0 {
 		s += " · " + locales.DeviceFree(humanSize(v.free))
 	}
@@ -144,6 +147,16 @@ func (a *App) deviceToolbar(c *ui.Context, v *deviceView) {
 		}
 		ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
 		busy := a.dev.busy != "" || a.busy != ""
+		if device.IsMTP(v.dev) {
+			hint := locales.MtpHint()
+			if !v.info.ReadOnly {
+				hint = locales.MtpSending()
+			}
+			if widgets.Button(c, widgets.Secondary, icons.Refresh, locales.CatalogRefresh()).Tooltip(hint).Disabled(busy).Clicked() {
+				a.refreshPortable(v)
+			}
+			return
+		}
 		if widgets.Button(c, widgets.Secondary, icons.Eject, locales.DeviceEject()).Tooltip(locales.DeviceEjectTooltip(v.info.Name)).Disabled(busy).Clicked() {
 			a.ejectReader(v.dev)
 		}
@@ -229,6 +242,9 @@ func (a *App) deviceBookMenu(v *deviceView, b *calibre.Book) func(m *ui.Menu) {
 				revealPath(p)
 			}
 		}
+		if !v.canRemove(ids) {
+			return
+		}
 		m.Separator()
 		label := locales.WirelessRemoveFrom(v.info.Name)
 		if m.Item(label).Icon(icons.Menu(icons.Trash)).Danger().Trailing("Del").Disabled(busy).Chosen() {
@@ -249,6 +265,18 @@ func (a *App) openReaderBook(v *deviceView, b *calibre.Book) {
 			}
 		})
 	}
+}
+
+func (v *deviceView) canRemove(ids []int64) bool {
+	paths := make([]string, 0, len(ids))
+	for _, id := range ids {
+		item, ok := v.items[id]
+		if !ok {
+			return false
+		}
+		paths = append(paths, item.LPath)
+	}
+	return device.CanRemove(v.dev, paths)
 }
 
 func (a *App) askRemoveFromReader(v *deviceView, ids []int64) {
@@ -274,7 +302,11 @@ func (a *App) deviceDialogs(c *ui.Context) {
 	if r.title != "" {
 		title = locales.DeviceRemoveBookTitle(r.title, name)
 	}
-	if ui.AlertDialog(c, &r.open, title, "", locales.CommonCancel(), locales.CommonRemove()) == 1 {
+	note := ""
+	if device.IsMTP(r.dev) {
+		note = locales.MtpRemoval()
+	}
+	if ui.AlertDialog(c, &r.open, title, note, locales.CommonCancel(), locales.CommonRemove()) == 1 {
 		if v := a.dev.view; v != nil && v.dev == r.dev {
 			v.chosen.Clear()
 			v.curID = 0
@@ -312,7 +344,7 @@ func (a *App) deviceDetail(c *ui.Context, v *deviceView) {
 						a.addReaderBooksToLibrary(v, notIn)
 					}
 				}
-				if widgets.Button(c, widgets.Secondary, icons.Trash, locales.WirelessRemoveFrom(v.info.Name)).Disabled(busy).Clicked() {
+				if v.canRemove(ids) && widgets.Button(c, widgets.Secondary, icons.Trash, locales.WirelessRemoveFrom(v.info.Name)).Disabled(busy).Clicked() {
 					a.askRemoveFromReader(v, ids)
 				}
 			})
@@ -399,7 +431,7 @@ func (a *App) deviceDetail(c *ui.Context, v *deviceView) {
 		widgets.Hairline(c)
 		ui.Column(c).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
 			widgets.Overline(c, locales.DetailOverlineFormats()).Margin(0, 0, theme.Space6, 0)
-			r := ui.ButtonBase(c.Key("file")).Padding(theme.Space8).Gap(theme.Space10).AlignItems(ui.Center).Radius(theme.RadiusSM).Border(1, pal().BorderSubtle).Label(locales.DetailOpenFormat(it.Format()))
+			r := ui.ButtonBase(c.Key("file")).Padding(theme.Space8).Gap(theme.Space10).AlignItems(ui.Center).Radius(theme.RadiusSM).Border(1, pal().BorderSubtle).Label(locales.DetailOpenFormat(it.Format())).Disabled(device.IsMTP(v.dev))
 			if r.Hovered() {
 				r.Background(pal().Hover)
 			}
@@ -416,6 +448,14 @@ func (a *App) deviceDetail(c *ui.Context, v *deviceView) {
 				ui.Text(c, htmlToText(it.Comments)).FontSize(13).LineHeight(1.55).TextColor(pal().TextSecondary).Selectable()
 			})
 		}
+		if v.info.ReadOnly {
+			serviceMessage(c, locales.MtpCopy(), false)
+			return
+		}
+		if !v.canRemove([]int64{b.ID}) {
+			serviceMessage(c, locales.MtpProtected(), false)
+			return
+		}
 		widgets.Hairline(c)
 		if widgets.Button(c.Key("remove"), widgets.Secondary, icons.Trash, locales.WirelessRemoveFrom(v.info.Name)).FillWidth().Disabled(busy).Clicked() {
 			a.askRemoveFromReader(v, []int64{b.ID})
@@ -430,13 +470,16 @@ func (a *App) readerMenuItems(m *ui.Menu, ids []int64) bool {
 	added := false
 	for _, d := range a.devices() {
 		info := d.Info()
+		if info.ReadOnly {
+			continue
+		}
 		if info.Kind != "kindle" {
 			added = true
 			if m.Item(locales.WirelessSendTo(info.Name)).Icon(icons.Menu(icons.Tablet)).Disabled(busy).Chosen() {
 				a.sendToReader(d, ids)
 			}
 		}
-		if on := a.readerBooksOf(d, ids); len(on) > 0 {
+		if on := a.readerBooksOf(d, ids); device.CanRemove(d, on) {
 			added = true
 			if m.Item(locales.WirelessRemoveFrom(info.Name)).Icon(icons.Menu(icons.Trash)).Disabled(busy).Chosen() {
 				title := ""
@@ -476,6 +519,9 @@ func (a *App) onReaderRow(c *ui.Context, b *calibre.Book) {
 	ui.Row(c.Key("on-reader")).FillWidth().Padding(theme.Space6, theme.Space6, theme.Space6, theme.Space12).Radius(theme.RadiusMD).
 		Background(pal().Subtle).AlignItems(ui.Center).Gap(theme.Space8).Children(func() {
 		ui.Text(c, locales.DeviceOnReader(name)).FontSize(13).TextColor(pal().TextSecondary).Grow(1).SingleLine()
+		if !device.CanRemove(d, a.readerBooksOf(d, []int64{b.ID})) {
+			return
+		}
 		if widgets.ButtonSized(c, widgets.Ghost, nil, locales.CommonRemove(), theme.ControlS).Tooltip(locales.WirelessRemoveFrom(name)).Disabled(busy).Clicked() {
 			a.askRemoveFrom(d, a.readerBooksOf(d, []int64{b.ID}), b.Title)
 		}

@@ -23,8 +23,9 @@ const SchemaVersion = 28
 
 // Library is an open calibre library.
 type Library struct {
-	Root string
-	db   *sql.DB
+	Root     string
+	db       *sql.DB
+	readOnly bool
 	// keepNames names books' folders and files in their own script
 	// rather than calibre's ASCII; see SetKeepNames.
 	keepNames atomic.Bool
@@ -80,7 +81,7 @@ func open(root string, readOnly bool) (*Library, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Library{Root: root, db: db}, nil
+	return &Library{Root: root, db: db, readOnly: readOnly}, nil
 }
 
 // Create makes an empty library in root, which must not hold one already.

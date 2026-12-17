@@ -26,6 +26,10 @@ func (a *App) dialogs(c *ui.Context) {
 	a.deleteDialog(c)
 	a.deviceDialogs(c)
 	a.settingsDialog(c)
+	a.readingBackupsDialog(c)
+	a.clipsDialog(c)
+	a.recycleDialog(c)
+	a.duplicateReviewDialog(c)
 	a.pluginsDialog(c)
 	a.consentDialog(c)
 	a.toolInstallDialog(c)
@@ -35,6 +39,7 @@ func (a *App) dialogs(c *ui.Context) {
 	a.formDialog(c)
 	a.reviewDialog(c)
 	a.exportDialog(c)
+	a.cloudDialog(c)
 	a.conversionDialogs(c)
 	a.errorDetailsDialog(c)
 }

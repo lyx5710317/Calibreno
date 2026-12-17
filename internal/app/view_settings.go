@@ -29,6 +29,9 @@ const (
 	sectionOPDS
 	sectionMCP
 	sectionTransfer
+	sectionAI
+	sectionDAV
+	sectionDiagnostics
 )
 
 // sections lists the Settings sections. id is the stable key; the title
@@ -43,7 +46,10 @@ var sections = []struct {
 	{sectionLibrary, "Library", locales.CommonLibrary, icons.Library},
 	{sectionOPDS, "OPDS", locales.SettingsSectionOPDS, icons.Rss},
 	{sectionMCP, "MCP", locales.SettingsSectionMCP, icons.Bot},
+	{sectionAI, "ReaderAI", locales.ReadingAssistant, icons.Sparkle},
+	{sectionDAV, "WebDAV", locales.ReadingDav, icons.Refresh},
 	{sectionTransfer, "Transfer", locales.SettingsSectionTransfer, icons.Send},
+	{sectionDiagnostics, "Diagnostics", locales.DiagTitle, icons.CheckCircle},
 }
 
 // settingsWidth is the Settings window's width: Plugins' list and plugin
@@ -52,6 +58,9 @@ const settingsWidth = 920
 
 // openSettings opens the Settings window at section.
 func (a *App) openSettings(s settingsSection) {
+	if a.section == sectionDiagnostics && s != sectionDiagnostics {
+		a.diagnostics.stop()
+	}
 	a.settingsOpen, a.section = true, s
 }
 
@@ -81,10 +90,14 @@ func (a *App) settingsDialog(c *ui.Context) {
 				a.mcpPane(c)
 			case sectionTransfer:
 				a.transferSettingsPane(c)
+			case sectionAI, sectionDAV:
+				a.readingServicePane(c, a.section)
+			case sectionDiagnostics:
+				a.diagnosticsPane(c)
 			}
 		})
 	}, func() {
-		if a.section == sectionTransfer && a.transferTab != transferKindle {
+		if a.section == sectionDiagnostics || a.section == sectionAI || a.section == sectionDAV || a.section == sectionTransfer && a.transferTab != transferKindle {
 			ui.Spacer(c)
 		} else {
 			ui.Text(c, locales.SettingsChangesApplyNote()).FontSize(12).TextColor(pal().TextTertiary).Grow(1)
@@ -93,6 +106,16 @@ func (a *App) settingsDialog(c *ui.Context) {
 			a.settingsOpen = false
 		}
 	})
+	if !a.settingsOpen {
+		a.diagnostics.stop()
+		for _, kind := range []settingsSection{sectionAI, sectionDAV} {
+			if !a.connection(kind).Enabled {
+				e, _ := a.service(kind)
+				e.resetTest()
+				e.password = ""
+			}
+		}
+	}
 	a.catalogSheet(c)
 }
 
@@ -218,6 +241,9 @@ func (a *App) libraryPane(c *ui.Context) {
 		ui.Row(c).Gap(theme.Space8).Children(func() {
 			if widgets.Button(c, widgets.Secondary, icons.Folder, locales.SettingsOpenAnotherLibrary()).Clicked() {
 				a.chooseLibrary()
+			}
+			if a.lib != nil && widgets.Button(c, widgets.Secondary, icons.Trash, locales.BinTitle()).Clicked() {
+				a.openRecycleBin()
 			}
 		})
 		widgets.Hairline(c)

@@ -3,6 +3,7 @@ package calibre
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -55,8 +56,8 @@ func TestScanLibraryDuplicates(t *testing.T) {
 	}
 	want := LibraryDuplicateReport{
 		Groups: []LibraryDuplicateGroup{
-			{BookIDs: []int64{a, b}, Format: "EPUB"},
-			{BookIDs: []int64{a, c}, Format: "PDF"},
+			{BookIDs: []int64{a, b}, Format: "EPUB", Digest: sha256.Sum256([]byte("shared epub"))},
+			{BookIDs: []int64{a, c}, Format: "PDF", Digest: sha256.Sum256([]byte("shared pdf"))},
 		},
 		BooksScanned: 5,
 		FilesScanned: 6,
@@ -115,7 +116,7 @@ func TestScanLibraryDuplicatesSkipsInvalidFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(report.Groups, []LibraryDuplicateGroup{{BookIDs: []int64{a, b}, Format: "EPUB"}}) ||
+	if !reflect.DeepEqual(report.Groups, []LibraryDuplicateGroup{{BookIDs: []int64{a, b}, Format: "EPUB", Digest: sha256.Sum256([]byte("shared epub"))}}) ||
 		!slices.Equal(report.Unreadable, []string{relative, fmt.Sprintf("#%d", d)}) {
 		t.Fatalf("report = %+v", report)
 	}

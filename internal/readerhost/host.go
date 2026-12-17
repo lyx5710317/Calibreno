@@ -68,6 +68,9 @@ type Session struct {
 	closeErr    error
 }
 
+// PositionKey identifies exactly the revision served by this session.
+func (s *Session) PositionKey() readingstate.Key { return s.key }
+
 // Open opens the book and fingerprints the same file handle that will serve it.
 func Open(source Source, assets fs.FS, positions *readingstate.Store) (*Session, error) {
 	format := strings.ToLower(strings.TrimSpace(source.Format))

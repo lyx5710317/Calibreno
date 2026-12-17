@@ -104,7 +104,7 @@ func scanImport(paths []string) []batch.Item {
 			switch {
 			case err != nil:
 				add(path, batch.Failed, err)
-			case d.IsDir() && localhandoff.IsPacketDirectory(path):
+			case d.IsDir() && (strings.EqualFold(d.Name(), calibre.TrashDir) || localhandoff.IsPacketDirectory(path)):
 				return filepath.SkipDir
 			case d.IsDir():
 			case isEbook(path):

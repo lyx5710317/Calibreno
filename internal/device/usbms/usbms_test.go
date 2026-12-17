@@ -139,6 +139,7 @@ func TestOpenScanSendDelete(t *testing.T) {
 	write(t, root, "driveinfo.calibre", `{"device_store_uuid": "store-1", "calibre_version": "8.7.0", "last_library_uuid": null}`)
 
 	cfg := testConfig
+	cfg.BackupDir = t.TempDir()
 	cfg.LibraryUUID = func() string { return "lib-1" }
 	d, err := Open(context.Background(), v, cfg)
 	if err != nil {

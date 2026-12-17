@@ -2,6 +2,7 @@
 
 import { elementary, common } from "./kanji.js";
 import { escape } from "../shared/epub.js";
+import { protectedTags, voidTags, blockTags } from "../shared/ruby.js";
 
 const han = /\p{Script=Han}/u;
 const kana = /[ぁ-ゖァ-ヺ]/u;
@@ -9,9 +10,6 @@ const hiragana = /^[ぁ-ゖゝゞー]+$/u;
 const marks = new Set(["々", "〆", "〇"]);
 const elementaryKanji = new Set(elementary);
 const commonKanji = new Set(common);
-const protectedTags = new Set("ruby rt rp rtc nav script style textarea pre code kbd samp svg math audio video iframe".split(" "));
-const voidTags = new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
-const blockTags = new Set("address article aside blockquote br center dd div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 header hr li main ol p section table td th tr ul".split(" "));
 
 /** @typedef {"full"|"standard"|"rare"} Mode */
 /** @typedef {{ surface_form: string, reading?: string, word_type: string }} Word */

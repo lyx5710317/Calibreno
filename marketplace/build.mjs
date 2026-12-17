@@ -6,7 +6,7 @@
 //   node build.mjs epub-merge build one
 
 import { build } from "esbuild";
-import { copyFile, cp, mkdir, readdir, stat } from "node:fs/promises";
+import { copyFile, cp, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
 
@@ -16,6 +16,28 @@ const names = (await readdir("plugins")).filter((n) => !n.startsWith(".") && (on
 for (const name of names) {
   const entry = `src/${name}/main.js`;
   if (!existsSync(entry)) continue;
+  if (name === "chinese-pinyin") {
+    const assets = `plugins/${name}/assets`;
+    await mkdir(assets, { recursive: true });
+    for (const pkg of ["pinyin-pro", "opencc-js", "fflate"]) {
+      await copyFile(`node_modules/${pkg}/LICENSE`, `${assets}/${pkg}-license.txt`);
+    }
+    // The OpenCC dictionaries use Apache 2.0. Reuse the standard license text.
+    await copyFile("node_modules/kuromoji/LICENSE-2.0.txt", `${assets}/opencc-license.txt`);
+    await copyFile("LICENSE.md", `${assets}/calibreno-license.txt`);
+
+    // GB 2312 level 1, rows 16–55. The final five positions are unassigned.
+    // Only the build host needs the legacy decoder.
+    const decoder = new TextDecoder("gb18030", { fatal: true });
+    let common = "";
+    for (let row = 0xb0; row <= 0xd7; row++) {
+      for (let col = 0xa1; col <= (row === 0xd7 ? 0xf9 : 0xfe); col++) {
+        common += decoder.decode(Uint8Array.of(row, col));
+      }
+    }
+    if (new Set(common).size !== 3755) throw new Error("Invalid GB 2312 level 1 table");
+    await writeFile(`src/${name}/common.generated.js`, `export default ${JSON.stringify(common)};\n`);
+  }
   if (name === "japanese-furigana") {
     // Keep dictionary data in its original compressed form, outside the
     // script so opening the Plugins window doesn't load the dictionary.

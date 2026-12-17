@@ -13,6 +13,7 @@
     "esbuild": "^0.24.2",
     "fflate": "^0.8.2",
     "kuromoji": "0.1.2",
-    "opencc-js": "^1.0.5"
+    "opencc-js": "^1.0.5",
+    "pinyin-pro": "3.29.5"
   }
 }

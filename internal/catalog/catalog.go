@@ -131,8 +131,8 @@ func matchFilter(b *calibre.Book, f Filter) bool {
 	return true
 }
 
-// matchSearch requires every term in the title, authors, series, tags or
-// publisher.
+// matchSearch requires every term in the metadata or the phonetic keys
+// for title, authors and series.
 func matchSearch(b *calibre.Book, terms []string) bool {
 	if len(terms) == 0 {
 		return true
@@ -141,7 +141,7 @@ func matchSearch(b *calibre.Book, terms []string) bool {
 		b.Title, strings.Join(b.Authors, " "), b.Series, strings.Join(b.Tags, " "), b.Publisher, strings.Join(b.Formats, " "),
 	}, "\x00"))
 	for _, t := range terms {
-		if !strings.Contains(hay, t) {
+		if !strings.Contains(hay, t) && !matchesPinyin(b, t) {
 			return false
 		}
 	}

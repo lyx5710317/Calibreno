@@ -72,6 +72,38 @@ func TestOpen(t *testing.T) {
 	}
 }
 
+func TestDeleteLastFormatBacksUpReadingData(t *testing.T) {
+	root, backups := t.TempDir(), t.TempDir()
+	mkdirs(t, root, "documents/Book.sdr", "system")
+	files := map[string]string{"Book.azw3": "azw", "Book.pdf": "pdf", "Book.sdr/state": "position", "Book.mbp": "note"}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(root, "documents", name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := (Driver{BackupDir: backups}).Open(t.Context(), device.NewVolume(root, "", "Kindle", device.USBInfo{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.Delete(t.Context(), []string{"documents/Book.azw3", "documents/Book.pdf"}); err != nil {
+		t.Fatal(err)
+	}
+	dirs, err := os.ReadDir(backups)
+	if err != nil || len(dirs) != 1 {
+		t.Fatalf("expected one backup for last format, got %v, %v", dirs, err)
+	}
+	for _, name := range []string{"Book.sdr/state", "Book.mbp"} {
+		data, err := os.ReadFile(filepath.Join(backups, dirs[0].Name(), "documents", name))
+		if err != nil || string(data) != files[name] {
+			t.Errorf("backup of %s = %q, %v", name, data, err)
+		}
+	}
+	if files, err := os.ReadDir(filepath.Join(root, "documents")); err != nil || len(files) != 0 {
+		t.Errorf("remaining files: %v, %v", files, err)
+	}
+}
+
 func TestSidecars(t *testing.T) {
 	got := Sidecars("documents/A/B - C.mobi")
 	if got[0] != "documents/A/B - C.sdr" || !slices.Contains(got, "documents/A/B - C.apnx") {

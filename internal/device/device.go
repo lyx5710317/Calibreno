@@ -5,10 +5,9 @@
 // It is in three layers, so that new readers and new connections slot in:
 //
 //   - A Storage is how a reader's files are reached: a volume mounted over
-//     USB mass storage today (Volume), an MTP storage later. Names are
+//     USB mass storage (Volume), or an MTP storage. Names are
 //     slash-separated paths from the storage's root, as calibre's lpaths.
-//   - A Source lists the storages connected now: the mounted volumes; an
-//     MTP source later.
+//   - A Source lists the storages connected now, including Windows WPD.
 //   - A Driver recognises a reader on a storage and opens it as a Device:
 //     a Kindle (package kindle) today, a Kobo later. Drivers that keep
 //     calibre's on-device library build on package usbms.
@@ -63,8 +62,7 @@ type USBInfo struct {
 	Manufacturer    string
 	Name            string // the product string, as "Amazon Kindle"
 	Serial          string
-	// Protocol is how the storage is reached: "usbms" (mass storage) or,
-	// later, "mtp".
+	// Protocol is how the storage is reached: "usbms" (mass storage) or "mtp".
 	Protocol string
 }
 
@@ -145,8 +143,39 @@ type Device interface {
 	Close()
 }
 
+// Portable controls opt-in transfers for the current MTP connection only.
+// Storage mutation methods stay unavailable to plugins and other callers.
+type Portable interface {
+	SupportsTransfer() bool
+	EnableTransfer(bool)
+	CanRemove(string) bool
+}
+
+func IsMTP(d Device) bool { return d != nil && d.Storage().USB().Protocol == "mtp" }
+
+func CanRemove(d Device, paths []string) bool {
+	if d == nil || d.Info().ReadOnly || len(paths) == 0 {
+		return false
+	}
+	if !IsMTP(d) {
+		return true
+	}
+	p, ok := d.(Portable)
+	if !ok {
+		return false
+	}
+	for _, name := range paths {
+		if !p.CanRemove(name) {
+			return false
+		}
+	}
+	return true
+}
+
 // Info describes a connected reader.
 type Info struct {
+	// ReadOnly readers cannot be written to or ejected by the application.
+	ReadOnly bool
 	// ID tells the reader from others, across connections: calibre's
 	// device_store_uuid.
 	ID string

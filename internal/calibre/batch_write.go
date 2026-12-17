@@ -63,6 +63,21 @@ func copyBeside(source, target string) (path string, size int64, err error) {
 	return path, size, nil
 }
 
+func (l *Library) checkImportDir(rel string) error {
+	if rel == "." || !filepath.IsLocal(rel) || filepath.Clean(rel) != rel {
+		return ErrBookChanged
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if checkTrashPath(root, rel) != nil {
+		return ErrBookChanged
+	}
+	return nil
+}
+
 func (l *Library) batchFormatPath(book *Book, name, extension string) (string, error) {
 	dir := l.Dir(book)
 	root, err := filepath.Abs(l.Root)
@@ -74,7 +89,7 @@ func (l *Library) batchFormatPath(book *Book, name, extension string) (string, e
 		return "", err
 	}
 	rel, err := filepath.Rel(root, absolute)
-	if err != nil || rel == "." || !filepath.IsLocal(rel) || filepath.Base(name) != name {
+	if err != nil || l.checkImportDir(rel) != nil || filepath.Base(name) != name {
 		return "", ErrBookChanged
 	}
 	return filepath.Join(absolute, name+extension), nil

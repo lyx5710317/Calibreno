@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../sdk/plugin.schema.json",
+  "id": "io.github.lyx5710317.calibreno.chinese-pinyin",
+  "name": "中文拼音注音",
+  "version": "0.1.0",
+  "api": 1,
+  "dalibre": ">=0.8.2",
+  "author": "Calibreno",
+  "homepage": "https://github.com/lyx5710317/Calibreno/tree/main/marketplace/plugins/chinese-pinyin",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "description": "离线为中文 EPUB 标注带声调的拼音。可选全书、指定章节或仅生僻字，确认前预览读音。",
+  "icon": "book-open",
+  "capabilities": {
+    "actions": [
+      {
+        "id": "annotate",
+        "title": "为 EPUB 标注拼音…",
+        "icon": "pencil",
+        "scope": "books",
+        "books": { "min": 1, "max": 1 },
+        "formats": ["EPUB"],
+        "files": true
+      }
+    ]
+  },
+  "permissions": { "hosts": [], "library": "read" }
+}

@@ -47,6 +47,10 @@ type App struct {
 	open func(root string) (*calibre.Library, error)
 
 	kindleConverter kindleconvert.Converter
+	kindleBackupDir string
+	clipDir         string
+	backups         *backupDialog
+	clips           *clipDialog
 
 	settings *settings.Settings
 
@@ -169,6 +173,7 @@ type App struct {
 	// settingsOpen shows the Settings window, on section.
 	settingsOpen bool
 	section      settingsSection
+	diagnostics  diagnostics
 	transferTab  transferTarget
 	catEdit      catalogEdit  // the Add or Edit catalog sheet
 	shareEdit    shareEdit    // Settings › OPDS's sharing fields
@@ -220,9 +225,12 @@ type App struct {
 	// busyStop stops the long action in progress, when it can be.
 	busyStop      func()
 	duplicateScan *libraryDuplicateScan
+	bin           recycleState
+	reviewCopies  duplicateDialog
 	toasts        []toastMsg
 	// ex is the Export to folder dialog.
 	ex               exportState
+	cloud            *cloudState
 	conversion       *conversionSession
 	conversionHome   string
 	conversionEngine bookconvert.Engine
@@ -273,6 +281,8 @@ func New(settingsPath string) *App {
 		home := filepath.Dir(settingsPath)
 		cache := filepath.Join(home, "conversion-tools")
 		a.kindleConverter = kindleconvert.New(cache)
+		a.kindleBackupDir = filepath.Join(batchPath, "kindle-backups")
+		a.clipDir = filepath.Join(batchPath, "clippings")
 		a.conversionHome = filepath.Join(home, "conversion")
 		a.conversionEngine.KindleCache = cache
 	}
@@ -420,7 +430,7 @@ func (a *App) openLibrary(root string) {
 	if root == "" {
 		return
 	}
-	if a.batch.work || len(a.imports) > 0 {
+	if a.bin.writing || a.batch.work || len(a.imports) > 0 {
 		a.toast("%s", locales.BatchSwitchBusy())
 		return
 	}
@@ -456,10 +466,12 @@ func (a *App) openLibrary(root string) {
 			return
 		}
 		lib, err := a.open(root)
+		var recoveryErr error
 		var books []*calibre.Book
 		var ids map[string]int64
 		var uuid, batchKey string
 		if err == nil {
+			recoveryErr = lib.RecoverTrash()
 			books, err = lib.Books()
 		}
 		if err == nil {
@@ -494,6 +506,11 @@ func (a *App) openLibrary(root string) {
 			}
 			lib.SetKeepNames(a.settings.KeepNames)
 			a.lib, a.libID = lib, uuid
+			a.bin, a.reviewCopies = recycleState{}, duplicateDialog{}
+			a.deleteOpen = false
+			if recoveryErr != nil {
+				a.binError(recoveryErr)
+			}
 			a.batchKey, a.batch = batchKey, batchView{}
 			if a.page == pageBatch {
 				a.page = pageLibrary
@@ -771,20 +788,20 @@ func (a *App) saveMetadata(id int64, m calibre.Metadata, cover []byte) {
 // removeBooks moves the books to the Recycle Bin.
 func (a *App) removeBooks(ids []int64) {
 	lib := a.lib
-	if lib == nil || len(ids) == 0 {
+	if lib == nil || len(ids) == 0 || a.bin.writing || a.loading {
 		return
 	}
+	a.bin.writing = true
 	a.run(func() {
-		err := lib.RemoveBooks(ids, a.trash)
+		err := lib.TrashBooks(ids)
 		a.post(func() {
+			a.bin.writing = false
 			a.chosen.Clear()
 			a.curID = 0
 			a.reload(func() {
 				if err != nil {
-					a.toastError(err)
+					a.binError(err)
 				}
-				// The books gone: none when the database refused, all when
-				// only a folder couldn't be moved.
 				gone := 0
 				for _, id := range ids {
 					if a.byID[id] == nil {
@@ -831,15 +848,20 @@ func (a *App) addFormat(id int64) {
 
 func (a *App) removeFormat(id int64, format string) {
 	lib := a.lib
+	if lib == nil || a.bin.writing || a.loading {
+		return
+	}
+	a.bin.writing = true
 	after := a.hookPlugins()
 	a.run(func() {
-		err := lib.RemoveFormat(id, format)
+		err := lib.TrashFormat(id, format)
 		if err == nil {
 			runHooks(context.Background(), lib, after, plugin.HookPostDelete, id, format)
 		}
 		a.post(func() {
+			a.bin.writing = false
 			if err != nil {
-				a.toastError(err)
+				a.binError(err)
 				return
 			}
 			a.reload(func() { a.toast("%s", locales.AppToastRemovedFormat(format)) })

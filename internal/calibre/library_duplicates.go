@@ -19,6 +19,7 @@ import (
 type LibraryDuplicateGroup struct {
 	BookIDs []int64
 	Format  string
+	Digest  [sha256.Size]byte
 }
 
 type LibraryDuplicateReport struct {
@@ -38,6 +39,25 @@ type libraryScanFile struct {
 type libraryScanSize struct {
 	format string
 	size   int64
+}
+
+// FormatMatches checks one registered file without scanning other books.
+func (l *Library) FormatMatches(ctx context.Context, b *Book, f FormatFile, digest string, size int64) (bool, error) {
+	name := libraryScanPath(b.Path, f.Name, f.Format)
+	if name == "" {
+		return false, ErrBookChanged
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	info, err := root.Stat(name)
+	if err != nil || info.Size() != size {
+		return false, err
+	}
+	sum, err := scanLibraryFile(ctx, root, libraryScanFile{path: name, info: info}, true)
+	return err == nil && hex.EncodeToString(sum[:]) == digest, err
 }
 
 // BookWithFormatFingerprint checks bytes even for a title whose metadata was edited.
@@ -153,7 +173,7 @@ func (l *Library) ScanDuplicates(ctx context.Context, progress func(done, total 
 		// The snapshot is ordered by book ID. A group represents distinct books.
 		ids = slices.Compact(ids)
 		if len(ids) > 1 {
-			report.Groups = append(report.Groups, LibraryDuplicateGroup{BookIDs: ids, Format: key.format})
+			report.Groups = append(report.Groups, LibraryDuplicateGroup{BookIDs: ids, Format: key.format, Digest: key.sum})
 		}
 	}
 	slices.SortFunc(report.Groups, func(a, b LibraryDuplicateGroup) int {

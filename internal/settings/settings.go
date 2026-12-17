@@ -35,6 +35,9 @@ type Settings struct {
 	ReaderContentsHidden bool              `json:"readerContentsHidden,omitempty"`
 	ReaderPageMode       string            `json:"readerPageMode,omitempty"`
 	ReaderWritingModes   map[string]string `json:"readerWritingModes,omitempty"`
+	Assistant            ReadingService    `json:"assistant,omitzero"`
+	WebDAV               ReadingService    `json:"webdav,omitzero"`
+	ReadingDevice        string            `json:"readingDevice,omitempty"`
 	// Language is the language the user chose Dalibre to show, a tag of
 	// its catalogs; "" follows the system's.
 	Language string `json:"language,omitempty"`
@@ -70,6 +73,18 @@ type Settings struct {
 	BOOXAddress string `json:"booxAddress,omitempty"`
 
 	path string
+}
+
+// ReadingService contains only connection metadata. A remembered credential
+// is looked up separately using service, endpoint and account.
+type ReadingService struct {
+	Enabled        bool   `json:"enabled,omitempty"`
+	Endpoint       string `json:"endpoint,omitempty"`
+	Local          bool   `json:"local,omitempty"`
+	RequiresSecret bool   `json:"requiresSecret,omitempty"`
+	Account        string `json:"account,omitempty"`
+	Model          string `json:"model,omitempty"`
+	Space          string `json:"space,omitempty"`
 }
 
 // Email is the Kindles books are emailed to and the account they are

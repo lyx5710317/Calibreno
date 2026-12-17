@@ -372,6 +372,16 @@ type NewBook struct {
 
 // AddBook copies the file into the library as a new book.
 func (l *Library) AddBook(nb NewBook) (int64, error) {
+	return l.addBook(nb, false)
+}
+
+// AddRestoredBook requires the reserved UUID and supplied cover to survive
+// the import. Do not silently accept a partial restore.
+func (l *Library) AddRestoredBook(nb NewBook) (int64, error) {
+	return l.addBook(nb, true)
+}
+
+func (l *Library) addBook(nb NewBook, restore bool) (int64, error) {
 	m := nb.Metadata
 	m.normalize()
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(nb.File), "."))
@@ -393,6 +403,15 @@ func (l *Library) AddBook(nb NewBook) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	if restore {
+		var exists bool
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM books WHERE uuid = ? AND id <> ?)", nb.UUID, id).Scan(&exists); err != nil {
+			return 0, err
+		}
+		if exists || nb.UUID == "" {
+			return 0, ErrBookChanged
+		}
+	}
 	if nb.UUID != "" {
 		if _, err := tx.Exec("UPDATE books SET uuid = ? WHERE id = ?", nb.UUID, id); err != nil {
 			return 0, err
@@ -403,6 +422,11 @@ func (l *Library) AddBook(nb NewBook) (int64, error) {
 	}
 	keep := l.keepNames.Load()
 	rel := BookPath(id, m.Title, m.Authors[0], keep)
+	if restore {
+		if err := l.checkImportDir(filepath.FromSlash(rel)); err != nil {
+			return 0, err
+		}
+	}
 	dir := filepath.Join(l.Root, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return 0, err
@@ -426,6 +450,8 @@ func (l *Library) AddBook(nb NewBook) (int64, error) {
 	if len(nb.Cover) > 0 {
 		if err := writeCover(filepath.Join(dir, "cover.jpg"), nb.Cover); err == nil {
 			hasCover = true
+		} else if restore {
+			return 0, err
 		}
 	}
 	if _, err := tx.Exec(`UPDATE books SET path = ?, has_cover = ? WHERE id = ?`, rel, hasCover, id); err != nil {

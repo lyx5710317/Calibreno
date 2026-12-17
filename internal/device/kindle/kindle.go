@@ -5,9 +5,8 @@
 // folder, and the cover thumbnails the home screen shows in
 // system/thumbnails.
 //
-// Kindles since 2024 connect over MTP instead; they will come in as
-// another device.Source, and this driver will take them as long as their
-// storage looks the same.
+// Windows Portable Devices expose some Kindles over MTP. Their separate
+// path never opens the USB mass-storage cache writer.
 package kindle
 
 import (
@@ -42,6 +41,8 @@ const thumbnailHeight = 500
 
 // Driver recognises Kindles.
 type Driver struct {
+	// BackupDir is the local destination for notes before removal.
+	BackupDir string
 	// LibraryUUID is the library sending books, recorded on the Kindle
 	// as calibre does; nil records none.
 	LibraryUUID func() string
@@ -54,6 +55,9 @@ func (Driver) Kind() string { return "kindle" }
 // called Kindle or whose system/version.txt says Kindle.
 func (Driver) Match(st device.Storage) bool {
 	usb := st.USB()
+	if usb.Protocol == "mtp" {
+		return usb.Vendor == VendorID && isDir(st, "documents")
+	}
 	if usb.Vendor != 0 && usb.Vendor != VendorID {
 		return false
 	}
@@ -100,6 +104,9 @@ func Firmware(line string) string {
 
 func (drv Driver) Open(ctx context.Context, st device.Storage) (device.Device, error) {
 	usb := st.USB()
+	if usb.Protocol == "mtp" {
+		return openMTP(ctx, st, drv.BackupDir)
+	}
 	model := usb.Name
 	if model == "" {
 		model = "Kindle"
@@ -118,6 +125,7 @@ func (drv Driver) Open(ctx context.Context, st device.Storage) (device.Device, e
 		Formats:         formats,
 		ThumbnailHeight: thumbnailHeight,
 		Sidecars:        Sidecars,
+		BackupDir:       drv.BackupDir,
 		AfterSend:       writeThumbnail,
 		LibraryUUID:     drv.LibraryUUID,
 	})

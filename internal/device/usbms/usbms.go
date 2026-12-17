@@ -46,6 +46,8 @@ type Config struct {
 	// Sidecars are the files and folders the reader keeps beside the book
 	// at lpath (its notes, its page numbers), removed with it.
 	Sidecars func(lpath string) []string
+	// BackupDir stores verified local snapshots before sidecar removal.
+	BackupDir string
 	// SkipDir reports whether the folder name (a path from the storage's
 	// root) holds no books, to leave it out of the scan.
 	SkipDir func(name string) bool
@@ -500,14 +502,26 @@ func (d *Device) Delete(ctx context.Context, lpaths []string) error {
 		if !fs.ValidPath(lp) || !d.takes(lp) {
 			continue
 		}
-		if err := d.st.Remove(lp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		cleanup, err := d.prepareRemoval(ctx, lp)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", lp, err))
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
+		}
+		err = d.st.Remove(lp)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 			continue
 		}
 		gone[lp] = true
-		if d.cfg.Sidecars != nil {
-			for _, s := range d.cfg.Sidecars(lp) {
-				d.st.RemoveAll(s)
+		if err == nil {
+			for _, s := range cleanup {
+				if err := d.st.Remove(s); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					errs = append(errs, fmt.Errorf("%s: %w", s, err))
+				}
 			}
 		}
 		d.removeEmptyDirs(path.Dir(lp))

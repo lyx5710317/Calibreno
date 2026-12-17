@@ -142,6 +142,11 @@ func (s *Store) Load(key Key) (Position, bool, error) {
 	return position, true, nil
 }
 
+const putPosition = `INSERT INTO reading_positions (library, book_id, format, fingerprint, locator, fraction)
+	VALUES (?, ?, ?, ?, ?, ?)
+	ON CONFLICT (library, book_id, format, fingerprint) DO UPDATE SET
+		locator = excluded.locator, fraction = excluded.fraction`
+
 // Save atomically replaces the position for one ebook revision. Saving a
 // different revision or format leaves this position intact.
 func (s *Store) Save(key Key, position Position) error {
@@ -156,10 +161,7 @@ func (s *Store) Save(key Key, position Position) error {
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(`INSERT INTO reading_positions (library, book_id, format, fingerprint, locator, fraction)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (library, book_id, format, fingerprint) DO UPDATE SET
-			locator = excluded.locator, fraction = excluded.fraction`,
+	_, err = db.Exec(putPosition,
 		key.Library, key.BookID, key.Format, key.Fingerprint, position.Locator, position.Fraction)
 	if err != nil {
 		return fmt.Errorf("save reading position: %w", err)

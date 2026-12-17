@@ -92,7 +92,7 @@ func (a *App) view(c *ui.Context) {
 		if a.detailShown() {
 			a.detailPanel(c)
 		}
-		if dragOver {
+		if dragOver && (dv == nil || !dv.info.ReadOnly) {
 			if dv := a.deviceView(); dv != nil {
 				a.deviceDropOverlay(c, dv)
 			} else {
@@ -148,7 +148,7 @@ func (a *App) shortcuts(c *ui.Context) {
 
 func (a *App) anyDialog() bool {
 	return a.editOpen || a.deleteOpen || a.welcome.notLib.open || a.welcome.create.open || a.settingsOpen || a.errorDetailsOpen || a.consent != nil ||
-		a.act.form != nil || a.act.review != nil || a.dev != nil && a.dev.remove.open ||
+		a.bin.open || a.reviewCopies.open || a.backups != nil || a.act.form != nil || a.act.review != nil || a.dev != nil && a.dev.remove.open ||
 		a.conversion != nil && (a.conversion.form.open || a.conversion.pdf.open)
 }
 

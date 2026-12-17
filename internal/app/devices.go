@@ -21,9 +21,10 @@ import (
 	"dalibre/internal/catalog"
 	"dalibre/internal/device"
 	"dalibre/internal/device/kindle"
+	"dalibre/internal/device/mtp"
 )
 
-// Readers plugged in (USB mass storage today; MTP and other kinds later,
+// Readers plugged in (USB mass storage and read-only Windows MTP,
 // see package device): each is a library of its own in the switcher. Its
 // page shows its books on the same shelf and list as the library's, and
 // books go to it from the library's book menu. The library stays open
@@ -31,8 +32,9 @@ import (
 
 // devicesState is the readers connected.
 type devicesState struct {
-	watcher *device.Watcher
-	stop    func()
+	watcher  *device.Watcher
+	portable *mtp.Source
+	stop     func()
 	// list is the readers connected, as last told (main thread).
 	list []device.Device
 	// available are the readers plugged in but not mounted, offered in
@@ -160,7 +162,7 @@ type deviceView struct {
 // deviceDrivers are the kinds of readers Dalibre knows.
 func (a *App) deviceDrivers() []device.Driver {
 	return []device.Driver{
-		kindle.Driver{LibraryUUID: a.deviceLibraryUUID},
+		kindle.Driver{LibraryUUID: a.deviceLibraryUUID, BackupDir: a.kindleBackupDir},
 	}
 }
 
@@ -181,7 +183,11 @@ func (a *App) startDevices() {
 		Drivers:  a.deviceDrivers(),
 		OnChange: func() { a.post(a.devicesChanged) },
 	}
-	a.dev = &devicesState{watcher: w, stop: cancel, failed: map[string]bool{}}
+	portable := mtp.Start(ctx)
+	if portable != nil {
+		w.Sources = append(w.Sources, portable)
+	}
+	a.dev = &devicesState{watcher: w, portable: portable, stop: cancel, failed: map[string]bool{}}
 	go w.Run(ctx, device.DefaultEvery)
 }
 
@@ -335,8 +341,32 @@ func (a *App) deviceView() *deviceView {
 	return a.dev.view
 }
 
+func (a *App) refreshPortable(v *deviceView) {
+	if a.dev == nil || a.dev.busy != "" || a.busy != "" || !device.IsMTP(v.dev) {
+		return
+	}
+	ds, d := a.dev, v.dev
+	ds.busy = v.info.ID
+	a.run(func() {
+		err := d.Refresh(context.Background())
+		a.post(func() {
+			ds.busy = ""
+			if a.dev != ds || ds.view != v || v.dev != d {
+				return
+			}
+			if err != nil {
+				a.toastError(errors.New(locales.MtpRetry()))
+				return
+			}
+			ds.on = nil
+			a.loadDeviceBooks(v)
+		})
+	})
+}
+
 // loadDeviceBooks takes the reader's books as it last read them.
 func (a *App) loadDeviceBooks(v *deviceView) {
+	v.info = v.dev.Info()
 	items := v.dev.Books()
 	v.books = make([]*calibre.Book, 0, len(items))
 	v.byID = make(map[int64]*calibre.Book, len(items))
@@ -561,6 +591,9 @@ func (a *App) ShutdownUSBTransfer() {
 // and cover. For a Kindle that takes none of a book's formats, an EPUB
 // can be converted to a temporary AZW3 for this transfer.
 func (a *App) sendToReader(d device.Device, ids []int64) {
+	if d != nil && d.Info().ReadOnly {
+		return
+	}
 	lib := a.lib
 	if lib == nil || d == nil || a.dev == nil || a.dev.busy != "" || a.busy != "" || a.loading {
 		return
@@ -696,6 +729,10 @@ func readerUpload(lib *calibre.Library, b *calibre.Book, format string) (device.
 // sendFilesToReader sends files dropped on a reader's page, with the
 // metadata they carry.
 func (a *App) sendFilesToReader(d device.Device, paths []string) {
+	if d != nil && d.Info().ReadOnly {
+		a.toast("%s", locales.MtpReadOnly())
+		return
+	}
 	if d == nil || a.dev == nil || a.dev.busy != "" || a.busy != "" || a.loading {
 		return
 	}
@@ -752,6 +789,9 @@ func expandFiles(ctx context.Context, paths []string) []string {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
+			if err == nil && d.IsDir() && strings.EqualFold(d.Name(), calibre.TrashDir) {
+				return filepath.SkipDir
+			}
 			if err == nil && !d.IsDir() && (path == p || isEbook(path)) {
 				out = append(out, path)
 			}
@@ -773,7 +813,17 @@ func (a *App) sayDeviceErrors(err error) {
 		errs = j.Unwrap()
 	}
 	for _, e := range errs {
-		if !errors.Is(e, context.Canceled) {
+		switch {
+		case errors.Is(e, context.Canceled):
+		case errors.Is(e, mtp.ErrProtected):
+			a.toastError(errors.New(locales.MtpProtected()))
+		case errors.Is(e, mtp.ErrSpace):
+			a.toastError(errors.New(locales.MtpSpace()))
+		case errors.Is(e, mtp.ErrBackup):
+			a.toastError(errors.New(locales.MtpBackupFailed()))
+		case errors.Is(e, mtp.ErrVerify):
+			a.toastError(errors.New(locales.MtpVerifyFailed()))
+		default:
 			a.toastError(e)
 		}
 	}
@@ -812,7 +862,7 @@ func (a *App) readerBooksOf(d device.Device, ids []int64) []string {
 // askRemoveFrom asks before removing the reader's books at lpaths; title
 // is the one book's, "" for many.
 func (a *App) askRemoveFrom(d device.Device, lpaths []string, title string) {
-	if a.dev == nil || len(lpaths) == 0 {
+	if a.dev == nil || !device.CanRemove(d, lpaths) {
 		return
 	}
 	if len(lpaths) > 1 {
@@ -823,7 +873,7 @@ func (a *App) askRemoveFrom(d device.Device, lpaths []string, title string) {
 
 // removeFromReader deletes the reader's books at lpaths.
 func (a *App) removeFromReader(d device.Device, lpaths []string) {
-	if a.dev == nil || a.dev.busy != "" || len(lpaths) == 0 {
+	if a.dev == nil || a.dev.busy != "" || a.busy != "" || !device.CanRemove(d, lpaths) || !slices.Contains(a.dev.list, d) {
 		return
 	}
 	name := d.Info().Name
@@ -848,7 +898,7 @@ func (a *App) removeFromReader(d device.Device, lpaths []string) {
 // library does.
 func (a *App) addReaderBooksToLibrary(v *deviceView, ids []int64) {
 	lib := a.lib
-	if lib == nil || a.busy != "" {
+	if lib == nil || a.busy != "" || a.dev == nil || a.dev.busy != "" {
 		return
 	}
 	var items []device.Book
@@ -861,12 +911,16 @@ func (a *App) addReaderBooksToLibrary(v *deviceView, ids []int64) {
 		return
 	}
 	st := v.dev.Storage()
+	if device.IsMTP(v.dev) {
+		a.copyPortableBooks(v, items)
+		return
+	}
 	a.busy, a.busyDone, a.busyTotal = locales.DeviceAdding(), 0, len(items)
 	a.run(func() {
 		added := 0
 		var errs []error
 		for i, it := range items {
-			file, done, err := readerFile(st, it.LPath)
+			file, done, err := readerFile(context.Background(), st, it.LPath, it.Size)
 			if err == nil {
 				over := calibre.Metadata{
 					Title: it.Title, Authors: it.Authors, AuthorSort: it.AuthorSort, Tags: it.Tags,
@@ -900,26 +954,109 @@ func (a *App) addReaderBooksToLibrary(v *deviceView, ids []int64) {
 	})
 }
 
+// MTP has no Calibre cache. Only read embedded metadata after copying and
+// compare the exact bytes to avoid creating duplicates after a reconnect.
+func (a *App) copyPortableBooks(v *deviceView, items []device.Book) {
+	if !a.beginBatchWork(locales.DeviceAdding()) {
+		return
+	}
+	lib, dev := a.lib, v.dev
+	ctx, cancel := context.WithCancel(context.Background())
+	a.busyStop, a.busyTotal = cancel, len(items)
+	a.run(func() {
+		defer cancel()
+		matched := map[string]int64{}
+		added := 0
+		var issue error
+		for i, item := range items {
+			if ctx.Err() != nil {
+				break
+			}
+			file, done, err := readerFile(ctx, dev.Storage(), item.LPath, item.Size)
+			if err == nil {
+				var hash string
+				var size int64
+				hash, size, err = calibre.FileFingerprint(file)
+				if err == nil {
+					var existing *calibre.Book
+					existing, err = lib.BookWithFormatFingerprint(ctx, item.Format(), hash, size)
+					if err == nil && existing != nil {
+						matched[item.LPath] = existing.ID
+					} else if err == nil && ctx.Err() == nil {
+						matched[item.LPath], err = lib.Import(file)
+						if err == nil {
+							added++
+						}
+					}
+				}
+			}
+			done()
+			if err != nil {
+				issue = err
+				break
+			}
+			a.post(func() { a.busyDone = i + 1 })
+		}
+		stopped := ctx.Err() != nil
+		a.post(func() {
+			a.endBatchWork()
+			a.busyStop = nil
+			if issue != nil && !stopped {
+				a.toastErrorSummary(locales.MtpRetry(), issue)
+			}
+			if a.lib != lib {
+				return
+			}
+			a.reload(func() {
+				if added > 0 {
+					a.toast("%s", locales.DeviceAdded(added))
+				}
+				if a.deviceView() == v && v.dev == dev {
+					a.matchDeviceBooks(v)
+					for name, id := range matched {
+						if a.byID[id] != nil {
+							v.inLib[v.ids[name]] = id
+						}
+					}
+				}
+			})
+		})
+	})
+}
+
 // readerFile is the reader's file at lpath on this computer: where it is
 // for a mounted reader, else a copy that done removes.
-func readerFile(st device.Storage, lpath string) (string, func(), error) {
+func readerFile(ctx context.Context, st device.Storage, lpath string, size int64) (string, func(), error) {
 	if p := st.LocalPath(lpath); p != "" {
 		return p, func() {}, nil
+	}
+	base := path.Base(lpath)
+	if size <= 0 || size == 1<<63-1 || !filepath.IsLocal(base) || filepath.Base(base) != base || strings.ContainsAny(base, "\\:\x00") {
+		return "", func() {}, os.ErrInvalid
 	}
 	src, err := st.Open(lpath)
 	if err != nil {
 		return "", func() {}, err
 	}
-	defer src.Close()
+	stop := context.AfterFunc(ctx, func() { _ = src.Close() })
+	defer func() {
+		if stop() {
+			_ = src.Close()
+		}
+	}()
 	dir, err := os.MkdirTemp("", "dalibre-reader-")
 	if err != nil {
 		return "", func() {}, err
 	}
 	done := func() { os.RemoveAll(dir) }
-	dst := filepath.Join(dir, path.Base(lpath))
+	dst := filepath.Join(dir, base)
 	out, err := os.Create(dst)
 	if err == nil {
-		_, err = io.Copy(out, src)
+		var n int64
+		n, err = io.Copy(out, io.LimitReader(src, size+1))
+		if err == nil && n != size {
+			err = io.ErrUnexpectedEOF
+		}
 		if cerr := out.Close(); err == nil {
 			err = cerr
 		}
@@ -933,7 +1070,7 @@ func readerFile(st device.Storage, lpath string) (string, func(), error) {
 
 // ejectReader ejects d, so it can be unplugged.
 func (a *App) ejectReader(d device.Device) {
-	if a.dev == nil || a.dev.busy != "" {
+	if d == nil || device.IsMTP(d) || d.Info().ReadOnly || a.dev == nil || a.dev.busy != "" {
 		return
 	}
 	name := d.Info().Name

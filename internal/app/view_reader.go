@@ -26,18 +26,25 @@ func (r *bookReader) view(c *ui.Context) {
 	ui.Column(c).Fill().AlignItems(ui.Stretch).Background(pal().BgApp).TextColor(pal().Text).Children(func() {
 		r.toolbar(c, ready, failed)
 		ui.Row(c.Key("body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			if r.showContents && !failed {
+			if r.showContents && !failed && r.tools.panel == 0 {
 				r.contents(c, ready)
 			}
 			ui.Column(c.Key("reading-pane")).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
 				r.page(c, ready, failed)
 				r.footer(c, ready)
 			})
+			if ready && r.tools.panel != 0 {
+				r.toolsPanel(c)
+			}
 		})
 	})
 }
 
 func (r *bookReader) shortcuts(c *ui.Context) {
+	if r.tools.panel != 0 {
+		c.OnWindowShortcut(0, ui.KeyEscape, r.closeTools)
+		return
+	}
 	if !r.showLayout {
 		left, right := r.previous, r.next
 		if r.state.RightToLeft {
@@ -65,18 +72,23 @@ func (r *bookReader) toolbar(c *ui.Context, ready, failed bool) {
 		BorderWidth(0, 0, 1, 0).BorderColor(pal().BorderSubtle).DragWindow().Children(func() {
 		if !failed {
 			label := locales.ReaderShowContents()
-			if r.showContents {
+			if r.showContents && r.tools.panel == 0 {
 				label = locales.ReaderHideContents()
 			}
-			widgets.IconButton(c.Key("toggle-contents"), icons.List, label, r.showContents).
+			widgets.IconButton(c.Key("toggle-contents"), icons.List, label, r.showContents && r.tools.panel == 0).
 				OnClick(func() {
-					r.showContents = !r.showContents
+					r.showContents = !r.showContents || r.tools.panel != 0
+					r.closeTools()
 					r.a.settings.ReaderContentsHidden = !r.showContents
 					_ = r.a.settings.Save()
 				})
 		}
 		ui.Text(c.Key("title"), r.book.Title).Grow(1).MinWidth(0).SingleLine().FontSize(16).FontWeight(600)
 		widgets.FormatBadge(c.Key("format"), r.format, false)
+		if !failed {
+			widgets.IconButton(c.Key("assistant"), icons.Sparkle, locales.ReadingAssistant(), r.tools.panel == sectionAI).Disabled(!ready).OnClick(func() { r.toggleTools(sectionAI) })
+			widgets.IconButton(c.Key("sync"), icons.Refresh, locales.ReadingDav(), r.tools.panel == sectionDAV).Disabled(!ready).OnClick(func() { r.toggleTools(sectionDAV) })
+		}
 		if !failed && !r.state.FixedLayout {
 			r.layoutPopover(c, ready)
 		}

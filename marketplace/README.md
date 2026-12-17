@@ -14,6 +14,7 @@ Settings › OPDS to browse or import books from that catalog.
 | [Search the Internet](plugins/search-internet) | Opens a book's search on Douban, Goodreads or another chosen site | calibre's Search The Internet |
 | [中文书目校对](plugins/zh-metadata-review) | Reviews selected books' Chinese metadata offline and previews suggested corrections | Calibreno |
 | [Chinese Text Conversion](plugins/chinese-convert) | Converts EPUBs between Simplified and Traditional Chinese | calibre's Chinese Text Conversion |
+| [中文拼音注音](plugins/chinese-pinyin) | Previews and adds offline Mandarin readings to selected EPUB chapters | Calibreno |
 | [Extract ISBN](plugins/extract-isbn) | Finds the ISBN printed in a book and sets it | calibre's Extract ISBN |
 | [Find Duplicates](plugins/find-duplicates) | Finds books that look like the same book, by title and author or by ISBN | calibre's Find Duplicates |
 | [Quality Check](plugins/quality-check) | Finds books with missing or messy metadata | calibre's Quality Check |
