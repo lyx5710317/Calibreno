@@ -15517,11 +15517,11 @@ func (msgs Messages) ReadingMore() string {
 	return Catalog.Format(msgs.locale, "readingMore", nil)
 }
 
-// ReadingDraftHint says "Write a question, then choose a passage or chapter."
+// ReadingDraftHint says "Write a question, then attach a selection, page or chapter."
 // in the language the app shows.
 func ReadingDraftHint() string { return In(i18n.Locale()).ReadingDraftHint() }
 
-// ReadingDraftHint says "Write a question, then choose a passage or chapter."
+// ReadingDraftHint says "Write a question, then attach a selection, page or chapter."
 // in the language of msgs.
 func (msgs Messages) ReadingDraftHint() string {
 	return Catalog.Format(msgs.locale, "readingDraftHint", nil)
@@ -15547,11 +15547,11 @@ func (msgs Messages) ReadingReturn() string {
 	return Catalog.Format(msgs.locale, "readingReturn", nil)
 }
 
-// ReadingScopeChanged says "New passage. No previous answers will be sent."
+// ReadingScopeChanged says "The scope or permissions changed. Earlier turns are excluded."
 // in the language the app shows.
 func ReadingScopeChanged() string { return In(i18n.Locale()).ReadingScopeChanged() }
 
-// ReadingScopeChanged says "New passage. No previous answers will be sent."
+// ReadingScopeChanged says "The scope or permissions changed. Earlier turns are excluded."
 // in the language of msgs.
 func (msgs Messages) ReadingScopeChanged() string {
 	return Catalog.Format(msgs.locale, "readingScopeChanged", nil)
@@ -15617,21 +15617,241 @@ func (msgs Messages) ReadingHide() string {
 	return Catalog.Format(msgs.locale, "readingHide", nil)
 }
 
-// ReadingSelection says "Use selection"
+// ReadingAllSources says "all supplied passages"
+// in the language the app shows.
+func ReadingAllSources() string { return In(i18n.Locale()).ReadingAllSources() }
+
+// ReadingAllSources says "all supplied passages"
+// in the language of msgs.
+func (msgs Messages) ReadingAllSources() string {
+	return Catalog.Format(msgs.locale, "readingAllSources", nil)
+}
+
+// ReadingSectionHint says "No matching contents entry. This section may span multiple chapters. Check the text before sending."
+// in the language the app shows.
+func ReadingSectionHint() string { return In(i18n.Locale()).ReadingSectionHint() }
+
+// ReadingSectionHint says "No matching contents entry. This section may span multiple chapters. Check the text before sending."
+// in the language of msgs.
+func (msgs Messages) ReadingSectionHint() string {
+	return Catalog.Format(msgs.locale, "readingSectionHint", nil)
+}
+
+// ReadingPage says "This page"
+// in the language the app shows.
+func ReadingPage() string { return In(i18n.Locale()).ReadingPage() }
+
+// ReadingPage says "This page"
+// in the language of msgs.
+func (msgs Messages) ReadingPage() string {
+	return Catalog.Format(msgs.locale, "readingPage", nil)
+}
+
+// ReadingPageUnavailable says "No readable page range, or over 8,000 characters. Select a shorter passage."
+// in the language the app shows.
+func ReadingPageUnavailable() string { return In(i18n.Locale()).ReadingPageUnavailable() }
+
+// ReadingPageUnavailable says "No readable page range, or over 8,000 characters. Select a shorter passage."
+// in the language of msgs.
+func (msgs Messages) ReadingPageUnavailable() string {
+	return Catalog.Format(msgs.locale, "readingPageUnavailable", nil)
+}
+
+// ReadingVariableAccess says "Allow this variable in Prompts first."
+// in the language the app shows.
+func ReadingVariableAccess() string { return In(i18n.Locale()).ReadingVariableAccess() }
+
+// ReadingVariableAccess says "Allow this variable in Prompts first."
+// in the language of msgs.
+func (msgs Messages) ReadingVariableAccess() string {
+	return Catalog.Format(msgs.locale, "readingVariableAccess", nil)
+}
+
+// ReadingVariableMissing says "Missing value. Check the attached material and book details."
+// in the language the app shows.
+func ReadingVariableMissing() string { return In(i18n.Locale()).ReadingVariableMissing() }
+
+// ReadingVariableMissing says "Missing value. Check the attached material and book details."
+// in the language of msgs.
+func (msgs Messages) ReadingVariableMissing() string {
+	return Catalog.Format(msgs.locale, "readingVariableMissing", nil)
+}
+
+// ReadingVariableInvalid says "Unknown or incomplete variable. Choose one in Prompts."
+// in the language the app shows.
+func ReadingVariableInvalid() string { return In(i18n.Locale()).ReadingVariableInvalid() }
+
+// ReadingVariableInvalid says "Unknown or incomplete variable. Choose one in Prompts."
+// in the language of msgs.
+func (msgs Messages) ReadingVariableInvalid() string {
+	return Catalog.Format(msgs.locale, "readingVariableInvalid", nil)
+}
+
+// ReadingReviewExpired says "The book, scope or permissions changed. Review again."
+// in the language the app shows.
+func ReadingReviewExpired() string { return In(i18n.Locale()).ReadingReviewExpired() }
+
+// ReadingReviewExpired says "The book, scope or permissions changed. Review again."
+// in the language of msgs.
+func (msgs Messages) ReadingReviewExpired() string {
+	return Catalog.Format(msgs.locale, "readingReviewExpired", nil)
+}
+
+// ReadingChars says "chars"
+// in the language the app shows.
+func ReadingChars() string { return In(i18n.Locale()).ReadingChars() }
+
+// ReadingChars says "chars"
+// in the language of msgs.
+func (msgs Messages) ReadingChars() string {
+	return Catalog.Format(msgs.locale, "readingChars", nil)
+}
+
+// ReadingChapterPart says "Chapter excerpt"
+// in the language the app shows.
+func ReadingChapterPart() string { return In(i18n.Locale()).ReadingChapterPart() }
+
+// ReadingChapterPart says "Chapter excerpt"
+// in the language of msgs.
+func (msgs Messages) ReadingChapterPart() string {
+	return Catalog.Format(msgs.locale, "readingChapterPart", nil)
+}
+
+// ReadingDigest says "Section summaries"
+// in the language the app shows.
+func ReadingDigest() string { return In(i18n.Locale()).ReadingDigest() }
+
+// ReadingDigest says "Section summaries"
+// in the language of msgs.
+func (msgs Messages) ReadingDigest() string {
+	return Catalog.Format(msgs.locale, "readingDigest", nil)
+}
+
+// ReadingPromptVariables says "Append a variable"
+// in the language the app shows.
+func ReadingPromptVariables() string { return In(i18n.Locale()).ReadingPromptVariables() }
+
+// ReadingPromptVariables says "Append a variable"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptVariables() string {
+	return Catalog.Format(msgs.locale, "readingPromptVariables", nil)
+}
+
+// ReadingPromptTitle says "Book title"
+// in the language the app shows.
+func ReadingPromptTitle() string { return In(i18n.Locale()).ReadingPromptTitle() }
+
+// ReadingPromptTitle says "Book title"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptTitle() string {
+	return Catalog.Format(msgs.locale, "readingPromptTitle", nil)
+}
+
+// ReadingPromptAuthor says "Author"
+// in the language the app shows.
+func ReadingPromptAuthor() string { return In(i18n.Locale()).ReadingPromptAuthor() }
+
+// ReadingPromptAuthor says "Author"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptAuthor() string {
+	return Catalog.Format(msgs.locale, "readingPromptAuthor", nil)
+}
+
+// ReadingPromptChapter says "Chapter title"
+// in the language the app shows.
+func ReadingPromptChapter() string { return In(i18n.Locale()).ReadingPromptChapter() }
+
+// ReadingPromptChapter says "Chapter title"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptChapter() string {
+	return Catalog.Format(msgs.locale, "readingPromptChapter", nil)
+}
+
+// ReadingPromptNumber says "Chapter no."
+// in the language the app shows.
+func ReadingPromptNumber() string { return In(i18n.Locale()).ReadingPromptNumber() }
+
+// ReadingPromptNumber says "Chapter no."
+// in the language of msgs.
+func (msgs Messages) ReadingPromptNumber() string {
+	return Catalog.Format(msgs.locale, "readingPromptNumber", nil)
+}
+
+// ReadingPromptCount says "Chapter count"
+// in the language the app shows.
+func ReadingPromptCount() string { return In(i18n.Locale()).ReadingPromptCount() }
+
+// ReadingPromptCount says "Chapter count"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptCount() string {
+	return Catalog.Format(msgs.locale, "readingPromptCount", nil)
+}
+
+// ReadingPromptProgress says "Progress"
+// in the language the app shows.
+func ReadingPromptProgress() string { return In(i18n.Locale()).ReadingPromptProgress() }
+
+// ReadingPromptProgress says "Progress"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptProgress() string {
+	return Catalog.Format(msgs.locale, "readingPromptProgress", nil)
+}
+
+// ReadingPromptBody says "Chapter text"
+// in the language the app shows.
+func ReadingPromptBody() string { return In(i18n.Locale()).ReadingPromptBody() }
+
+// ReadingPromptBody says "Chapter text"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptBody() string {
+	return Catalog.Format(msgs.locale, "readingPromptBody", nil)
+}
+
+// ReadingPermitContents says "Allow chapter details in this window"
+// in the language the app shows.
+func ReadingPermitContents() string { return In(i18n.Locale()).ReadingPermitContents() }
+
+// ReadingPermitContents says "Allow chapter details in this window"
+// in the language of msgs.
+func (msgs Messages) ReadingPermitContents() string {
+	return Catalog.Format(msgs.locale, "readingPermitContents", nil)
+}
+
+// ReadingPermitPosition says "Allow reading progress in this window"
+// in the language the app shows.
+func ReadingPermitPosition() string { return In(i18n.Locale()).ReadingPermitPosition() }
+
+// ReadingPermitPosition says "Allow reading progress in this window"
+// in the language of msgs.
+func (msgs Messages) ReadingPermitPosition() string {
+	return Catalog.Format(msgs.locale, "readingPermitPosition", nil)
+}
+
+// ReadingVariableHint says "Variables expand in preview. Text refers to attached sources only. No extra text is fetched."
+// in the language the app shows.
+func ReadingVariableHint() string { return In(i18n.Locale()).ReadingVariableHint() }
+
+// ReadingVariableHint says "Variables expand in preview. Text refers to attached sources only. No extra text is fetched."
+// in the language of msgs.
+func (msgs Messages) ReadingVariableHint() string {
+	return Catalog.Format(msgs.locale, "readingVariableHint", nil)
+}
+
+// ReadingSelection says "Selection"
 // in the language the app shows.
 func ReadingSelection() string { return In(i18n.Locale()).ReadingSelection() }
 
-// ReadingSelection says "Use selection"
+// ReadingSelection says "Selection"
 // in the language of msgs.
 func (msgs Messages) ReadingSelection() string {
 	return Catalog.Format(msgs.locale, "readingSelection", nil)
 }
 
-// ReadingChapter says "Use chapter"
+// ReadingChapter says "Chapter"
 // in the language the app shows.
 func ReadingChapter() string { return In(i18n.Locale()).ReadingChapter() }
 
-// ReadingChapter says "Use chapter"
+// ReadingChapter says "Chapter"
 // in the language of msgs.
 func (msgs Messages) ReadingChapter() string {
 	return Catalog.Format(msgs.locale, "readingChapter", nil)
@@ -15757,11 +15977,11 @@ func (msgs Messages) ReadingNoReference() string {
 	return Catalog.Format(msgs.locale, "readingNoReference", nil)
 }
 
-// ReadingNoText says "Select text in this book or choose a chapter with readable text."
+// ReadingNoText says "Select a passage, page or chapter with text."
 // in the language the app shows.
 func ReadingNoText() string { return In(i18n.Locale()).ReadingNoText() }
 
-// ReadingNoText says "Select text in this book or choose a chapter with readable text."
+// ReadingNoText says "Select a passage, page or chapter with text."
 // in the language of msgs.
 func (msgs Messages) ReadingNoText() string {
 	return Catalog.Format(msgs.locale, "readingNoText", nil)
@@ -16055,16 +16275,6 @@ func ReadingReviewHint() string { return In(i18n.Locale()).ReadingReviewHint() }
 // in the language of msgs.
 func (msgs Messages) ReadingReviewHint() string {
 	return Catalog.Format(msgs.locale, "readingReviewHint", nil)
-}
-
-// ReadingExcerpt says "Current passage"
-// in the language the app shows.
-func ReadingExcerpt() string { return In(i18n.Locale()).ReadingExcerpt() }
-
-// ReadingExcerpt says "Current passage"
-// in the language of msgs.
-func (msgs Messages) ReadingExcerpt() string {
-	return Catalog.Format(msgs.locale, "readingExcerpt", nil)
 }
 
 // ReadingPrevPart says "Previous section"

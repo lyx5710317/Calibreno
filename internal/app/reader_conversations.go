@@ -20,7 +20,10 @@ import (
 // Chapter batches retain the summaries with their original CFIs.
 type assistantTurn struct {
 	readingai.Exchange
-	Sources []readingtext.Fragment
+	Sources  []readingtext.Fragment
+	Material assistantMaterial
+	Access   readingai.TemplateAccess
+	Template string `json:",omitempty"`
 }
 
 type assistantThread struct {
@@ -71,9 +74,13 @@ func decodeThread(data []byte) (assistantThread, bool) {
 
 // The provider's history contract is scoped to the same material. Changing
 // an excerpt starts a new context without removing previous replies on screen.
-func (th assistantThread) history(sources []readingtext.Fragment) []readingai.Exchange {
+func (th assistantThread) history(sources []readingtext.Fragment, material assistantMaterial, access readingai.TemplateAccess) []readingai.Exchange {
 	start := len(th.Turns)
-	for start > 0 && len(th.Turns)-start < readingai.MaxTurns && slices.Equal(th.Turns[start-1].Sources, sources) {
+	for start > 0 && len(th.Turns)-start < readingai.MaxTurns {
+		turn := th.Turns[start-1]
+		if turn.Access != access || turn.Material != material || !slices.Equal(turn.Sources, sources) {
+			break
+		}
 		start--
 	}
 	var recent []readingai.Exchange
@@ -84,8 +91,10 @@ func (th assistantThread) history(sources []readingtext.Fragment) []readingai.Ex
 }
 
 type assistantState struct {
+	bound               readingstate.Key
 	source              readingtext.Passage
-	chapter             bool
+	material            assistantMaterial
+	access              readingai.TemplateAccess
 	parts               []readingtext.Passage
 	allParts            bool
 	question            string
@@ -113,21 +122,24 @@ type assistantState struct {
 }
 
 func (t *readerTools) resetAssistant() {
-	t.assistantState = assistantState{mode: readingai.Explain, keep: true}
+	t.assistantState = assistantState{mode: readingai.Explain, keep: true, access: t.access}
 	t.message, t.bad = "", false
 }
 
 func (t *readerTools) clearMaterial() {
 	t.source = readingtext.Passage{}
 	t.parts, t.digest, t.preview = nil, nil, nil
-	t.chapter, t.allParts, t.expanded, t.showModes = false, false, false, false
+	t.material = assistantMaterial{}
+	t.allParts, t.expanded, t.showModes = false, false, false
 	t.message, t.bad = "", false
 	t.mode = readingai.Ask
 	t.explicitMode = false
 }
 
-func (t *readerTools) setSources(sources []readingtext.Fragment) {
+func (t *readerTools) setSources(turn assistantTurn) {
 	t.clearMaterial()
+	t.material = turn.Material
+	sources := turn.Sources
 	t.source = readingtext.Passage{Fragment: sources[0], Parts: 1}
 	if len(sources) > 1 {
 		t.digest = sources
@@ -136,8 +148,11 @@ func (t *readerTools) setSources(sources []readingtext.Fragment) {
 
 func (t *readerTools) restartQuestion(index int) {
 	current := t.thread.Turns[index]
-	t.setSources(current.Sources)
+	t.setSources(current)
 	t.mode, t.question = current.Mode, current.Question
+	if current.Template != "" {
+		t.question = current.Template
+	}
 	t.explicitMode = true
 	t.focusQuestion = true
 	t.scroll.Y = math.MaxFloat32
@@ -145,9 +160,15 @@ func (t *readerTools) restartQuestion(index int) {
 
 func (t *readerTools) addReply(v readingai.Preview, result readingai.Answer) {
 	turn := assistantTurn{Exchange: readingai.Exchange{Mode: v.Mode, Question: v.Question, Answer: result.Text}, Sources: slices.Clone(result.Context)}
+	if reviewed := t.preview; reviewed != nil {
+		turn.Material, turn.Access, turn.Template = reviewed.material, reviewed.access, reviewed.template
+	}
+	if v.Requests > 1 {
+		turn.Material.Scope = readingai.Digest
+	}
 	t.thread.Version = threadVersion
 	t.thread.Turns = append(t.thread.Turns, turn)
-	t.setSources(turn.Sources)
+	t.setSources(turn)
 	t.question = ""
 	if len(t.thread.Turns) == 1 || t.scroll.Y >= t.scroll.MaxY-1 {
 		t.scroll.Y = math.MaxFloat32
@@ -294,8 +315,8 @@ func (r *bookReader) openAssistantItem(item readingstate.Item) {
 				return
 			}
 			t.resetAssistant()
-			t.item, t.thread = item, thread
-			t.setSources(thread.Turns[len(thread.Turns)-1].Sources)
+			t.item, t.thread, t.bound = item, thread, job.sessionKey
+			t.setSources(thread.Turns[len(thread.Turns)-1])
 			t.scroll.Y = math.MaxFloat32
 		})
 	})

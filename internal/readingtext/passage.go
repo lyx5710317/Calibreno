@@ -1,4 +1,4 @@
-// Package readingtext reads an explicitly requested selection or section
+// Package readingtext reads an explicitly requested selection, visible page or section
 // from the reader. It has no provider, credential or network dependencies.
 package readingtext
 
@@ -35,6 +35,10 @@ func (f Fragment) Valid() bool {
 type Passage struct {
 	Fragment
 	Part, Parts int
+	// Local-only snapshot data, excluded from Fragment and the model payload.
+	Href        string
+	Fraction    *float64
+	SectionOnly bool
 }
 
 type Evaluate func(context.Context, string) (any, error)
@@ -49,6 +53,22 @@ func Read(ctx context.Context, evaluate Evaluate, chapter bool, part int) ([]Pas
 		return nil, ErrNoText
 	}
 	return read(ctx, evaluate, fmt.Sprintf("globalThis.calibrenoReader?.passage(%t,%d)", chapter, part), part)
+}
+
+// ReadPage never falls back to the selected text or a whole section.
+// The current viewport must fit a single reviewable request.
+func ReadPage(ctx context.Context, evaluate Evaluate) ([]Passage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if evaluate == nil {
+		return nil, ErrNoText
+	}
+	parts, err := read(ctx, evaluate, "globalThis.calibrenoReader?.visiblePage()", 0)
+	if err == nil && parts[0].Parts != 1 {
+		return nil, ErrNoText
+	}
+	return parts, err
 }
 
 // TakeSelection only accepts a single-use snapshot captured by a click in
@@ -108,14 +128,27 @@ func decode(raw string, part int) ([]Passage, error) {
 			return nil, ErrNoText
 		}
 	} else {
-		p := Passage{Part: -1}
-		if json.Unmarshal([]byte(raw), &p) != nil || p.Part != part || p.Parts <= part {
+		p := struct {
+			Passage
+			TooLong bool
+		}{Passage: Passage{Part: -1}}
+		if json.Unmarshal([]byte(raw), &p) != nil {
 			return nil, ErrNoText
 		}
-		parts = []Passage{p}
+		if p.TooLong {
+			return nil, ErrTooLong
+		}
+		if p.Part != part || p.Parts <= part {
+			return nil, ErrNoText
+		}
+		parts = []Passage{p.Passage}
 	}
 	for i, p := range parts {
-		if !p.Valid() || part == -1 && (p.Part != i || p.Parts != len(parts) || p.Chapter != parts[0].Chapter) {
+		if !p.Valid() || (p.Fraction != nil && (*p.Fraction < 0 || *p.Fraction > 1)) {
+			return nil, ErrNoText
+		}
+		if part == -1 && (p.Part != i || p.Parts != len(parts) || p.Chapter != parts[0].Chapter ||
+			p.Href != parts[0].Href || p.SectionOnly != parts[0].SectionOnly) {
 			return nil, ErrNoText
 		}
 	}

@@ -988,6 +988,15 @@ export class Paginator extends HTMLElement {
         const newPage = Math.round(anchor * (textPages - 1))
         await this.#scrollToPage(newPage + 1, reason)
     }
+    // Calibreno: reading progress ignores the top/bottom margins in scroll
+    // mode. Explicit page capture needs the full viewport at the instant
+    // of the request, even before a debounced relocation has fired.
+    getPageRange() {
+        if (!this.#view) return null
+        if (this.scrolled) return getVisibleRange(this.#view.document,
+            this.start, this.end, this.#getRectMapper())
+        return this.#getVisibleRange()
+    }
     #getVisibleRange() {
         if (this.scrolled) return getVisibleRange(this.#view.document,
             this.start + this.#margin, this.end - this.#margin, this.#getRectMapper())

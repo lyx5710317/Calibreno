@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
@@ -30,6 +31,53 @@ func assistantMode(mode readingai.Mode) string {
 		return locales.ReadingKeyPoints()
 	}
 	return locales.ReadingExplain()
+}
+
+func (m assistantMaterial) label() string {
+	var name string
+	switch m.Scope {
+	case readingai.Page:
+		name = locales.ReadingPage()
+	case readingai.Selection:
+		name = locales.ReadingSelection()
+	case readingai.Chapter:
+		name = locales.ReadingChapter()
+	case readingai.Section:
+		name = locales.ReadingSection()
+	case readingai.ChapterPart:
+		name = locales.ReadingChapterPart()
+	case readingai.Digest:
+		name = locales.ReadingDigest()
+	default:
+		name = locales.ReadingScopeCount()
+	}
+	if m.Parts > 1 {
+		name += fmt.Sprintf(" %d/%d", m.Part, m.Parts)
+	}
+	return name
+}
+
+func (m assistantMaterial) sizeLabel(count int) string {
+	return fmt.Sprintf("%s · %d %s", m.label(), count, locales.ReadingChars())
+}
+
+func (t *readerTools) materialSize() int {
+	if len(t.digest) != 0 {
+		n := 0
+		for _, src := range t.digest {
+			n += utf8.RuneCountInString(src.Text)
+		}
+		return n
+	}
+	n := utf8.RuneCountInString(t.source.Text)
+	if t.allParts {
+		for i, part := range t.parts {
+			if i != t.source.Part {
+				n += utf8.RuneCountInString(part.Text)
+			}
+		}
+	}
+	return n
 }
 
 func assistantCard(c *ui.Context, body func()) {
@@ -90,7 +138,7 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 		}
 		if t.preview != nil && len(t.thread.Turns) == 0 {
 			v := t.preview.request.Preview()
-			widgets.Overline(c, locales.ReadingExcerpt())
+			widgets.Overline(c, t.preview.material.label())
 			assistantCard(c.Key("frozen"), func() {
 				assistantPager(c.Key("frozen-parts"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
 				txt := ui.Text(c, v.Sources[t.reviewIndex].Text).Selectable().FontSize(13)
@@ -149,12 +197,9 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 	_, height := c.Size()
 	if t.source.Locator != "" {
 		ui.Row(c.Key("attached")).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
-			title := t.source.Chapter
-			if title == "" {
-				title = locales.ReadingExcerpt()
-			}
+			title := t.activeMaterial().sizeLabel(t.materialSize())
 			if t.expanded {
-				title = assistantMode(t.mode) + " · " + title
+				title += " · " + assistantMode(t.mode)
 			} else {
 				title += " · " + shortAssistantTitle(t.source.Text)
 			}
@@ -172,8 +217,9 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 			widgets.IconButton(c.Key("detach"), icons.X, locales.ReadingDetach(), false).OnClick(t.clearMaterial)
 		})
 	}
-	ui.Row(c.Key("scope")).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("scope")).Gap(theme.Space4).AlignItems(ui.Center).Wrap().Children(func() {
 		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingSelection(), theme.ControlS).OnClick(func() { r.readPassage(false, 0) })
+		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingPage(), theme.ControlS).OnClick(r.readVisiblePage)
 		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingChapter(), theme.ControlS).OnClick(func() { r.readPassage(true, -1) })
 		widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingPrompts(), theme.ControlS).OnClick(func() { r.browseAssistant(readingstate.Prompt) })
 	})
@@ -217,13 +263,16 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 
 func (r *bookReader) assistantSelection(c *ui.Context) {
 	t := &r.tools
+	if t.material.Scope == readingai.Section {
+		serviceMessage(c, locales.ReadingSectionHint(), false)
+	}
 	if t.source.Parts > 1 {
 		assistantPager(c.Key("part"), locales.ReadingPart(), t.source.Part, t.source.Parts, func(index int) {
 			if len(t.parts) > 0 {
 				t.parts[t.source.Part] = t.source
 				t.source = t.parts[index]
 			} else {
-				r.readPassage(t.chapter, index)
+				r.readPassage(false, index)
 			}
 		})
 		if len(t.parts) > 0 {
@@ -240,16 +289,17 @@ func (r *bookReader) assistantSelection(c *ui.Context) {
 		if _, height := c.Size(); height < 600 {
 			ui.TextArea(c.Key(t.source.Part), &t.source.Text).Lines(1, 2).MinHeight(38).Height(44).MaxHeight(44).Label(locales.ReadingSource())
 		} else {
-			labeled(c, locales.ReadingExcerpt(), excerpt)
+			label := t.source.Chapter
+			if label == "" {
+				label = t.activeMaterial().label()
+			}
+			labeled(c, label, excerpt)
 		}
 	}
 	if t.allParts {
 		return
 	}
-	modes := []readingai.Mode{readingai.Explain, readingai.Translate, readingai.CloseRead}
-	if t.chapter {
-		modes = []readingai.Mode{readingai.Summarize, readingai.KeyPoints, readingai.Ask}
-	}
+	modes, other := readingai.RecommendedModes(t.activeMaterial().Scope, t.source.Text)
 	draw := func(modes []readingai.Mode) {
 		for _, mode := range modes {
 			variant := widgets.Secondary
@@ -269,11 +319,7 @@ func (r *bookReader) assistantSelection(c *ui.Context) {
 	})
 	if t.showModes {
 		ui.Row(c.Key("other-modes")).Gap(theme.Space6).Wrap().Children(func() {
-			if t.chapter {
-				draw([]readingai.Mode{readingai.Explain, readingai.Translate, readingai.CloseRead})
-			} else {
-				draw([]readingai.Mode{readingai.Summarize, readingai.KeyPoints, readingai.Ask})
-			}
+			draw(other)
 		})
 	}
 }
@@ -289,8 +335,16 @@ func (r *bookReader) assistantReview(c *ui.Context) {
 		limit = min(limit, 160)
 	}
 	ui.Scroll(c.Key(fmt.Sprintf("review/%t/%d", t.reviewDetails, t.reviewIndex))).MaxHeight(limit).MinHeight(0).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
+		count := 0
+		for _, source := range v.Sources {
+			count += utf8.RuneCountInString(source.Text)
+		}
+		ui.Text(c, t.preview.material.sizeLabel(count)).FontSize(13).FontWeight(600).TextColor(pal().TextAccent)
 		ui.Text(c, v.Endpoint+" · "+v.Model).FontSize(12).TextColor(pal().TextSecondary).Selectable()
 		ui.Text(c, fmt.Sprintf("%s · %s %d · %s %d · %s %d", assistantMode(v.Mode), locales.ReadingScopeCount(), len(v.Sources), locales.ReadingTurnCount(), len(v.History), locales.ReadingRequestCount(), v.Requests)).FontSize(13).FontWeight(600)
+		if t.preview.material.Scope == readingai.Section {
+			serviceMessage(c, locales.ReadingSectionHint(), false)
+		}
 		if v.Requests > 1 {
 			serviceMessage(c, locales.ReadingBatchHint(), false)
 		} else if len(t.thread.Turns) > 0 && len(v.History) == 0 {

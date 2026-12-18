@@ -109,6 +109,7 @@ func (r *bookReader) assistantShelf(c *ui.Context) {
 		ui.Text(c, title).FontSize(14).FontWeight(600)
 	})
 	if t.shelf == readingstate.Prompt {
+		r.promptVariables(c)
 		serviceMessage(c, locales.ReadingPromptHint(), false)
 	}
 	if len(t.entries) == 0 {
@@ -134,4 +135,34 @@ func (r *bookReader) assistantShelf(c *ui.Context) {
 			})
 		})
 	}
+}
+
+// Variable buttons append the placeholder to the editable draft. Reading
+// a prompt never invokes the book bridge or authorizes a provider.
+func (r *bookReader) promptVariables(c *ui.Context) {
+	t := &r.tools
+	assistantCard(c.Key("variables"), func() {
+		widgets.Overline(c, locales.ReadingPromptVariables())
+		ui.Row(c).Gap(theme.Space4).Wrap().Children(func() {
+			for _, field := range []struct{ key, label string }{
+				{"title", locales.ReadingPromptTitle()}, {"author", locales.ReadingPromptAuthor()},
+				{"selection", locales.ReadingSelection()}, {"page", locales.ReadingPage()},
+				{"chapterText", locales.ReadingPromptBody()}, {"chapter", locales.ReadingPromptChapter()},
+				{"chapterNumber", locales.ReadingPromptNumber()}, {"chapterCount", locales.ReadingPromptCount()},
+				{"progress", locales.ReadingPromptProgress()},
+			} {
+				widgets.ButtonSized(c.Key(field.key), widgets.Secondary, nil, field.label, theme.ControlS).OnClick(func() {
+					t.question += "{{" + field.key + "}}"
+					t.shelf, t.entries, t.removing, t.message = "", nil, "", ""
+					if !t.allParts && !t.explicitMode {
+						t.mode = readingai.Ask
+					}
+					t.focusQuestion = true
+				})
+			}
+		})
+		serviceMessage(c, locales.ReadingVariableHint(), false)
+		ui.Checkbox(c, &t.access.Contents, locales.ReadingPermitContents())
+		ui.Checkbox(c, &t.access.Position, locales.ReadingPermitPosition())
+	})
 }

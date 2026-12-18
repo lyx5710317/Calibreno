@@ -82,3 +82,30 @@ func TestReadCancelledOrInvalid(t *testing.T) {
 		t.Fatal("cancelled request evaluated")
 	}
 }
+
+func TestReadPageBoundedAndExplicit(t *testing.T) {
+	var calls int
+	response := strings.Replace(one, `"part":0`, `"part":0,"fraction":0,"href":"ch.xhtml"`, 1)
+	read := func(ctx context.Context, script string) (any, error) {
+		calls++
+		if script != "globalThis.calibrenoReader?.visiblePage()" {
+			t.Fatal(script)
+		}
+		return response, nil
+	}
+	page, err := ReadPage(t.Context(), read)
+	if err != nil || len(page) != 1 || page[0].Href != "ch.xhtml" || page[0].Fraction == nil || *page[0].Fraction != 0 {
+		t.Fatal(page, err)
+	}
+	for _, bad := range []string{"null", `{"tooLong":true}`, strings.Replace(response, `"fraction":0`, `"fraction":1.5`, 1), strings.Replace(response, `"parts":1`, `"parts":2`, 1)} {
+		response = bad
+		if _, err := ReadPage(t.Context(), read); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := ReadPage(ctx, read); err != context.Canceled || calls != 5 {
+		t.Fatal("fallback read or late call", calls, err)
+	}
+}
