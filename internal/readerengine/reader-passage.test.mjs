@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as CFI from './assets/foliate/epubcfi.js'
 import { passage, visiblePage } from './assets/reader-passage.js'
 
 function fixture() {
@@ -19,6 +20,7 @@ function fixture() {
         defaultView: { getSelection: () => selection },
         createRange: () => ({
             setStart(node, offset) { this.start = [nodes.indexOf(node), offset] },
+            setEnd(node, offset) { this.end = [nodes.indexOf(node), offset] },
             collapse() {},
         }),
         createTreeWalker: () => {
@@ -29,7 +31,7 @@ function fixture() {
     const view = {
         lastLocation: { index: 1, tocItem: { label: '第一章' } },
         renderer: { getContents: () => [{ index: 0, doc: null }, { index: 1, doc }] },
-        getCFI: (i, r) => [i, ...r.start].join('/'),
+        getCFI: (i, r) => [i, ...r.start, ...(r.end ?? [])].join('/'),
     }
     view.renderer.getPageRange = () => view.lastLocation.range
     return { view, selection, doc, nodes }
@@ -37,7 +39,7 @@ function fixture() {
 
 test('only the selection in the active document is used', () => {
     const { view, selection, doc } = fixture()
-    assert.deepEqual(passage(view, false), { text: '银行行', chapter: '第一章', locator: '1/0/2', part: 0, parts: 1 })
+    assert.deepEqual(passage(view, false), { text: '银行行', chapter: '第一章', locator: '1/0/2', range: '1/0/2/1/2', part: 0, parts: 1 })
     selection.isCollapsed = true
     assert.equal(passage(view, false), null)
     selection.isCollapsed = false
@@ -57,6 +59,8 @@ test('chapter chunks preserve Unicode and skip protected content', () => {
     assert.equal(one.parts,2)
     assert.equal(two.text,'这里是第二段')
     assert.equal(two.locator,'1/3/2')
+    assert.equal(one.range,'1/0/0/3/2')
+    assert.equal(two.range,'1/3/2/3/8')
     assert.equal(passage(view,true,2,8),null)
 })
 
@@ -139,4 +143,36 @@ test('partial UTF-16 offsets preserve a valid local citation', () => {
     const page = visiblePage(view)
     assert.equal(page.text, '这里')
     assert.equal(page.locator, '1/3/2')
+})
+
+test('a saved annotation resolves to the same text across inline elements with the bundled CFI codec', () => {
+    const { view, doc, nodes } = fixture()
+    doc.documentElement = { childNodes: [doc.body] }
+    Object.assign(doc.body, { nodeType: 1, ownerDocument: doc, parentNode: doc.documentElement, childNodes: [] })
+    for (const node of nodes) {
+        const parent = node.parentElement
+        Object.assign(parent, { nodeType: 1, ownerDocument: doc, parentNode: doc.body, childNodes: [node] })
+        Object.assign(node, { nodeType: 3, ownerDocument: doc, parentNode: parent, nodeValue: node.data })
+        doc.body.childNodes.push(parent)
+    }
+    doc.createRange = () => ({
+        setStart(node, offset) { this.startContainer = node; this.startOffset = offset },
+        setEnd(node, offset) { this.endContainer = node; this.endOffset = offset },
+        collapse() { this.collapsed = true },
+    })
+    view.getCFI = (index, range) => CFI.joinIndir(CFI.fake.fromIndex(index), CFI.fromRange(range))
+    const original = passage(view, false)
+    for (const value of [original.locator, original.range]) {
+        const parts = CFI.parse(value)
+        assert.equal(CFI.fake.toIndex((parts.parent ?? parts).shift()), 1)
+        const range = CFI.toRange(doc, parts)
+        assert.equal(range.startContainer, nodes[0])
+        assert.equal(range.startOffset, 2)
+        if (value === original.range) {
+            assert.equal(range.endContainer, nodes[1])
+            assert.equal(range.endOffset, 2)
+            assert.equal(range.startContainer.data.slice(range.startOffset) +
+                range.endContainer.data.slice(0, range.endOffset), original.text)
+        }
+    }
 })

@@ -83,6 +83,10 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 	v.Frame()
 	shot(t, v, "table")
 	click(locales.ReadingSaveNote() + " · 2")
+	if !r.notes.editing() || len(r.notes.items) != 0 {
+		t.Fatal("saved before review")
+	}
+	click(locales.ReadingCommitNote())
 	v.Scroll(900, 360, 0, -600)
 	v.Frame()
 	click(locales.ReadingNewChat())
@@ -111,7 +115,7 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 	v.Frame()
 	click(locales.ReadingNotes())
 	click("用表格解释")
-	if r.tools.note == nil || !strings.Contains(r.tools.note.Turns[0].Answer, "同一语境") || calls.Load() != 2 {
+	if r.notes.opened == nil || !strings.Contains(r.notes.opened.data.Answer, "同一语境") || calls.Load() != 2 {
 		t.Fatal("lost offline note")
 	}
 	v.Scroll(900, 360, 0, 600)
@@ -356,15 +360,16 @@ func TestAssistantThreeTurnsChangeSelection(t *testing.T) {
 			t.Fatal("citation rebound", i)
 		}
 	}
-	r.saveAssistantItem(readingstate.Note, 0)
+	r.noteFromAnswer(r.tools.thread.Turns[0])
+	r.saveNote()
 	r.tools.question = "待发问题"
-	r.browseAssistant(readingstate.Note)
-	if len(r.tools.entries) != 1 {
+	r.showNotes()
+	if len(r.notes.items) != 1 {
 		t.Fatal("missing note")
 	}
-	r.openAssistantItem(r.tools.entries[0])
+	r.openNote(r.notes.items[0].Item)
 	v.Frame()
-	if r.tools.note == nil || r.tools.note.Turns[0].Sources[0].Text != "第一段" {
+	if r.notes.opened == nil || r.notes.opened.data.Sources[0].Text != "第一段" {
 		t.Fatal("note used latest sources")
 	}
 	click(locales.ReadingBack())

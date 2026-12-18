@@ -16047,6 +16047,266 @@ func (msgs Messages) ReadingHistory() string {
 	return Catalog.Format(msgs.locale, "readingHistory", nil)
 }
 
+// ReadingNotebook says "Book notes"
+// in the language the app shows.
+func ReadingNotebook() string { return In(i18n.Locale()).ReadingNotebook() }
+
+// ReadingNotebook says "Book notes"
+// in the language of msgs.
+func (msgs Messages) ReadingNotebook() string {
+	return Catalog.Format(msgs.locale, "readingNotebook", nil)
+}
+
+// ReadingAnnotate says "Note"
+// in the language the app shows.
+func ReadingAnnotate() string { return In(i18n.Locale()).ReadingAnnotate() }
+
+// ReadingAnnotate says "Note"
+// in the language of msgs.
+func (msgs Messages) ReadingAnnotate() string {
+	return Catalog.Format(msgs.locale, "readingAnnotate", nil)
+}
+
+// ReadingNoteBusy says "Finish the current task or save or cancel the draft first."
+// in the language the app shows.
+func ReadingNoteBusy() string { return In(i18n.Locale()).ReadingNoteBusy() }
+
+// ReadingNoteBusy says "Finish the current task or save or cancel the draft first."
+// in the language of msgs.
+func (msgs Messages) ReadingNoteBusy() string {
+	return Catalog.Format(msgs.locale, "readingNoteBusy", nil)
+}
+
+// ReadingInvalidLocation says "This location is unavailable. Your note is still saved."
+// in the language the app shows.
+func ReadingInvalidLocation() string { return In(i18n.Locale()).ReadingInvalidLocation() }
+
+// ReadingInvalidLocation says "This location is unavailable. Your note is still saved."
+// in the language of msgs.
+func (msgs Messages) ReadingInvalidLocation() string {
+	return Catalog.Format(msgs.locale, "readingInvalidLocation", nil)
+}
+
+// ReadingNoteConflict says "This note was saved or removed elsewhere. Reopen the list to see the latest copy."
+// in the language the app shows.
+func ReadingNoteConflict() string { return In(i18n.Locale()).ReadingNoteConflict() }
+
+// ReadingNoteConflict says "This note was saved or removed elsewhere. Reopen the list to see the latest copy."
+// in the language of msgs.
+func (msgs Messages) ReadingNoteConflict() string {
+	return Catalog.Format(msgs.locale, "readingNoteConflict", nil)
+}
+
+// ReadingInvalidNote says "Cannot open this note. The saved record was left intact."
+// in the language the app shows.
+func ReadingInvalidNote() string { return In(i18n.Locale()).ReadingInvalidNote() }
+
+// ReadingInvalidNote says "Cannot open this note. The saved record was left intact."
+// in the language of msgs.
+func (msgs Messages) ReadingInvalidNote() string {
+	return Catalog.Format(msgs.locale, "readingInvalidNote", nil)
+}
+
+// ReadingNoteIncomplete says "Enter a title and add text, a reflection or an underline."
+// in the language the app shows.
+func ReadingNoteIncomplete() string { return In(i18n.Locale()).ReadingNoteIncomplete() }
+
+// ReadingNoteIncomplete says "Enter a title and add text, a reflection or an underline."
+// in the language of msgs.
+func (msgs Messages) ReadingNoteIncomplete() string {
+	return Catalog.Format(msgs.locale, "readingNoteIncomplete", nil)
+}
+
+// ReadingChapterSummary says "Chapter summary"
+// in the language the app shows.
+func ReadingChapterSummary() string { return In(i18n.Locale()).ReadingChapterSummary() }
+
+// ReadingChapterSummary says "Chapter summary"
+// in the language of msgs.
+func (msgs Messages) ReadingChapterSummary() string {
+	return Catalog.Format(msgs.locale, "readingChapterSummary", nil)
+}
+
+// ReadingSummaryGoFirst says "Go to the source chapter first, then try again."
+// in the language the app shows.
+func ReadingSummaryGoFirst() string { return In(i18n.Locale()).ReadingSummaryGoFirst() }
+
+// ReadingSummaryGoFirst says "Go to the source chapter first, then try again."
+// in the language of msgs.
+func (msgs Messages) ReadingSummaryGoFirst() string {
+	return Catalog.Format(msgs.locale, "readingSummaryGoFirst", nil)
+}
+
+// ReadingSaveSummary says "Save summary"
+// in the language the app shows.
+func ReadingSaveSummary() string { return In(i18n.Locale()).ReadingSaveSummary() }
+
+// ReadingSaveSummary says "Save summary"
+// in the language of msgs.
+func (msgs Messages) ReadingSaveSummary() string {
+	return Catalog.Format(msgs.locale, "readingSaveSummary", nil)
+}
+
+// ReadingEditNote says "Edit"
+// in the language the app shows.
+func ReadingEditNote() string { return In(i18n.Locale()).ReadingEditNote() }
+
+// ReadingEditNote says "Edit"
+// in the language of msgs.
+func (msgs Messages) ReadingEditNote() string {
+	return Catalog.Format(msgs.locale, "readingEditNote", nil)
+}
+
+// ReadingNoteTitle says "Title"
+// in the language the app shows.
+func ReadingNoteTitle() string { return In(i18n.Locale()).ReadingNoteTitle() }
+
+// ReadingNoteTitle says "Title"
+// in the language of msgs.
+func (msgs Messages) ReadingNoteTitle() string {
+	return Catalog.Format(msgs.locale, "readingNoteTitle", nil)
+}
+
+// ReadingNoteBody says "Note text"
+// in the language the app shows.
+func ReadingNoteBody() string { return In(i18n.Locale()).ReadingNoteBody() }
+
+// ReadingNoteBody says "Note text"
+// in the language of msgs.
+func (msgs Messages) ReadingNoteBody() string {
+	return Catalog.Format(msgs.locale, "readingNoteBody", nil)
+}
+
+// ReadingThoughts says "My reflections"
+// in the language the app shows.
+func ReadingThoughts() string { return In(i18n.Locale()).ReadingThoughts() }
+
+// ReadingThoughts says "My reflections"
+// in the language of msgs.
+func (msgs Messages) ReadingThoughts() string {
+	return Catalog.Format(msgs.locale, "readingThoughts", nil)
+}
+
+// ReadingThoughtHint says "Write your thoughts…"
+// in the language the app shows.
+func ReadingThoughtHint() string { return In(i18n.Locale()).ReadingThoughtHint() }
+
+// ReadingThoughtHint says "Write your thoughts…"
+// in the language of msgs.
+func (msgs Messages) ReadingThoughtHint() string {
+	return Catalog.Format(msgs.locale, "readingThoughtHint", nil)
+}
+
+// ReadingCopyNote says "Copy note text"
+// in the language the app shows.
+func ReadingCopyNote() string { return In(i18n.Locale()).ReadingCopyNote() }
+
+// ReadingCopyNote says "Copy note text"
+// in the language of msgs.
+func (msgs Messages) ReadingCopyNote() string {
+	return Catalog.Format(msgs.locale, "readingCopyNote", nil)
+}
+
+// ReadingOriginalAnswer says "Show original AI response"
+// in the language the app shows.
+func ReadingOriginalAnswer() string { return In(i18n.Locale()).ReadingOriginalAnswer() }
+
+// ReadingOriginalAnswer says "Show original AI response"
+// in the language of msgs.
+func (msgs Messages) ReadingOriginalAnswer() string {
+	return Catalog.Format(msgs.locale, "readingOriginalAnswer", nil)
+}
+
+// ReadingCancelEdit says "Cancel"
+// in the language the app shows.
+func ReadingCancelEdit() string { return In(i18n.Locale()).ReadingCancelEdit() }
+
+// ReadingCancelEdit says "Cancel"
+// in the language of msgs.
+func (msgs Messages) ReadingCancelEdit() string {
+	return Catalog.Format(msgs.locale, "readingCancelEdit", nil)
+}
+
+// ReadingCommitNote says "Save locally"
+// in the language the app shows.
+func ReadingCommitNote() string { return In(i18n.Locale()).ReadingCommitNote() }
+
+// ReadingCommitNote says "Save locally"
+// in the language of msgs.
+func (msgs Messages) ReadingCommitNote() string {
+	return Catalog.Format(msgs.locale, "readingCommitNote", nil)
+}
+
+// ReadingRegenerate says "Prepare a new summary"
+// in the language the app shows.
+func ReadingRegenerate() string { return In(i18n.Locale()).ReadingRegenerate() }
+
+// ReadingRegenerate says "Prepare a new summary"
+// in the language of msgs.
+func (msgs Messages) ReadingRegenerate() string {
+	return Catalog.Format(msgs.locale, "readingRegenerate", nil)
+}
+
+// ReadingEditedSource says "Edited text"
+// in the language the app shows.
+func ReadingEditedSource() string { return In(i18n.Locale()).ReadingEditedSource() }
+
+// ReadingEditedSource says "Edited text"
+// in the language of msgs.
+func (msgs Messages) ReadingEditedSource() string {
+	return Catalog.Format(msgs.locale, "readingEditedSource", nil)
+}
+
+// ReadingGenerated says "Generated"
+// in the language the app shows.
+func ReadingGenerated() string { return In(i18n.Locale()).ReadingGenerated() }
+
+// ReadingGenerated says "Generated"
+// in the language of msgs.
+func (msgs Messages) ReadingGenerated() string {
+	return Catalog.Format(msgs.locale, "readingGenerated", nil)
+}
+
+// ReadingUnderlineFull says "Underline entire excerpt (preview shows start)"
+// in the language the app shows.
+func ReadingUnderlineFull() string { return In(i18n.Locale()).ReadingUnderlineFull() }
+
+// ReadingUnderlineFull says "Underline entire excerpt (preview shows start)"
+// in the language of msgs.
+func (msgs Messages) ReadingUnderlineFull() string {
+	return Catalog.Format(msgs.locale, "readingUnderlineFull", nil)
+}
+
+// ReadingUnderline says "Underline this passage in the book"
+// in the language the app shows.
+func ReadingUnderline() string { return In(i18n.Locale()).ReadingUnderline() }
+
+// ReadingUnderline says "Underline this passage in the book"
+// in the language of msgs.
+func (msgs Messages) ReadingUnderline() string {
+	return Catalog.Format(msgs.locale, "readingUnderline", nil)
+}
+
+// ReadingUnderlined says "Underlined in this book"
+// in the language the app shows.
+func ReadingUnderlined() string { return In(i18n.Locale()).ReadingUnderlined() }
+
+// ReadingUnderlined says "Underlined in this book"
+// in the language of msgs.
+func (msgs Messages) ReadingUnderlined() string {
+	return Catalog.Format(msgs.locale, "readingUnderlined", nil)
+}
+
+// ReadingNoNotes says "No notes yet. Select text in the book to write a note."
+// in the language the app shows.
+func ReadingNoNotes() string { return In(i18n.Locale()).ReadingNoNotes() }
+
+// ReadingNoNotes says "No notes yet. Select text in the book to write a note."
+// in the language of msgs.
+func (msgs Messages) ReadingNoNotes() string {
+	return Catalog.Format(msgs.locale, "readingNoNotes", nil)
+}
+
 // ReadingNotes says "Notes"
 // in the language the app shows.
 func ReadingNotes() string { return In(i18n.Locale()).ReadingNotes() }

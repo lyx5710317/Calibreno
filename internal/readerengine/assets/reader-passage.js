@@ -77,13 +77,24 @@ function extract(view, selection, part, limit, sectionOnly = false) {
     if (Number.isFinite(fraction)) metadata.fraction = fraction
     const walker = doc.createTreeWalker(doc.body, 4) // NodeFilter.SHOW_TEXT
     let text = '', locator = '', size = 0, page = 0, paragraph = null
+    let first, last, begin, end
+    const chunk = () => {
+        const out = { text: text.trim(), locator, ...metadata, part: page }
+        if (first && last) {
+            const range = doc.createRange()
+            range.setStart(first, begin)
+            range.setEnd(last, end)
+            out.range = view.getCFI(index, range)
+        }
+        return out
+    }
     const append = (s, node, start) => {
         let offset = start
         for (const ch of s) {
             if (size === limit) {
                 if (all) {
                     if (chunks.length === 32) return false
-                    chunks.push({ text: text.trim(), locator, ...metadata, part: page })
+                    chunks.push(chunk())
                     text = locator = ''
                 }
                 page++
@@ -100,6 +111,12 @@ function extract(view, selection, part, limit, sectionOnly = false) {
                     point.setStart(node, offset)
                     point.collapse(true)
                     locator = view.getCFI(index, point)
+                    first = node
+                    begin = offset
+                }
+                if (ch.trim()) {
+                    last = node
+                    end = offset + ch.length
                 }
                 text += ch
             }
@@ -126,9 +143,9 @@ function extract(view, selection, part, limit, sectionOnly = false) {
         if (!append(value, node, from)) return { tooLong: true }
     }
     if (all) {
-        if (text.trim()) chunks.push({ text: text.trim(), locator, ...metadata, part: page })
+        if (text.trim()) chunks.push(chunk())
         return chunks.length ? chunks.map(chunk => ({ ...chunk, parts: chunks.length })) : null
     }
     if (!text.trim() || !locator) return null
-    return { text: text.trim(), locator, ...metadata, part, parts: page + (size ? 1 : 0) }
+    return { ...chunk(), part, parts: page + (size ? 1 : 0) }
 }

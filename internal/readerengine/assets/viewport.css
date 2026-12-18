@@ -11,14 +11,19 @@ foliate-view {
 .ask-selection {
   position: fixed;
   z-index: 10;
-  padding: 7px 14px;
-  border: 0;
+  display: flex;
+  overflow: hidden;
+  box-shadow: 0 2px 8px #12275029;
   border-radius: 6px;
+}
+.ask-selection button {
+  padding: 7px 12px;
+  border: 0;
   background: #4262d7;
   color: white;
   font: 500 14px/20px system-ui, sans-serif;
-  box-shadow: 0 2px 8px #12275029;
   cursor: pointer;
   user-select: none;
 }
-.ask-selection:hover { background: #344fc0; }
+.ask-selection button + button { border-left: 1px solid #ffffff60; }
+.ask-selection button:hover { background: #344fc0; }

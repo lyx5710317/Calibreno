@@ -49,6 +49,10 @@ func itemScope(key Key, kind ItemKind) (string, error) {
 // A zero ID inserts. A stale session cannot resurrect a deleted conversation
 // or replace a newer revision from another window.
 func (s *Store) SaveItem(ctx context.Context, key Key, kind ItemKind, item Item, content []byte) (Item, error) {
+	return s.saveItem(ctx, key, kind, item, content, "")
+}
+
+func (s *Store) saveItem(ctx context.Context, key Key, kind ItemKind, item Item, content []byte, insertID string) (Item, error) {
 	scope, err := itemScope(key, kind)
 	if err != nil {
 		return Item{}, err
@@ -62,9 +66,21 @@ func (s *Store) SaveItem(ctx context.Context, key Key, kind ItemKind, item Item,
 	}
 	now := time.Now().UnixNano()
 	if item.ID == "" {
-		item.ID = rand.Text()
-		_, err = db.ExecContext(ctx, `INSERT INTO assistant_items(scope,kind,id,title,content,updated) VALUES(?,?,?,?,?,?)`, scope, kind, item.ID, item.Title, content, now)
+		item.ID = insertID
+		if item.ID == "" {
+			item.ID = rand.Text()
+		}
+		var res sql.Result
+		res, err = db.ExecContext(ctx, `INSERT INTO assistant_items(scope,kind,id,title,content,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,kind,id) DO NOTHING`, scope, kind, item.ID, item.Title, content, now)
+		if err == nil {
+			if n, e := res.RowsAffected(); e != nil {
+				return Item{}, e
+			} else if n != 1 {
+				return Item{}, sql.ErrNoRows
+			}
+		}
 	} else {
+		now = max(now, item.Updated+1)
 		var res sql.Result
 		res, err = db.ExecContext(ctx, `UPDATE assistant_items SET title=?,content=?,updated=? WHERE scope=? AND kind=? AND id=? AND updated=?`, item.Title, content, now, scope, kind, item.ID, item.Updated)
 		if err == nil {

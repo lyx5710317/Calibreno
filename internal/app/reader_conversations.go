@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -20,10 +21,14 @@ import (
 // Chapter batches retain the summaries with their original CFIs.
 type assistantTurn struct {
 	readingai.Exchange
-	Sources  []readingtext.Fragment
-	Material assistantMaterial
-	Access   readingai.TemplateAccess
-	Template string `json:",omitempty"`
+	Sources        []readingtext.Fragment
+	Material       assistantMaterial
+	Access         readingai.TemplateAccess
+	Template       string          `json:",omitempty"`
+	Generated      int64           `json:",omitempty"`
+	Coverage       readingai.Scope `json:",omitempty"`
+	Edited         bool            `json:",omitempty"`
+	ChapterSummary bool            `json:",omitempty"`
 }
 
 type assistantThread struct {
@@ -107,13 +112,13 @@ type assistantState struct {
 	thread        assistantThread
 	item          readingstate.Item
 	digest        []readingtext.Fragment
-	note          *assistantThread
 	scroll        ui.ScrollState
 	focusQuestion bool
 	expanded      bool
 	reviewDetails bool
 	showModes     bool
 	explicitMode  bool
+	freshSummary  bool
 
 	shelf    readingstate.ItemKind
 	entries  []readingstate.Item
@@ -133,14 +138,14 @@ func (t *readerTools) clearMaterial() {
 	t.allParts, t.expanded, t.showModes = false, false, false
 	t.message, t.bad = "", false
 	t.mode = readingai.Ask
-	t.explicitMode = false
+	t.explicitMode, t.freshSummary = false, false
 }
 
 func (t *readerTools) setSources(turn assistantTurn) {
 	t.clearMaterial()
 	t.material = turn.Material
 	sources := turn.Sources
-	t.source = readingtext.Passage{Fragment: sources[0], Parts: 1}
+	t.source = readingtext.Restore(sources[0])
 	if len(sources) > 1 {
 		t.digest = sources
 	}
@@ -159,11 +164,15 @@ func (t *readerTools) restartQuestion(index int) {
 }
 
 func (t *readerTools) addReply(v readingai.Preview, result readingai.Answer) {
-	turn := assistantTurn{Exchange: readingai.Exchange{Mode: v.Mode, Question: v.Question, Answer: result.Text}, Sources: slices.Clone(result.Context)}
+	turn := assistantTurn{Generated: time.Now().UnixNano(), Exchange: readingai.Exchange{Mode: v.Mode, Question: v.Question, Answer: result.Text}, Sources: slices.Clone(result.Context)}
 	if reviewed := t.preview; reviewed != nil {
 		turn.Material, turn.Access, turn.Template = reviewed.material, reviewed.access, reviewed.template
+		turn.Edited = reviewed.edited
+		turn.ChapterSummary = v.Mode == readingai.Summarize && reviewed.material.Scope == readingai.Chapter &&
+			reviewed.material.Href != "" && !reviewed.edited
 	}
 	if v.Requests > 1 {
+		turn.Coverage = turn.Material.Scope
 		turn.Material.Scope = readingai.Digest
 	}
 	t.thread.Version = threadVersion
@@ -175,15 +184,7 @@ func (t *readerTools) addReply(v readingai.Preview, result readingai.Answer) {
 	}
 }
 
-func shortAssistantTitle(text string) string {
-	text = strings.Join(strings.Fields(text), " ")
-	if runes := []rune(text); len(runes) > 48 {
-		return string(runes[:47]) + "…"
-	}
-	return text
-}
-
-func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind, index int) {
+func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
 	t := &r.tools
 	if t.cancel != nil {
 		return
@@ -196,25 +197,18 @@ func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind, index int) {
 			t.message, t.bad = locales.ReadingLimits(), true
 			return
 		}
-		item.Title = shortAssistantTitle(t.question)
+		item.Title = shortReadingTitle(t.question)
 		payload = t.question
-	case readingstate.Note, readingstate.Conversation:
+	case readingstate.Conversation:
 		if len(t.thread.Turns) == 0 {
 			return
 		}
 		thread := t.thread
-		if kind == readingstate.Note {
-			if index < 0 || index >= len(thread.Turns) {
-				return
-			}
-			thread.Turns = []assistantTurn{thread.Turns[index]}
-		} else {
-			item = t.item
-		}
+		item = t.item
 		first := thread.Turns[0]
-		item.Title = shortAssistantTitle(first.Question)
+		item.Title = shortReadingTitle(first.Question)
 		if item.Title == "" {
-			item.Title = shortAssistantTitle(assistantMode(first.Mode) + " · " + first.Sources[0].Text)
+			item.Title = shortReadingTitle(assistantMode(first.Mode) + " · " + first.Sources[0].Text)
 		}
 		payload = thread
 	default:
@@ -310,14 +304,81 @@ func (r *bookReader) openAssistantItem(item readingstate.Item) {
 				t.shelf, t.entries, t.removing = "", nil, ""
 				return
 			}
-			if kind == readingstate.Note {
-				t.note = &thread
-				return
-			}
 			t.resetAssistant()
 			t.item, t.thread, t.bound = item, thread, job.sessionKey
 			t.setSources(thread.Turns[len(thread.Turns)-1])
 			t.scroll.Y = math.MaxFloat32
 		})
+	})
+}
+
+// The adapter copies a single completed turn. No link to its conversation
+// is required for offline use. Old notes also stored just one turn.
+func localAnswer(h assistantTurn) readingstate.NoteData {
+	m := h.Material
+	data := readingstate.NoteData{
+		NoteVersion: 1, Sources: slices.Clone(h.Sources), Question: h.Question, Answer: h.Answer, Body: h.Answer,
+		Scope: string(m.Scope), Part: m.Part, Parts: m.Parts, ChapterHref: m.Href, Template: h.Template,
+		Summary: h.ChapterSummary, TemplateVersion: 1, Generated: h.Generated, Edited: h.Edited,
+	}
+	if h.Coverage != "" {
+		data.Scope = string(h.Coverage)
+	}
+	return data
+}
+
+func decodeLocalNote(raw []byte, updated int64) (readingstate.NoteData, error) {
+	var n readingstate.NoteData
+	if json.Unmarshal(raw, &n) != nil {
+		return n, readingstate.ErrInvalidNote
+	}
+	if n.NoteVersion == 0 {
+		th, ok := decodeThread(raw)
+		if !ok || len(th.Turns) != 1 {
+			return n, readingstate.ErrInvalidNote
+		}
+		n = localAnswer(th.Turns[0])
+		n.Created = updated
+	}
+	if !n.Valid() {
+		return n, readingstate.ErrInvalidNote
+	}
+	return n, nil
+}
+
+func (r *bookReader) noteFromAnswer(h assistantTurn) {
+	if len(h.Sources) == 0 || r.tools.bound != r.positionKey() || !r.enterNotes() {
+		return
+	}
+	r.newNote(localAnswer(h))
+}
+
+// Deliberately re-read the active chapter. Never silently replace an
+// unsent question, re-use saved grants or send on opening a summary.
+func (r *bookReader) regenerateSummary() {
+	b := r.notes.opened
+	if b == nil || !b.data.Summary || b.key != r.positionKey() || r.notes.editing() || r.tools.cancel != nil {
+		return
+	}
+	if b.data.ChapterHref != r.state.ActiveHref {
+		r.tools.message, r.tools.bad = locales.ReadingSummaryGoFirst(), true
+		return
+	}
+	if r.parked != nil && (r.parked.question != "" || r.parked.preview != nil || r.parked.source.Locator != "" && r.parked.expanded) {
+		r.tools.message, r.tools.bad = locales.ReadingNoteBusy(), true
+		return
+	}
+	r.toggleTools(sectionAI)
+	t := &r.tools
+	t.question = b.data.Template
+	if t.question == "" {
+		t.question = b.data.Question
+	}
+	r.fetchMaterial(readingai.Chapter, true, func(ctx context.Context, eval readingtext.Evaluate) ([]readingtext.Passage, error) {
+		parts, err := readingtext.Read(ctx, eval, true, -1)
+		if err == nil && (len(parts) == 0 || parts[0].Href != b.data.ChapterHref || parts[0].SectionOnly) {
+			return nil, readingtext.ErrNoText
+		}
+		return parts, err
 	})
 }

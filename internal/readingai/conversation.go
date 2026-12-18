@@ -90,6 +90,16 @@ func (p *Prepared) SendWithProgress(ctx context.Context, onText func(string), pr
 		if err != nil {
 			return Answer{}, err
 		}
+		// Save a short preview against the original range, never a second
+		// copy of an entire chapter in the conversation.
+		quote := src.Quote
+		if quote == "" {
+			quote = src.Text
+		}
+		if runes := []rune(quote); len(runes) > 160 {
+			quote = string(runes[:159]) + "…"
+		}
+		src.Quote = quote
 		src.Text = strings.TrimSpace(citation.ReplaceAllString(answer.Text, ""))
 		if src.Text == "" {
 			return Answer{}, readingservice.ErrInvalid

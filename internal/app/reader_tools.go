@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/readingstate"
 )
 
@@ -35,6 +36,10 @@ func (r *bookReader) closeTools() {
 // Collapsing the assistant leaves its in-memory draft and running job in
 // this window. Closing the book destroys both.
 func (r *bookReader) hideTools() {
+	if r.tools.panel == sectionNotes && (r.notes.editing() || r.tools.saving) {
+		r.tools.message, r.tools.bad = locales.ReadingNoteBusy(), true
+		return
+	}
 	if r.tools.collapsed {
 		return
 	}
@@ -50,6 +55,10 @@ func (r *bookReader) hideTools() {
 }
 
 func (r *bookReader) toggleTools(panel settingsSection) {
+	if r.tools.panel == sectionNotes && (r.notes.editing() || r.tools.saving) {
+		r.tools.message, r.tools.bad = locales.ReadingNoteBusy(), true
+		return
+	}
 	t := &r.tools
 	if t.panel == panel {
 		r.hideTools()

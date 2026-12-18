@@ -67,7 +67,7 @@ func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, 
 		question = assistantMode(h.Mode)
 	}
 	ui.Text(c, question).FontSize(14).FontWeight(600).TextColor(pal().TextAccent).Selectable()
-	assistantCard(c.Key("reply"), func() {
+	readerCard(c.Key("reply"), func() {
 		r.renderAssistantAnswer(c, h)
 		ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
 			for i, source := range h.Sources {
@@ -87,7 +87,11 @@ func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, 
 	})
 	if actions {
 		ui.Row(c).Gap(theme.Space8).Children(func() {
-			widgets.ButtonSized(c, widgets.Secondary, icons.Bookmark, locales.ReadingSaveNote(), theme.ControlS).Label(fmt.Sprintf("%s · %d", locales.ReadingSaveNote(), index+1)).OnClick(func() { r.saveAssistantItem(readingstate.Note, index) })
+			saveLabel := locales.ReadingSaveNote()
+			if h.ChapterSummary {
+				saveLabel = locales.ReadingSaveSummary()
+			}
+			widgets.ButtonSized(c, widgets.Secondary, icons.Bookmark, saveLabel, theme.ControlS).Label(fmt.Sprintf("%s · %d", saveLabel, index+1)).OnClick(func() { r.noteFromAnswer(h) })
 			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingAgain(), theme.ControlS).Label(fmt.Sprintf("%s · %d", locales.ReadingAgain(), index+1)).OnClick(func() { r.tools.restartQuestion(index) })
 		})
 	}
@@ -97,8 +101,6 @@ func (r *bookReader) assistantShelf(c *ui.Context) {
 	t := &r.tools
 	title := locales.ReadingHistory()
 	switch t.shelf {
-	case readingstate.Note:
-		title = locales.ReadingNotes()
 	case readingstate.Prompt:
 		title = locales.ReadingPrompts()
 	}
@@ -117,7 +119,7 @@ func (r *bookReader) assistantShelf(c *ui.Context) {
 	}
 	for _, item := range t.entries {
 		row := c.Key(item.ID)
-		assistantCard(row, func() {
+		readerCard(row, func() {
 			b := ui.ButtonBase(row).Label(item.Title).AlignItems(ui.Stretch).OnClick(func() { r.openAssistantItem(item) })
 			fg := pal().Text
 			if b.Hovered() {
@@ -141,7 +143,7 @@ func (r *bookReader) assistantShelf(c *ui.Context) {
 // a prompt never invokes the book bridge or authorizes a provider.
 func (r *bookReader) promptVariables(c *ui.Context) {
 	t := &r.tools
-	assistantCard(c.Key("variables"), func() {
+	readerCard(c.Key("variables"), func() {
 		widgets.Overline(c, locales.ReadingPromptVariables())
 		ui.Row(c).Gap(theme.Space4).Wrap().Children(func() {
 			for _, field := range []struct{ key, label string }{

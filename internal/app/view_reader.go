@@ -92,6 +92,13 @@ func (r *bookReader) toolbar(c *ui.Context, ready, failed bool) {
 			if r.tools.collapsed && r.tools.cancel != nil && !r.tools.saving {
 				widgets.ButtonSized(c.Key("stop-request"), widgets.Secondary, nil, locales.ReadingStop(), theme.ControlS).OnClick(r.stopAssistant)
 			}
+			widgets.IconButton(c.Key("notes"), icons.Bookmark, locales.ReadingNotebook(), r.tools.panel == sectionNotes).Disabled(!ready || r.tools.cancel != nil).OnClick(func() {
+				if r.tools.panel == sectionNotes {
+					r.hideTools()
+				} else {
+					r.showNotes()
+				}
+			})
 			widgets.IconButton(c.Key("assistant"), icons.Sparkle, locales.ReadingAssistant(), r.tools.panel == sectionAI).Disabled(!ready).OnClick(func() { r.toggleTools(sectionAI) })
 			widgets.IconButton(c.Key("sync"), icons.Refresh, locales.ReadingDav(), r.tools.panel == sectionDAV).Disabled(!ready || r.tools.saving).OnClick(func() { r.toggleTools(sectionDAV) })
 		}
@@ -210,7 +217,21 @@ func (r *bookReader) contents(c *ui.Context, ready bool) {
 			return
 		}
 		ui.List(c.Key("chapters"), nil, len(r.state.TOC), func(i int) {
-			r.chapter(c, r.state.TOC[i])
+			chapter := r.state.TOC[i]
+			saved, ok := r.notes.summaries[chapter.Href]
+			if !ok {
+				r.chapter(c, chapter)
+				return
+			}
+			ui.Row(c.Key(i)).AlignItems(ui.Center).Gap(theme.Space4).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() { r.chapter(c, chapter) })
+				widgets.ButtonSized(c.Key("summary"), widgets.Ghost, nil, locales.ReadingSummary(), theme.ControlS).
+					Label(locales.ReadingChapterSummary() + " · " + chapter.Label).OnClick(func() {
+					if r.enterNotes() {
+						r.openNote(saved)
+					}
+				})
+			})
 		}).Grow(1).MinHeight(0).Gap(theme.Space2).
 			Padding(0, theme.Space8, theme.Space16, theme.Space8).AlignItems(ui.Stretch)
 	})

@@ -1,4 +1,5 @@
 import { makeBook } from './foliate/view.js'
+import { Overlayer } from './foliate/overlayer.js'
 import { restrictBookContent } from './book-content.js'
 import { canScrollInside, createWheelPager } from './reader-wheel.js'
 import { passage, visiblePage } from './reader-passage.js'
@@ -29,6 +30,10 @@ let askLabel = ''
 let selectionID = 0
 let pendingSelection = null
 let selectionMenu = null
+let noteLabel = ''
+let noteRanges = new Set()
+let noteEvent
+let noteSerial = 0
 
 async function request(path, options) {
     const response = await fetch(path, options)
@@ -176,9 +181,46 @@ function bindInput(doc) {
 }
 
 bindInput(document)
-// The action lives in the trusted viewport, outside the book iframe.
-// Selection changes only position the button. Text is read on a real click.
+// Only original book ranges cross this bridge. Notes, generated text,
+// user reflections and record identifiers stay in the native store.
+function paintNotes() {
+    for (const { index, doc, overlayer } of view.renderer?.getContents() ?? []) {
+        if (!overlayer || !doc) continue
+        for (const value of noteRanges) {
+            try {
+                const resolved = view.resolveCFI(value)
+                if (resolved?.index !== index) continue
+                const range = resolved.anchor(doc)
+                if (range?.collapsed || !doc.body.contains(range?.commonAncestorContainer)) continue
+                const writingMode = doc.defaultView.getComputedStyle(doc.body).writingMode
+                overlayer.add(value, range, Overlayer.underline, { color: '#526ce1', writingMode })
+            } catch { /* A stale anchor must not stop the other notes. */ }
+        }
+    }
+}
+
+function setNoteRanges(ranges) {
+    const next = new Set(ranges)
+    if (next.size === noteRanges.size && ranges.every(value => noteRanges.has(value))) return
+    for (const { overlayer } of view.renderer?.getContents() ?? []) {
+        if (!overlayer) continue
+        for (const old of noteRanges) overlayer.remove(old)
+    }
+    noteRanges = next
+    paintNotes()
+}
+
+view.addEventListener('create-overlay', () => Promise.resolve().then(paintNotes))
+
+// Selection actions live in the trusted viewport, outside the book iframe.
+// Only a real click reads text. Selection changes just position the menu.
 function bindSelection(doc) {
+    doc.addEventListener('click', event => {
+        if (!event.isTrusted || !noteRanges.size || !doc.defaultView.getSelection()?.isCollapsed) return
+        const content = view.renderer?.getContents()?.find(x => x.doc === doc)
+        const [value] = content?.overlayer?.hitTest(event) ?? []
+        if (noteRanges.has(value)) noteEvent = { serial: ++noteSerial, range: value }
+    })
     const hide = () => selectionMenu?.remove()
     doc.addEventListener('pointerdown', hide)
     doc.addEventListener('keydown', event => {
@@ -195,17 +237,23 @@ function bindSelection(doc) {
         const rect = range.getBoundingClientRect()
         const frame = doc.defaultView.frameElement?.getBoundingClientRect()
         if (!frame || (!rect.width && !rect.height)) return
-        const button = document.createElement('button')
+        const button = document.createElement('div')
         button.className = 'ask-selection'
-        button.textContent = askLabel
-        button.addEventListener('pointerdown', e => e.preventDefault())
-        button.addEventListener('mousedown', e => e.preventDefault())
-        button.addEventListener('click', event => {
-            if (!event.isTrusted || state !== 'ready' || reflowing || button !== selectionMenu) return
-            const selected = passage(view, false, 0)
-            pendingSelection = { id: ++selectionID, value: selected }
-            hide()
-        })
+        const add = (label, note) => {
+            const action = document.createElement('button')
+            action.textContent = label
+            action.addEventListener('pointerdown', e => e.preventDefault())
+            action.addEventListener('mousedown', e => e.preventDefault())
+            action.addEventListener('click', event => {
+                if (!event.isTrusted || state !== 'ready' || reflowing || button !== selectionMenu) return
+                const selected = passage(view, false, 0)
+                pendingSelection = { id: ++selectionID, value: selected, note }
+                hide()
+            })
+            button.append(action)
+        }
+        add(askLabel, false)
+        if (noteLabel) add(noteLabel, true)
         selectionMenu = button
         document.body.append(button)
         const x = frame.left + rect.left + (rect.width - button.offsetWidth) / 2
@@ -368,10 +416,12 @@ async function start() {
     state = 'ready'
 }
 
-function snapshot(includeTOC, label) {
+function snapshot(includeTOC, label, annotate) {
+    if (typeof annotate === 'string') noteLabel = annotate
     if (typeof label === 'string') askLabel = label
     return JSON.stringify({
         status: state, error, toc: includeTOC && state === 'ready' ? toc : undefined,
+        noteEvent, noteSelection: pendingSelection?.note,
         progress: position?.fraction, selectionID: pendingSelection?.id, canReturn: !!returnPoint,
         fontSize, fixedLayout: view.isFixedLayout, activeHref, rightToLeft,
         pageMode, writingMode, canSetWritingMode, doubleSpread: !!view.renderer?.doubleSpread,
@@ -381,6 +431,22 @@ function snapshot(includeTOC, label) {
 globalThis.calibrenoReader = Object.freeze({
     snapshot,
     checkpoint,
+    setNoteRanges,
+    visitNote: locator => navigate(async () => {
+        try {
+            const previous = position?.locator
+            const resolved = view.resolveCFI(locator)
+            if (view.book.sections[resolved?.index] && await view.goTo(locator)) {
+                const content = view.renderer.getContents().find(x => x.index === resolved.index)
+                if (content?.doc && resolved.anchor(content.doc)?.startContainer) {
+                    returnPoint ||= previous || ''
+                    return true
+                }
+            }
+        } catch { /* report an invalid location without altering the note */ }
+        noteEvent = { serial: ++noteSerial, invalid: true }
+        return false
+    }),
     takeSelection: id => {
         if (!pendingSelection || id !== pendingSelection.id) return null
         const { value } = pendingSelection

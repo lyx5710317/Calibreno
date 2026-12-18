@@ -25,14 +25,44 @@ var (
 // Fragment also defines the on-disk field names used in saved citations.
 type Fragment struct {
 	Chapter, Locator, Text string
+	Range                  string `json:",omitempty"` // original text range for optional local annotation
+	Quote                  string `json:",omitempty"` // original excerpt when Text was edited or summarized
 }
 
 func (f Fragment) Valid() bool {
-	return strings.HasPrefix(f.Locator, "epubcfi(/") && strings.HasSuffix(f.Locator, ")") &&
+	return ValidLocator(f.Locator) && (f.Range == "" || ValidLocator(f.Range)) && utf8.RuneCountInString(f.Quote) <= MaxText &&
 		strings.TrimSpace(f.Text) != "" && utf8.ValidString(f.Text) && utf8.RuneCountInString(f.Text) <= MaxText
 }
 
+func ValidLocator(s string) bool {
+	return strings.HasPrefix(s, "epubcfi(/") && strings.HasSuffix(s, ")") && len(s) <= 16384 && !strings.ContainsAny(s, "\x00\r\n")
+}
+
+// Restore keeps a saved source tied to its original text when a reader
+// edits it again in a follow-up or reopens an earlier question.
+func Restore(f Fragment) Passage {
+	original := f.Quote
+	if original == "" {
+		original = f.Text
+	}
+	return Passage{Fragment: f, Parts: 1, original: original}
+}
+
+// Reviewed keeps the location and original excerpt local. Only Text is
+// passed to the model. Changing the draft cannot change the book quote.
+func (p Passage) Reviewed() Fragment {
+	f := p.Fragment
+	if p.original != "" {
+		f.Quote = ""
+		if f.Text != p.original {
+			f.Quote = p.original
+		}
+	}
+	return f
+}
+
 type Passage struct {
+	original string
 	Fragment
 	Part, Parts int
 	// Local-only snapshot data, excluded from Fragment and the model payload.
@@ -144,6 +174,8 @@ func decode(raw string, part int) ([]Passage, error) {
 		parts = []Passage{p.Passage}
 	}
 	for i, p := range parts {
+		parts[i].original = p.Text
+		parts[i].Quote = ""
 		if !p.Valid() || (p.Fraction != nil && (*p.Fraction < 0 || *p.Fraction > 1)) {
 			return nil, ErrNoText
 		}

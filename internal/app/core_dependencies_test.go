@@ -34,6 +34,7 @@ func TestCoreImportBoundaries(t *testing.T) {
 		check("core", path)
 	}
 	for _, name := range []string{
+		"reader_notes.go", "view_reader_notes.go",
 		"main_thread.go", "reader_tools.go", "reader_dav.go", "view_reader_tools.go", "view_reader_dav.go",
 		"reading_services.go", "activity_history.go", "view_plugins.go", "conversion.go", "diagnostics.go",
 	} {

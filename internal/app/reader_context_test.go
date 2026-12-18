@@ -87,7 +87,7 @@ func TestAssistantPageTemplateAndRevoke(t *testing.T) {
 	r.tools.question = ""
 	v.Frame()
 	click(locales.ReadingPrompts())
-	click(shortAssistantTitle(draft))
+	click(shortReadingTitle(draft))
 	if r.tools.question != draft {
 		t.Fatal("raw template lost")
 	}

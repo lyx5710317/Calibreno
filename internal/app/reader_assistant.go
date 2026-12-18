@@ -24,6 +24,7 @@ type questionPreview struct {
 	material   assistantMaterial
 	access     readingai.TemplateAccess
 	template   string
+	edited     bool
 }
 
 // Bind directory and progress values to the material, not the current
@@ -31,13 +32,14 @@ type questionPreview struct {
 // have no unambiguous ordinal.
 type assistantMaterial struct {
 	Scope         readingai.Scope
+	Href          string `json:",omitempty"`
 	Number, Count int
 	Progress      string
 	Part, Parts   int
 }
 
 func (r *bookReader) describeMaterial(scope readingai.Scope, source readingtext.Passage) assistantMaterial {
-	m := assistantMaterial{Scope: scope}
+	m := assistantMaterial{Scope: scope, Href: source.Href}
 	if scope == readingai.Chapter && source.SectionOnly {
 		m.Scope = readingai.Section
 	}
@@ -110,7 +112,7 @@ func (r *bookReader) askSelection(id uint64) {
 	if r.closed || r.closing || r.evaluate == nil || id == 0 {
 		return
 	}
-	if r.tools.cancel != nil {
+	if r.tools.cancel != nil || r.notes.editing() {
 		if r.tools.collapsed {
 			r.toggleTools(sectionAI)
 		}
@@ -122,7 +124,7 @@ func (r *bookReader) askSelection(id uint64) {
 	}
 	// The page has already frozen the selected text and its locator.
 	r.focusReaderControls()
-	r.fetchMaterial(readingai.Selection, func(ctx context.Context, eval readingtext.Evaluate) ([]readingtext.Passage, error) {
+	r.fetchMaterial(readingai.Selection, false, func(ctx context.Context, eval readingtext.Evaluate) ([]readingtext.Passage, error) {
 		return readingtext.TakeSelection(ctx, eval, id)
 	})
 }
@@ -135,7 +137,7 @@ func (r *bookReader) readPassage(chapter bool, part int) {
 	if chapter {
 		scope = readingai.Chapter
 	}
-	r.fetchMaterial(scope, func(ctx context.Context, evaluate readingtext.Evaluate) ([]readingtext.Passage, error) {
+	r.fetchMaterial(scope, false, func(ctx context.Context, evaluate readingtext.Evaluate) ([]readingtext.Passage, error) {
 		return readingtext.Read(ctx, evaluate, chapter, part)
 	})
 }
@@ -144,10 +146,10 @@ func (r *bookReader) readVisiblePage() {
 	if r.evaluate == nil || r.tools.panel != sectionAI || r.tools.cancel != nil {
 		return
 	}
-	r.fetchMaterial(readingai.Page, readingtext.ReadPage)
+	r.fetchMaterial(readingai.Page, false, readingtext.ReadPage)
 }
 
-func (r *bookReader) fetchMaterial(scope readingai.Scope, read func(context.Context, readingtext.Evaluate) ([]readingtext.Passage, error)) {
+func (r *bookReader) fetchMaterial(scope readingai.Scope, summarize bool, read func(context.Context, readingtext.Evaluate) ([]readingtext.Passage, error)) {
 	eval := r.evaluate
 	// A failed replacement or cancellation must never leave the previous
 	// excerpt attached to a question written for the new selection.
@@ -180,14 +182,17 @@ func (r *bookReader) fetchMaterial(scope readingai.Scope, read func(context.Cont
 			if scope == readingai.Chapter {
 				t.mode = readingai.Summarize
 			}
-			if len(parts) == 1 && strings.TrimSpace(t.question) != "" {
+			if !summarize && len(parts) == 1 && strings.TrimSpace(t.question) != "" {
 				t.mode = readingai.Ask
+			}
+			if summarize {
+				t.explicitMode, t.freshSummary = true, true
 			}
 			if len(parts) > 1 {
 				t.parts, t.allParts = parts, true
 			}
 			t.expanded, t.focusQuestion = true, true
-			t.shelf, t.entries, t.note, t.removing = "", nil, nil, ""
+			t.shelf, t.entries, t.removing = "", nil, ""
 			t.scroll.Y = math.MaxFloat32
 		})
 	})
@@ -195,7 +200,7 @@ func (r *bookReader) fetchMaterial(scope readingai.Scope, read func(context.Cont
 
 func (r *bookReader) reviewQuestion() {
 	t := &r.tools
-	if r.closed || r.closing || t.panel != sectionAI || t.cancel != nil || t.note != nil || t.shelf != "" {
+	if r.closed || r.closing || t.panel != sectionAI || t.cancel != nil || t.shelf != "" {
 		return
 	}
 	t.message, t.bad = "", false
@@ -215,6 +220,7 @@ func (r *bookReader) reviewQuestion() {
 		return
 	}
 	var request *readingai.Prepared
+	edited := false
 	ep, err := readingservice.New(conf.Endpoint, conf.Local)
 	if err == nil {
 		c, e := readingai.New(ep, "", conf.Model)
@@ -225,15 +231,21 @@ func (r *bookReader) reviewQuestion() {
 				t.parts[t.source.Part] = t.source
 				fragments := make([]readingtext.Fragment, len(t.parts))
 				for i, part := range t.parts {
-					fragments[i] = part.Fragment
+					fragments[i] = part.Reviewed()
+					edited = edited || fragments[i].Quote != ""
 				}
 				request, err = c.PrepareChapter(question, fragments)
 			default:
 				sources := t.digest
 				if len(sources) == 0 {
-					sources = []readingtext.Fragment{t.source.Fragment}
+					sources = []readingtext.Fragment{t.source.Reviewed()}
+					edited = sources[0].Quote != ""
 				}
-				request, err = c.PrepareTurn(t.mode, question, sources, t.thread.history(sources, material, t.access))
+				var history []readingai.Exchange
+				if !t.freshSummary {
+					history = t.thread.history(sources, material, t.access)
+				}
+				request, err = c.PrepareTurn(t.mode, question, sources, history)
 			}
 		}
 	}
@@ -242,7 +254,7 @@ func (r *bookReader) reviewQuestion() {
 		return
 	}
 	t.preview = &questionPreview{
-		request: request, connection: conf, session: t.bound, material: material, access: t.access,
+		request: request, connection: conf, session: t.bound, material: material, access: t.access, edited: edited,
 	}
 	if question != t.question {
 		t.preview.template = t.question
@@ -305,7 +317,7 @@ func (r *bookReader) sendQuestion() {
 			}
 			t.addReply(request.Preview(), result)
 			if t.keep {
-				r.saveAssistantItem(readingstate.Conversation, 0)
+				r.saveAssistantItem(readingstate.Conversation)
 			}
 		})
 	})

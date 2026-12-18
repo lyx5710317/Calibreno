@@ -55,6 +55,12 @@ type readerChapter struct {
 }
 
 type readerViewState struct {
+	NoteSelection bool `json:"noteSelection"`
+	NoteEvent     struct {
+		Serial  uint64
+		Range   string
+		Invalid bool
+	} `json:"noteEvent"`
 	SelectionID       uint64          `json:"selectionID"`
 	CanReturn         bool            `json:"canReturn"`
 	Status            string          `json:"status"`
@@ -72,6 +78,7 @@ type readerViewState struct {
 }
 
 type bookReader struct {
+	notes    readerNotes
 	tools    readerTools
 	parked   *assistantState
 	a        *App
@@ -90,6 +97,7 @@ type bookReader struct {
 	cancelOpen   context.CancelFunc
 	cancel       context.CancelFunc
 	commands     chan string
+	markUpdates  chan string
 	flushDone    chan struct{}
 	closing      bool
 	flushed      bool
@@ -157,6 +165,7 @@ func (a *App) openBookReader(lib *calibre.Library, b *calibre.Book, file calibre
 		state:        readerViewState{Status: readerStarting, FontSize: fontSize, PageMode: pageMode, WritingMode: writingMode},
 		showContents: !a.settings.ReaderContentsHidden,
 		commands:     make(chan string, 16),
+		markUpdates:  make(chan string, 1),
 	}
 	r.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:           b.Title,
@@ -253,12 +262,13 @@ func (r *bookReader) attach(s *readerhost.Session) {
 	r.cancel = cancel
 	r.win.Invalidate()
 	label, _ := json.Marshal(locales.ReadingAskAI())
-	go r.watch(ctx, page, string(label))
+	annotate, _ := json.Marshal(locales.ReadingAnnotate())
+	go r.watch(ctx, page, string(label), string(annotate))
 }
 
 // watch synchronizes native controls with the WebView. Once read, the potentially
 // large table of contents does not need to cross the bridge again.
-func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel string) {
+func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annotateLabel string) {
 	tick := time.NewTicker(350 * time.Millisecond)
 	defer tick.Stop()
 	var last readerViewState
@@ -270,7 +280,7 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel string
 		}
 		includeTOC := last.Status != readerReady
 		var state readerViewState
-		js := fmt.Sprintf("globalThis.calibrenoReader?.snapshot(%t,%s)", includeTOC, askLabel)
+		js := fmt.Sprintf("globalThis.calibrenoReader?.snapshot(%t,%s,%s)", includeTOC, askLabel, annotateLabel)
 		evalCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		raw, err := page.EvalContext(evalCtx, js)
 		cancel()
@@ -287,10 +297,22 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel string
 				r.win.Update(func() {
 					if !r.closed && !r.closing {
 						r.rememberLayout(state)
-						previous := r.state.SelectionID
+						previous := r.state
 						r.state = state
-						if state.Status == readerReady && state.SelectionID != 0 && previous != state.SelectionID {
-							r.askSelection(state.SelectionID)
+						if state.Status == readerReady {
+							if previous.Status != readerReady {
+								r.refreshNotes()
+							}
+							if state.NoteEvent.Serial != previous.NoteEvent.Serial {
+								r.noteEvent(state.NoteEvent.Range, state.NoteEvent.Invalid)
+							}
+							if state.SelectionID != 0 && previous.SelectionID != state.SelectionID {
+								if state.NoteSelection {
+									r.annotateSelection(state.SelectionID)
+								} else {
+									r.askSelection(state.SelectionID)
+								}
+							}
 						}
 						if state.Status == readerError {
 							if state.Error == "Book is protected by DRM" {
@@ -313,18 +335,21 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel string
 			})
 			return
 		}
+		var command string
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-		case command := <-r.commands:
-			if ctx.Err() != nil {
-				return
-			}
-			call, cancel := context.WithTimeout(ctx, 5*time.Second)
-			_, _ = page.EvalContext(call, command)
-			cancel()
+			continue
+		case command = <-r.commands:
+		case command = <-r.markUpdates:
 		}
+		if ctx.Err() != nil {
+			return
+		}
+		call, cancel := context.WithTimeout(ctx, 5*time.Second)
+		_, _ = page.EvalContext(call, command)
+		cancel()
 	}
 }
 
@@ -455,6 +480,7 @@ func (r *bookReader) releaseResources() {
 func (r *bookReader) stopWatching() {
 	r.closeTools()
 	r.parked = nil
+	r.notes = readerNotes{}
 	if r.cancel != nil {
 		r.cancel()
 		r.cancel = nil
@@ -471,7 +497,29 @@ func (r *bookReader) canFlush() bool {
 	return !r.closed && !r.flushed && r.web != nil && r.state.Status == readerReady
 }
 
+// Check every reader before starting any shutdown flush. Once flushing
+// starts, the in-memory draft and its source can no longer be recovered.
+func (r *bookReader) needsNoteDecision() bool {
+	if r.closed || r.closing || r.tools.panel != sectionNotes || !r.notes.editing() {
+		return false
+	}
+	r.tools.message, r.tools.bad = locales.ReadingNoteBusy(), true
+	if r.win != nil {
+		if r.win.IsMinimized() {
+			r.win.Restore()
+		}
+		r.win.Show()
+		r.win.Focus()
+		r.win.Invalidate()
+	}
+	return true
+}
+
 func (r *bookReader) beforeClose(event *mygo.CloseEvent) {
+	if r.needsNoteDecision() {
+		event.PreventDefault()
+		return
+	}
 	if !r.canFlush() {
 		return
 	}
@@ -523,6 +571,12 @@ func (a *App) flushReadersBeforeQuit(event *mygo.QuitEvent) {
 	if a.readers.quitting {
 		event.PreventDefault()
 		return
+	}
+	for _, r := range a.readers.windows {
+		if r.needsNoteDecision() {
+			event.PreventDefault()
+			return
+		}
 	}
 	var pending []<-chan struct{}
 	for _, r := range a.readers.windows {

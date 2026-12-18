@@ -80,32 +80,11 @@ func (t *readerTools) materialSize() int {
 	return n
 }
 
-func assistantCard(c *ui.Context, body func()) {
-	ui.Column(c).Gap(theme.Space8).Padding(theme.Space16).Radius(theme.RadiusMD).Border(1, pal().BorderSubtle).Background(pal().Surface).AlignItems(ui.Stretch).Children(body)
-}
-
-func assistantPager(c *ui.Context, label string, index, total int, change func(int)) {
-	if total < 2 {
-		return
-	}
-	ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
-		prev, next := locales.ReadingPrevPart(), locales.ReadingNextPart()
-		widgets.IconButton(c.Key("prev"), icons.ChevronLeft, prev, false).Disabled(index == 0).OnClick(func() { change(index - 1) })
-		ui.Text(c, fmt.Sprintf("%s %d / %d", label, index+1, total)).Grow(1).TextAlign(ui.Center).FontSize(12)
-		widgets.IconButton(c.Key("next"), icons.ChevronRight, next, false).Disabled(index+1 >= total).OnClick(func() { change(index + 1) })
-	})
-}
-
 func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService) {
 	t := &r.tools
 	if t.shelf != "" {
-		ui.Scroll(c.Key(fmt.Sprintf("shelf/%s/%t", t.shelf, t.note != nil))).Grow(1).MinHeight(0).Padding(theme.Space16).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
-			if t.note != nil {
-				widgets.ButtonSized(c, widgets.Ghost, icons.ChevronLeft, locales.ReadingBack(), theme.ControlS).OnClick(func() { t.note = nil })
-				for i, turn := range t.note.Turns {
-					ui.Column(c.Key(i)).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() { r.assistantAnswer(c, turn, i, false) })
-				}
-			} else if t.cancel == nil {
+		ui.Scroll(c.Key("shelf/" + string(t.shelf))).Grow(1).MinHeight(0).Padding(theme.Space16).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
+			if t.cancel == nil {
 				r.assistantShelf(c)
 			} else {
 				r.waitTool(c, r.stopAssistant)
@@ -118,7 +97,7 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 	locked := busy || t.preview != nil
 	ui.Row(c.Key("navigation")).Padding(theme.Space8, theme.Space16).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
 		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingHistory(), theme.ControlS).Disabled(locked).OnClick(func() { r.browseAssistant(readingstate.Conversation) })
-		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingNotes(), theme.ControlS).Disabled(locked).OnClick(func() { r.browseAssistant(readingstate.Note) })
+		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingNotes(), theme.ControlS).Disabled(locked).OnClick(func() { r.showNotes() })
 		if len(t.thread.Turns) > 0 || t.source.Locator != "" || t.question != "" {
 			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingNewChat(), theme.ControlS).Disabled(locked).OnClick(func() {
 				keep := t.keep
@@ -139,8 +118,8 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 		if t.preview != nil && len(t.thread.Turns) == 0 {
 			v := t.preview.request.Preview()
 			widgets.Overline(c, t.preview.material.label())
-			assistantCard(c.Key("frozen"), func() {
-				assistantPager(c.Key("frozen-parts"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
+			readerCard(c.Key("frozen"), func() {
+				readerPager(c.Key("frozen-parts"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
 				txt := ui.Text(c, v.Sources[t.reviewIndex].Text).Selectable().FontSize(13)
 				if !t.reviewDetails {
 					txt.MaxLines(6)
@@ -156,7 +135,7 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 		if busy && t.preview != nil {
 			serviceMessage(c, strings.TrimSpace(locales.ReadingResponding()+" "+t.progress), false)
 			if t.streaming != "" {
-				assistantCard(c.Key("stream"), func() { ui.Text(c, t.streaming).FontSize(14).Selectable() })
+				readerCard(c.Key("stream"), func() { ui.Text(c, t.streaming).FontSize(14).Selectable() })
 			}
 		}
 		if locked {
@@ -201,7 +180,7 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 			if t.expanded {
 				title += " · " + assistantMode(t.mode)
 			} else {
-				title += " · " + shortAssistantTitle(t.source.Text)
+				title += " · " + shortReadingTitle(t.source.Text)
 			}
 			ui.Text(c, title).FontSize(12).TextColor(pal().TextAccent).SingleLine().MinWidth(0).Grow(1)
 			label := locales.ReadingExpand()
@@ -235,7 +214,7 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 		}
 		ui.Text(c, model).FontSize(12).SingleLine().MinWidth(0).Grow(1).TextColor(pal().TextSecondary)
 		if strings.TrimSpace(t.question) != "" {
-			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingSavePrompt(), theme.ControlS).OnClick(func() { r.saveAssistantItem(readingstate.Prompt, 0) })
+			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingSavePrompt(), theme.ControlS).OnClick(func() { r.saveAssistantItem(readingstate.Prompt) })
 		}
 	})
 	input := ui.TextArea(c.Key("question"), &t.question).Label(label).Placeholder(locales.ReadingDraftPlaceholder())
@@ -267,7 +246,7 @@ func (r *bookReader) assistantSelection(c *ui.Context) {
 		serviceMessage(c, locales.ReadingSectionHint(), false)
 	}
 	if t.source.Parts > 1 {
-		assistantPager(c.Key("part"), locales.ReadingPart(), t.source.Part, t.source.Parts, func(index int) {
+		readerPager(c.Key("part"), locales.ReadingPart(), t.source.Part, t.source.Parts, func(index int) {
 			if len(t.parts) > 0 {
 				t.parts[t.source.Part] = t.source
 				t.source = t.parts[index]
@@ -362,7 +341,7 @@ func (r *bookReader) assistantReview(c *ui.Context) {
 		if len(v.Sources) > 1 && v.Requests == 1 {
 			serviceMessage(c, locales.ReadingDigestHint(), false)
 		}
-		assistantPager(c.Key("review"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
+		readerPager(c.Key("review"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
 		source := v.Sources[t.reviewIndex]
 		if t.reviewDetails {
 			widgets.Overline(c, fmt.Sprintf("%s [%d]", locales.ReadingSource(), source.ID))
@@ -375,7 +354,7 @@ func (r *bookReader) assistantReview(c *ui.Context) {
 			widgets.Overline(c, locales.ReadingHistorySent())
 			serviceMessage(c, locales.ReadingContextHint(), false)
 			for i, h := range v.History {
-				assistantCard(c.Key(i), func() {
+				readerCard(c.Key(i), func() {
 					ui.Text(c, strings.TrimSpace(assistantMode(h.Mode)+" "+h.Question)).FontSize(13).TextColor(pal().TextAccent).Selectable()
 					ui.Text(c, h.Answer).FontSize(13).Selectable()
 				})

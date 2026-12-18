@@ -86,6 +86,7 @@ test('a genuine click freezes one selection before reflow and polling never expo
     env.innerHeight = 240
     env.document.createElement = () => ({
         style: {}, offsetWidth: 60, offsetHeight: 34,
+        append(child) { this.textContent = child.textContent },
         addEventListener: (k, f) => { clicks[k] = f },
         remove() { button = null },
     })
@@ -112,6 +113,14 @@ test('a genuine click freezes one selection before reflow and polling never expo
     assert.equal(JSON.parse(api.takeSelection(id)).text, 'private selection')
     assert.equal(api.takeSelection(id), null)
     assert.equal(JSON.parse(api.snapshot()).selectionID, undefined)
+    sel.isCollapsed = false
+    api.snapshot(false, 'Ask AI', 'Note')
+    handlers.selectionchange()
+    assert.equal(button.textContent, 'Note')
+    clicks.click({ isTrusted: true })
+    const note = JSON.parse(api.snapshot())
+    assert.equal(note.noteSelection, true)
+    assert.equal(JSON.parse(api.takeSelection(note.selectionID)).text, 'private selection')
 })
 
 test('multiple citation visits retain the original reading point until return', async () => {
@@ -130,4 +139,57 @@ test('multiple citation visits retain the original reading point until return', 
     await api.returnFromCitation()
     assert.deepEqual(visits, ['epubcfi(/6/2)', 'epubcfi(/6/4)', 'epubcfi(/6/8)'])
     assert.equal(JSON.parse(api.snapshot()).canReturn, false)
+})
+
+test('notes redraw on section change and only real clicks open a local mark', async () => {
+    const { api, env, events, view } = await reader()
+    const handlers = {}
+    // Only the platform SVG and layout are fixtures. Use Foliate's drawing
+    // and hit testing so a coordinate outside the range cannot open a note.
+    env.document.createElementNS = () => ({
+        style: {}, children: new Set(), setAttribute() {},
+        append(el) { this.children.add(el) }, removeChild(el) { this.children.delete(el) },
+    })
+    const overlaySource = readFileSync(new URL('./assets/foliate/overlayer.js', import.meta.url), 'utf8')
+    vm.runInNewContext(overlaySource.replace('export class Overlayer', 'globalThis.Overlayer = class Overlayer'), env)
+    const rect = { left: 12, right: 42, top: 20, bottom: 32, width: 30, height: 12 }
+    const range = { collapsed: false, startContainer: {}, getClientRects: () => [rect] }
+    const mark = 'epubcfi(/6/4!/4,/2:1,/2:3)'
+    const doc = {
+        addEventListener: (name, f) => { handlers[name] = f },
+        body: { contains: () => true },
+        defaultView: { getComputedStyle: () => ({ writingMode: 'horizontal-tb' }), getSelection: () => ({ isCollapsed: true }) },
+    }
+    let overlayer = new env.Overlayer()
+    view.book.sections = [{}, {}]
+    view.renderer = { getContents: () => [{ index: 1, doc, overlayer }] }
+    view.resolveCFI = value => {
+        if (value !== mark) throw Error('bad CFI')
+        return { index: 1, anchor: () => range }
+    }
+    events.load({ detail: { doc } })
+    api.setNoteRanges(['broken', mark])
+    assert.equal(overlayer.element.children.size, 1)
+    overlayer = new env.Overlayer()
+    events['create-overlay']()
+    await Promise.resolve()
+    assert.equal(overlayer.element.children.size, 1)
+    const hit = { isTrusted: true, x: 15, y: 26 }
+    handlers.click({ ...hit, isTrusted: false })
+    handlers.click({ ...hit, x: 48 })
+    assert.equal(JSON.parse(api.snapshot()).noteEvent, undefined)
+    handlers.click(hit)
+    const opened = JSON.parse(api.snapshot()).noteEvent
+    assert.equal(opened.range, mark)
+    api.setNoteRanges([])
+    assert.equal(overlayer.element.children.size, 0)
+    handlers.click(hit)
+    assert.equal(JSON.parse(api.snapshot()).noteEvent.serial, opened.serial)
+    await api.next()
+    assert.equal(await api.visitNote(mark), true)
+    assert.equal(JSON.parse(api.snapshot()).canReturn, true)
+    await api.returnFromCitation()
+    assert.equal(JSON.parse(api.snapshot()).canReturn, false)
+    assert.equal(await api.visitNote('broken'), false)
+    assert.ok(JSON.parse(api.snapshot()).noteEvent.invalid)
 })
