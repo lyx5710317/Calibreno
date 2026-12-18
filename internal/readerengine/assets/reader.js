@@ -24,6 +24,11 @@ let activeHref = ''
 let rightToLeft = false
 let navigation = Promise.resolve()
 let turningWithKeyboard = false
+let returnPoint = ''
+let askLabel = ''
+let selectionID = 0
+let pendingSelection = null
+let selectionMenu = null
 
 async function request(path, options) {
     const response = await fetch(path, options)
@@ -84,6 +89,7 @@ function schedulePositionSave() {
 }
 
 view.addEventListener('relocate', ({ detail }) => {
+    selectionMenu?.remove()
     const fraction = Number.isFinite(detail.fraction)
         ? Math.min(1, Math.max(0, detail.fraction))
         : 0
@@ -170,7 +176,49 @@ function bindInput(doc) {
 }
 
 bindInput(document)
-view.addEventListener('load', ({ detail }) => bindInput(detail.doc))
+// The action lives in the trusted viewport, outside the book iframe.
+// Selection changes only position the button. Text is read on a real click.
+function bindSelection(doc) {
+    const hide = () => selectionMenu?.remove()
+    doc.addEventListener('pointerdown', hide)
+    doc.addEventListener('keydown', event => {
+        if (event.key === 'Escape') hide()
+    })
+    doc.addEventListener('selectionchange', () => {
+        const active = view.renderer?.getContents()?.find(x => x.index === view.lastLocation?.index)
+        if (active?.doc !== doc) return
+        hide()
+        const sel = doc.defaultView.getSelection()
+        if (!askLabel || state !== 'ready' || reflowing || !sel?.rangeCount || sel.isCollapsed) return
+        const range = sel.getRangeAt(0)
+        if (!doc.body.contains(range.commonAncestorContainer)) return
+        const rect = range.getBoundingClientRect()
+        const frame = doc.defaultView.frameElement?.getBoundingClientRect()
+        if (!frame || (!rect.width && !rect.height)) return
+        const button = document.createElement('button')
+        button.className = 'ask-selection'
+        button.textContent = askLabel
+        button.addEventListener('pointerdown', e => e.preventDefault())
+        button.addEventListener('mousedown', e => e.preventDefault())
+        button.addEventListener('click', event => {
+            if (!event.isTrusted || state !== 'ready' || reflowing || button !== selectionMenu) return
+            const selected = passage(view, false, 0)
+            pendingSelection = { id: ++selectionID, value: selected }
+            hide()
+        })
+        selectionMenu = button
+        document.body.append(button)
+        const x = frame.left + rect.left + (rect.width - button.offsetWidth) / 2
+        const above = frame.top + rect.top - button.offsetHeight - 7
+        const y = above >= 6 ? above : frame.top + rect.bottom + 7
+        button.style.left = Math.max(6, Math.min(innerWidth - button.offsetWidth - 6, x)) + 'px'
+        button.style.top = Math.max(6, Math.min(innerHeight - button.offsetHeight - 6, y)) + 'px'
+    })
+}
+view.addEventListener('load', ({ detail }) => {
+    bindInput(detail.doc)
+    bindSelection(detail.doc)
+})
 
 function validPageMode(mode) {
     return ['single', 'double', 'scroll'].includes(mode)
@@ -320,10 +368,11 @@ async function start() {
     state = 'ready'
 }
 
-function snapshot(includeTOC) {
+function snapshot(includeTOC, label) {
+    if (typeof label === 'string') askLabel = label
     return JSON.stringify({
         status: state, error, toc: includeTOC && state === 'ready' ? toc : undefined,
-        progress: position?.fraction,
+        progress: position?.fraction, selectionID: pendingSelection?.id, canReturn: !!returnPoint,
         fontSize, fixedLayout: view.isFixedLayout, activeHref, rightToLeft,
         pageMode, writingMode, canSetWritingMode, doubleSpread: !!view.renderer?.doubleSpread,
     })
@@ -332,6 +381,19 @@ function snapshot(includeTOC) {
 globalThis.calibrenoReader = Object.freeze({
     snapshot,
     checkpoint,
+    takeSelection: id => {
+        if (!pendingSelection || id !== pendingSelection.id) return null
+        const { value } = pendingSelection
+        pendingSelection = null
+        return JSON.stringify(value)
+    },
+    visitCitation: locator => navigate(async () => {
+        const previous = position?.locator
+        if (await view.goTo(locator)) returnPoint ||= previous || ''
+    }),
+    returnFromCitation: () => navigate(async () => {
+        if (returnPoint && await view.goTo(returnPoint)) returnPoint = ''
+    }),
     passage: (chapter, part) => JSON.stringify(state === 'ready' && !reflowing ? passage(view, chapter, part) : null),
     locations: points => JSON.stringify(points.map(point => {
         if (!point) return null

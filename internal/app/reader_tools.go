@@ -8,6 +8,7 @@ import (
 
 type readerTools struct {
 	panel      settingsSection
+	collapsed  bool
 	cancel     context.CancelFunc
 	generation uint64
 	message    string
@@ -31,15 +32,53 @@ func (r *bookReader) closeTools() {
 	r.tools = readerTools{generation: r.tools.generation}
 }
 
+// Collapsing the assistant leaves its in-memory draft and running job in
+// this window. Closing the book destroys both.
+func (r *bookReader) hideTools() {
+	if r.tools.collapsed {
+		return
+	}
+	if r.tools.panel != sectionAI {
+		r.closeTools()
+		return
+	}
+	r.tools.panel = 0
+	r.tools.collapsed = true
+	if r.tools.cancel == nil {
+		r.tools.preview = nil
+	}
+}
+
 func (r *bookReader) toggleTools(panel settingsSection) {
-	old := r.tools.panel
-	r.closeTools()
+	t := &r.tools
+	if t.panel == panel {
+		r.hideTools()
+		return
+	}
 	r.showLayout = false
-	if panel != old {
-		r.tools.panel = panel
-		if panel == sectionAI {
-			r.tools.resetAssistant()
+	if panel == sectionAI && t.collapsed {
+		t.panel, t.collapsed = sectionAI, false
+		t.focusQuestion = true
+		return
+	}
+	if t.panel == sectionAI || t.collapsed {
+		if t.saving {
+			return
 		}
+		r.stopAssistant()
+		saved := t.assistantState
+		r.parked = &saved
+	}
+	r.closeTools()
+	t.panel = panel
+	if panel == sectionAI {
+		if r.parked != nil {
+			t.assistantState = *r.parked
+			r.parked = nil
+		} else {
+			t.resetAssistant()
+		}
+		t.focusQuestion = true
 	}
 }
 

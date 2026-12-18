@@ -55,6 +55,8 @@ type readerChapter struct {
 }
 
 type readerViewState struct {
+	SelectionID       uint64          `json:"selectionID"`
+	CanReturn         bool            `json:"canReturn"`
 	Status            string          `json:"status"`
 	Error             string          `json:"error"`
 	TOC               []readerChapter `json:"toc"`
@@ -71,6 +73,7 @@ type readerViewState struct {
 
 type bookReader struct {
 	tools    readerTools
+	parked   *assistantState
 	a        *App
 	key      readerKey
 	book     *calibre.Book
@@ -249,12 +252,13 @@ func (r *bookReader) attach(s *readerhost.Session) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	r.win.Invalidate()
-	go r.watch(ctx, page)
+	label, _ := json.Marshal(locales.ReadingAskAI())
+	go r.watch(ctx, page, string(label))
 }
 
 // watch synchronizes native controls with the WebView. Once read, the potentially
 // large table of contents does not need to cross the bridge again.
-func (r *bookReader) watch(ctx context.Context, page *mygo.Page) {
+func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel string) {
 	tick := time.NewTicker(350 * time.Millisecond)
 	defer tick.Stop()
 	var last readerViewState
@@ -266,7 +270,7 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page) {
 		}
 		includeTOC := last.Status != readerReady
 		var state readerViewState
-		js := fmt.Sprintf("globalThis.calibrenoReader?.snapshot(%t)", includeTOC)
+		js := fmt.Sprintf("globalThis.calibrenoReader?.snapshot(%t,%s)", includeTOC, askLabel)
 		evalCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		raw, err := page.EvalContext(evalCtx, js)
 		cancel()
@@ -283,7 +287,11 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page) {
 				r.win.Update(func() {
 					if !r.closed && !r.closing {
 						r.rememberLayout(state)
+						previous := r.state.SelectionID
 						r.state = state
+						if state.Status == readerReady && state.SelectionID != 0 && previous != state.SelectionID {
+							r.askSelection(state.SelectionID)
+						}
 						if state.Status == readerError {
 							if state.Error == "Book is protected by DRM" {
 								r.state.Error = locales.ErrorDRM()
@@ -340,6 +348,11 @@ func (r *bookReader) goTo(href string) {
 	}
 	arg, _ := json.Marshal(href)
 	r.action("goTo(" + string(arg) + ")")
+}
+
+func (r *bookReader) visitCitation(locator string) {
+	arg, _ := json.Marshal(locator)
+	r.action("visitCitation(" + string(arg) + ")")
 }
 
 func (r *bookReader) changeFont(delta int) {
@@ -441,6 +454,7 @@ func (r *bookReader) releaseResources() {
 
 func (r *bookReader) stopWatching() {
 	r.closeTools()
+	r.parked = nil
 	if r.cancel != nil {
 		r.cancel()
 		r.cancel = nil

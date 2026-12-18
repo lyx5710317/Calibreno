@@ -7,3 +7,18 @@ foliate-view {
   height: 100%;
   overflow: hidden;
 }
+
+.ask-selection {
+  position: fixed;
+  z-index: 10;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: #4262d7;
+  color: white;
+  font: 500 14px/20px system-ui, sans-serif;
+  box-shadow: 0 2px 8px #12275029;
+  cursor: pointer;
+  user-select: none;
+}
+.ask-selection:hover { background: #344fc0; }

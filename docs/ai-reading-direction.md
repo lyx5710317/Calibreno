@@ -60,10 +60,10 @@
 
 人物卡、人物关系图、思维导图和跨书问答依赖可靠的来源定位。先验证单书检索和笔记复用，再评估这些功能。联网、批量改标签、自动评分及跨书库操作独立授权，阅读器内不默认开启。此次范围不改变 Kindle 摘录、Bookno 或 WebDAV 的数据边界。
 
-## 对现有实现的影响
+## 当前实施进度
 
-- [阅读器桥接](../internal/readerengine/assets/reader-passage.js) 在显式调用时读取选区。增加「问 AI」入口时应在焦点离开正文前取得选文与定位，不能把正文加入常规轮询。
-- [会话结构](../internal/app/reader_conversations.go) 当前整段会话共用一组来源。改成各轮绑定不可变的来源编号与定位，可复用相同片段以减少重复存储。旧对话按原有来源读取，旧笔记保持可用。
-- [助手请求](../internal/app/reader_assistant.go) 当前会在重新取文时重置状态。拆开更新草稿、切换对话和销毁阅读窗口，保留会话校验、停止请求和拒绝迟到结果的逻辑。
-- [提问侧栏](../internal/app/view_reader_assistant.go) 和 [历史与回答](../internal/app/view_reader_conversations.go) 改为同一对话区域。沿用已有 Markdown、引用定位、模型设置、凭据库、分段摘要和本地存储。
-- 优先在 [Calibreno 设计文件](https://www.figma.com/design/0trjwCnFvsrLybQSvRATvd/calibreno?node-id=2-7) 中按现有组件核对选文浮条、无选文状态、连续问答、发送确认和窄窗口表现。交互确认后再进入开发。
+开发按 [阅读核心、AI 助手与 Lite 开发方案](reader-ai-architecture.md) 的 A 至 F 阶段执行。上面的使用场景包含后续目标。
+
+- **B 已完成本地开发。** [阅读视口](../internal/readerengine/assets/reader.js) 只在点「问 AI」时截取选文，常规轮询不传正文。[侧栏](../internal/app/view_reader_assistant.go) 支持先写问题、替换材料、内联预览和连续回看。[会话记录](../internal/app/reader_conversations.go) 为每轮保存独立引用，旧会话在打开时兼容读取。点引用后可回到之前的阅读位置。
+- **C 接下来开发。** 增加当前页范围，改进本章取材提示，按选文长度推荐操作。把已有纯文本提示词扩展为可核对变量的模板，并明确只读工具的权限和发送范围。
+- **D、E 继续扩展。** 编辑批注、复用章节摘要属于 D。按照阅读进度筛选本书证据、人物关系和深读报告属于 E。当前版本尚未提供全书检索。

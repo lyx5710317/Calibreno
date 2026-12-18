@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -41,9 +42,6 @@ func assistantPager(c *ui.Context, label string, index, total int, change func(i
 	}
 	ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 		prev, next := locales.ReadingPrevPart(), locales.ReadingNextPart()
-		if label == locales.ReadingTurn() {
-			prev, next = locales.ReadingPrevTurn(), locales.ReadingNextTurn()
-		}
 		widgets.IconButton(c.Key("prev"), icons.ChevronLeft, prev, false).Disabled(index == 0).OnClick(func() { change(index - 1) })
 		ui.Text(c, fmt.Sprintf("%s %d / %d", label, index+1, total)).Grow(1).TextAlign(ui.Center).FontSize(12)
 		widgets.IconButton(c.Key("next"), icons.ChevronRight, next, false).Disabled(index+1 >= total).OnClick(func() { change(index + 1) })
@@ -52,101 +50,173 @@ func assistantPager(c *ui.Context, label string, index, total int, change func(i
 
 func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService) {
 	t := &r.tools
-	// Independent scroll positions keep a long preview from hiding the next answer.
-	key := fmt.Sprintf("%s/%t/%t/%d/%d/%s", t.shelf, t.preview != nil, t.cancel != nil, t.turn, t.reviewIndex, t.item.ID)
-	ui.Scroll(c.Key(key)).Grow(1).MinHeight(0).Padding(theme.Space20).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
-		switch {
-		case t.cancel != nil:
-			if t.saving {
-				ui.Progress(c, -1).Height(3).Label(locales.ReadingSaveHistory())
-				return
+	if t.shelf != "" {
+		ui.Scroll(c.Key(fmt.Sprintf("shelf/%s/%t", t.shelf, t.note != nil))).Grow(1).MinHeight(0).Padding(theme.Space16).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
+			if t.note != nil {
+				widgets.ButtonSized(c, widgets.Ghost, icons.ChevronLeft, locales.ReadingBack(), theme.ControlS).OnClick(func() { t.note = nil })
+				for i, turn := range t.note.Turns {
+					ui.Column(c.Key(i)).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() { r.assistantAnswer(c, turn, i, false) })
+				}
+			} else if t.cancel == nil {
+				r.assistantShelf(c)
+			} else {
+				r.waitTool(c, r.stopAssistant)
 			}
-			r.waitTool(c, r.stopAssistant)
-			if t.preview != nil {
-				serviceMessage(c, strings.TrimSpace(locales.ReadingResponding()+" "+t.progress), false)
-			}
-			if t.streaming != "" {
-				ui.Text(c, t.streaming).FontSize(14).Selectable()
-			}
-		case t.shelf != "":
-			r.assistantShelf(c)
-		case t.preview != nil:
-			r.assistantReview(c)
-		default:
-			ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
-				widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingHistory(), theme.ControlS).OnClick(func() { r.browseAssistant(readingstate.Conversation) })
-				widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingNotes(), theme.ControlS).OnClick(func() { r.browseAssistant(readingstate.Note) })
-				if t.source.Locator != "" {
-					widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingNewChat(), theme.ControlS).OnClick(t.resetAssistant)
+			serviceMessage(c, t.message, t.bad)
+		})
+		return
+	}
+	busy := t.cancel != nil
+	locked := busy || t.preview != nil
+	ui.Row(c.Key("navigation")).Padding(theme.Space8, theme.Space16).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
+		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingHistory(), theme.ControlS).Disabled(locked).OnClick(func() { r.browseAssistant(readingstate.Conversation) })
+		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingNotes(), theme.ControlS).Disabled(locked).OnClick(func() { r.browseAssistant(readingstate.Note) })
+		if len(t.thread.Turns) > 0 || t.source.Locator != "" || t.question != "" {
+			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingNewChat(), theme.ControlS).Disabled(locked).OnClick(func() {
+				keep := t.keep
+				t.resetAssistant()
+				t.keep, t.focusQuestion = keep, true
+			})
+		}
+	})
+	// A stable scroll handle survives opening notes, hiding the panel and
+	// streaming. Follow output only while the reader is at the bottom.
+	if busy && t.scroll.Y >= t.scroll.MaxY-1 {
+		t.scroll.Y = math.MaxFloat32
+	}
+	ui.Scroll(c.Key("conversation")).TrackScroll(&t.scroll).Grow(1).MinHeight(0).Padding(theme.Space12, theme.Space20).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
+		for i, turn := range t.thread.Turns {
+			ui.Column(c.Key(i)).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() { r.assistantAnswer(c, turn, i, !locked) })
+		}
+		if t.preview != nil && len(t.thread.Turns) == 0 {
+			v := t.preview.request.Preview()
+			widgets.Overline(c, locales.ReadingExcerpt())
+			assistantCard(c.Key("frozen"), func() {
+				assistantPager(c.Key("frozen-parts"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
+				txt := ui.Text(c, v.Sources[t.reviewIndex].Text).Selectable().FontSize(13)
+				if !t.reviewDetails {
+					txt.MaxLines(6)
 				}
 			})
-			if t.answer.Text != "" {
-				r.assistantAnswer(c)
+			if v.Question != "" {
+				q := ui.Text(c, v.Question).Selectable().FontSize(14).FontWeight(600).TextColor(pal().TextAccent)
+				if !t.reviewDetails {
+					q.MaxLines(3)
+				}
 			}
-			if !conf.Enabled {
-				serviceMessage(c, locales.ReadingDisabled(), false)
-				widgets.Button(c, widgets.Secondary, icons.Settings, locales.ReadingConnect()).OnClick(r.openToolSettings)
-			} else if t.answer.Text == "" {
-				r.assistantSelection(c, conf)
+		}
+		if busy && t.preview != nil {
+			serviceMessage(c, strings.TrimSpace(locales.ReadingResponding()+" "+t.progress), false)
+			if t.streaming != "" {
+				assistantCard(c.Key("stream"), func() { ui.Text(c, t.streaming).FontSize(14).Selectable() })
 			}
+		}
+		if locked {
+			return
+		}
+		if len(t.thread.Turns) == 0 && t.source.Locator == "" {
+			ui.Text(c, r.book.Title).FontSize(15).FontWeight(600).MaxLines(2)
+			serviceMessage(c, locales.ReadingDraftHint(), false)
+		}
+		if t.source.Locator != "" && t.expanded {
+			r.assistantSelection(c)
 		}
 	})
 	if t.message != "" {
-		ui.Column(c).Padding(theme.Space8, theme.Space20).AlignItems(ui.Stretch).Children(func() { serviceMessage(c, t.message, t.bad) })
-	}
-	if t.cancel != nil || t.shelf != "" || !conf.Enabled || t.source.Locator == "" || t.isNote {
-		return
-	}
-	if t.preview == nil && len(t.thread.Turns) > 0 && t.turn != len(t.thread.Turns)-1 {
-		return
+		ui.Column(c).Padding(theme.Space6, theme.Space16).AlignItems(ui.Stretch).Children(func() { serviceMessage(c, t.message, t.bad) })
 	}
 	widgets.Hairline(c)
-	ui.Column(c.Key("compose")).Padding(theme.Space12, theme.Space20).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() {
-		if t.preview != nil {
-			if len(t.thread.Turns) == 0 {
-				ui.Checkbox(c, &t.keep, locales.ReadingSaveHistory())
-			}
-			ui.Row(c).Gap(theme.Space8).Children(func() {
-				widgets.Button(c, widgets.Secondary, nil, locales.ReadingEdit()).OnClick(func() { t.preview = nil })
-				widgets.Button(c, widgets.Primary, icons.Send, locales.ReadingSend()).Grow(1).OnClick(r.sendQuestion)
-			})
-			return
+	composer := ui.Column(c.Key("compose")).Padding(theme.Space12, theme.Space16).Gap(theme.Space8).AlignItems(ui.Stretch)
+	if _, h := c.Size(); h < 600 {
+		composer.Padding(theme.Space6, theme.Space16).Gap(theme.Space4)
+	}
+	composer.Children(func() {
+		switch {
+		case t.saving:
+			ui.Progress(c, -1).Height(3).Label(locales.ReadingSaveHistory())
+		case busy:
+			r.waitTool(c, r.stopAssistant)
+		case t.preview != nil:
+			r.assistantReview(c)
+		default:
+			r.assistantComposer(c, conf)
 		}
-		label := locales.ReadingQuestion()
-		if len(t.thread.Turns) > 0 {
-			label = locales.ReadingFollowUp()
-		}
-		ui.Row(c).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).FontSize(13).FontWeight(600).Grow(1)
-			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingPrompts(), theme.ControlS).OnClick(func() { r.browseAssistant(readingstate.Prompt) })
-			if strings.TrimSpace(t.question) != "" {
-				widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingSavePrompt(), theme.ControlS).OnClick(func() { r.saveAssistantItem(readingstate.Prompt) })
-			}
-		})
-		_, height := c.Size()
-		if height < 600 {
-			ui.TextArea(c.Key(label), &t.question).Lines(1, 2).Label(label)
-		} else {
-			ui.TextArea(c.Key(label), &t.question).Lines(2, 4).Label(label)
-			serviceMessage(c, locales.ReadingReviewHint(), false)
-		}
-		widgets.Button(c, widgets.Primary, icons.Send, locales.ReadingPreview()).Disabled(strings.TrimSpace(t.source.Text) == "" || (!t.allParts && t.mode == readingai.Ask && strings.TrimSpace(t.question) == "")).OnClick(r.reviewQuestion)
 	})
 }
 
-func (r *bookReader) assistantSelection(c *ui.Context, conf settings.ReadingService) {
+func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingService) {
 	t := &r.tools
-	serviceMessage(c, locales.ReadingModel()+" · "+conf.Model, false)
-	ui.Row(c).Gap(theme.Space8).Children(func() {
-		widgets.Button(c, widgets.Secondary, nil, locales.ReadingSelection()).Grow(1).OnClick(func() { r.readPassage(false, 0) })
-		widgets.Button(c, widgets.Secondary, nil, locales.ReadingChapter()).Grow(1).OnClick(func() { r.readPassage(true, -1) })
+	_, height := c.Size()
+	if t.source.Locator != "" {
+		ui.Row(c.Key("attached")).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
+			title := t.source.Chapter
+			if title == "" {
+				title = locales.ReadingExcerpt()
+			}
+			if t.expanded {
+				title = assistantMode(t.mode) + " · " + title
+			} else {
+				title += " · " + shortAssistantTitle(t.source.Text)
+			}
+			ui.Text(c, title).FontSize(12).TextColor(pal().TextAccent).SingleLine().MinWidth(0).Grow(1)
+			label := locales.ReadingExpand()
+			if t.expanded {
+				label = locales.ReadingCollapse()
+			}
+			widgets.ButtonSized(c, widgets.Ghost, nil, label, theme.ControlS).OnClick(func() {
+				t.expanded = !t.expanded
+				if t.expanded {
+					t.scroll.Y = math.MaxFloat32
+				}
+			})
+			widgets.IconButton(c.Key("detach"), icons.X, locales.ReadingDetach(), false).OnClick(t.clearMaterial)
+		})
+	}
+	ui.Row(c.Key("scope")).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
+		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingSelection(), theme.ControlS).OnClick(func() { r.readPassage(false, 0) })
+		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingChapter(), theme.ControlS).OnClick(func() { r.readPassage(true, -1) })
+		widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingPrompts(), theme.ControlS).OnClick(func() { r.browseAssistant(readingstate.Prompt) })
 	})
-	if t.source.Locator == "" {
-		if t.message == "" {
-			serviceMessage(c, locales.ReadingNoText(), false)
+	label := locales.ReadingQuestion()
+	if len(t.thread.Turns) > 0 {
+		label = locales.ReadingFollowUp()
+	}
+	ui.Row(c).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).FontSize(13).FontWeight(600)
+		model := ""
+		if conf.Enabled {
+			model = " · " + conf.Model
 		}
+		ui.Text(c, model).FontSize(12).SingleLine().MinWidth(0).Grow(1).TextColor(pal().TextSecondary)
+		if strings.TrimSpace(t.question) != "" {
+			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingSavePrompt(), theme.ControlS).OnClick(func() { r.saveAssistantItem(readingstate.Prompt, 0) })
+		}
+	})
+	input := ui.TextArea(c.Key("question"), &t.question).Label(label).Placeholder(locales.ReadingDraftPlaceholder())
+	if height < 600 {
+		input.Lines(1, 2).MinHeight(36).Height(40).MaxHeight(40)
+	} else {
+		input.Lines(2, 4).MinHeight(54).MaxHeight(72)
+	}
+	if input.Changed() && !t.explicitMode && t.mode == readingai.Explain && strings.TrimSpace(t.question) != "" {
+		t.mode = readingai.Ask
+	}
+	if t.focusQuestion {
+		input.Focus()
+		t.focusQuestion = false
+	}
+	if !conf.Enabled {
+		widgets.Button(c, widgets.Secondary, icons.Settings, locales.ReadingConnect()).OnClick(r.openToolSettings)
 		return
 	}
+	if height >= 600 {
+		serviceMessage(c, locales.ReadingReviewHint(), false)
+	}
+	widgets.Button(c, widgets.Primary, icons.Send, locales.ReadingPreview()).Disabled(strings.TrimSpace(t.source.Text) == "" || (!t.allParts && t.mode == readingai.Ask && strings.TrimSpace(t.question) == "")).OnClick(r.reviewQuestion)
+}
+
+func (r *bookReader) assistantSelection(c *ui.Context) {
+	t := &r.tools
 	if t.source.Parts > 1 {
 		assistantPager(c.Key("part"), locales.ReadingPart(), t.source.Part, t.source.Parts, func(index int) {
 			if len(t.parts) > 0 {
@@ -163,58 +233,113 @@ func (r *bookReader) assistantSelection(c *ui.Context, conf settings.ReadingServ
 			serviceMessage(c, locales.ReadingOnlyPart(), false)
 		}
 	}
-	if len(t.thread.Sources) > 1 {
+	if len(t.digest) > 1 {
 		serviceMessage(c, locales.ReadingDigestHint(), false)
 	} else {
-		labeled(c, locales.ReadingExcerpt(), func() {
-			ui.TextArea(c.Key(t.source.Part), &t.source.Text).Lines(3, 5).Label(locales.ReadingSource())
-		})
-	}
-	if t.source.Chapter != "" {
-		ui.Text(c, t.source.Chapter).FontSize(12).TextColor(pal().TextSecondary).MaxLines(2)
+		excerpt := func() { ui.TextArea(c.Key(t.source.Part), &t.source.Text).Lines(3, 5).Label(locales.ReadingSource()) }
+		if _, height := c.Size(); height < 600 {
+			ui.TextArea(c.Key(t.source.Part), &t.source.Text).Lines(1, 2).MinHeight(38).Height(44).MaxHeight(44).Label(locales.ReadingSource())
+		} else {
+			labeled(c, locales.ReadingExcerpt(), excerpt)
+		}
 	}
 	if t.allParts {
 		return
 	}
-	modes := []readingai.Mode{readingai.Explain, readingai.Translate, readingai.Summarize, readingai.CloseRead, readingai.KeyPoints, readingai.Ask}
-	for _, row := range [][]readingai.Mode{modes[:3], modes[3:]} {
-		ui.Row(c.Key(row[0])).Gap(theme.Space6).Children(func() {
-			for _, mode := range row {
-				variant := widgets.Secondary
-				if t.mode == mode {
-					variant = widgets.Primary
-				}
-				widgets.ButtonSized(c.Key(mode), variant, nil, assistantMode(mode), theme.ControlS).Grow(1).Basis(0).MinWidth(0).OnClick(func() { t.mode = mode })
+	modes := []readingai.Mode{readingai.Explain, readingai.Translate, readingai.CloseRead}
+	if t.chapter {
+		modes = []readingai.Mode{readingai.Summarize, readingai.KeyPoints, readingai.Ask}
+	}
+	draw := func(modes []readingai.Mode) {
+		for _, mode := range modes {
+			variant := widgets.Secondary
+			if t.mode == mode {
+				variant = widgets.Primary
+			}
+			widgets.ButtonSized(c.Key(mode), variant, nil, assistantMode(mode), theme.ControlS).OnClick(func() { t.mode = mode; t.focusQuestion = true; t.explicitMode = true })
+		}
+	}
+	ui.Row(c.Key("modes")).Gap(theme.Space4).Wrap().Children(func() {
+		draw(modes)
+		more := locales.ReadingMore()
+		if t.showModes {
+			more = locales.ReadingCollapse()
+		}
+		widgets.ButtonSized(c.Key("more"), widgets.Ghost, nil, more, theme.ControlS).OnClick(func() { t.showModes = !t.showModes; t.scroll.Y = math.MaxFloat32 })
+	})
+	if t.showModes {
+		ui.Row(c.Key("other-modes")).Gap(theme.Space6).Wrap().Children(func() {
+			if t.chapter {
+				draw([]readingai.Mode{readingai.Explain, readingai.Translate, readingai.CloseRead})
+			} else {
+				draw([]readingai.Mode{readingai.Summarize, readingai.KeyPoints, readingai.Ask})
 			}
 		})
 	}
 }
 
+// The review is part of the fixed composer. Every field comes from the
+// prepared request. The original draft remains untouched until confirmation.
 func (r *bookReader) assistantReview(c *ui.Context) {
 	t := &r.tools
 	v := t.preview.request.Preview()
-	serviceSummary(c, v.Endpoint, v.Model+" · "+assistantMode(v.Mode))
-	if v.Question != "" {
-		ui.Text(c, v.Question).Selectable().FontSize(14).FontWeight(600).TextColor(pal().TextAccent)
+	_, height := c.Size()
+	limit := min(float32(310), height*0.40)
+	if !t.reviewDetails {
+		limit = min(limit, 160)
 	}
-	if v.Requests > 1 {
-		ui.Text(c, fmt.Sprintf("%s · %d", locales.ReadingChapterBatch(), v.Requests)).FontWeight(600).FontSize(13)
-		serviceMessage(c, locales.ReadingBatchHint(), false)
-	} else if len(v.Sources) > 1 {
-		serviceMessage(c, locales.ReadingDigestHint(), false)
-	}
-	if len(v.History) > 0 {
-		widgets.Overline(c, locales.ReadingHistorySent())
-		serviceMessage(c, locales.ReadingContextHint(), false)
-		for i, h := range v.History {
-			assistantCard(c.Key(i), func() {
-				ui.Text(c, strings.TrimSpace(assistantMode(h.Mode)+" "+h.Question)).FontSize(13).TextColor(pal().TextAccent).Selectable()
-				ui.Text(c, h.Answer).FontSize(13).Selectable()
-			})
+	ui.Scroll(c.Key(fmt.Sprintf("review/%t/%d", t.reviewDetails, t.reviewIndex))).MaxHeight(limit).MinHeight(0).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
+		ui.Text(c, v.Endpoint+" · "+v.Model).FontSize(12).TextColor(pal().TextSecondary).Selectable()
+		ui.Text(c, fmt.Sprintf("%s · %s %d · %s %d · %s %d", assistantMode(v.Mode), locales.ReadingScopeCount(), len(v.Sources), locales.ReadingTurnCount(), len(v.History), locales.ReadingRequestCount(), v.Requests)).FontSize(13).FontWeight(600)
+		if v.Requests > 1 {
+			serviceMessage(c, locales.ReadingBatchHint(), false)
+		} else if len(t.thread.Turns) > 0 && len(v.History) == 0 {
+			serviceMessage(c, locales.ReadingScopeChanged(), false)
 		}
-	}
-	assistantPager(c.Key("review"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
-	source := v.Sources[t.reviewIndex]
-	widgets.Overline(c, fmt.Sprintf("%s [%d]", locales.ReadingSource(), source.ID))
-	assistantCard(c.Key("source"), func() { ui.Text(c, source.Text).FontSize(13).Selectable() })
+		if len(t.thread.Turns) == 0 {
+			return
+		}
+		if v.Question != "" {
+			q := ui.Text(c, v.Question).FontSize(13).FontWeight(600).TextColor(pal().TextAccent).Selectable()
+			if !t.reviewDetails {
+				q.MaxLines(2)
+			}
+		}
+		if len(v.Sources) > 1 && v.Requests == 1 {
+			serviceMessage(c, locales.ReadingDigestHint(), false)
+		}
+		assistantPager(c.Key("review"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
+		source := v.Sources[t.reviewIndex]
+		if t.reviewDetails {
+			widgets.Overline(c, fmt.Sprintf("%s [%d]", locales.ReadingSource(), source.ID))
+		}
+		txt := ui.Text(c, source.Text).FontSize(13).Selectable()
+		if !t.reviewDetails {
+			txt.MaxLines(2)
+		}
+		if t.reviewDetails && len(v.History) > 0 {
+			widgets.Overline(c, locales.ReadingHistorySent())
+			serviceMessage(c, locales.ReadingContextHint(), false)
+			for i, h := range v.History {
+				assistantCard(c.Key(i), func() {
+					ui.Text(c, strings.TrimSpace(assistantMode(h.Mode)+" "+h.Question)).FontSize(13).TextColor(pal().TextAccent).Selectable()
+					ui.Text(c, h.Answer).FontSize(13).Selectable()
+				})
+			}
+		}
+	})
+	ui.Row(c).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
+		if len(t.thread.Turns) == 0 {
+			ui.Checkbox(c, &t.keep, locales.ReadingSaveHistory()).Grow(1).MinWidth(0)
+		}
+		label := locales.ReadingReviewDetails()
+		if t.reviewDetails {
+			label = locales.ReadingCollapse()
+		}
+		widgets.ButtonSized(c, widgets.Ghost, nil, label, theme.ControlS).OnClick(func() { t.reviewDetails = !t.reviewDetails })
+	})
+	ui.Row(c).Gap(theme.Space8).Children(func() {
+		widgets.Button(c, widgets.Secondary, nil, locales.ReadingEdit()).OnClick(func() { t.preview = nil; t.focusQuestion = true })
+		widgets.Button(c, widgets.Primary, icons.Send, locales.ReadingSend()).Grow(1).OnClick(r.sendQuestion)
+	})
 }

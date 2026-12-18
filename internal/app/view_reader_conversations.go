@@ -14,6 +14,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/readingai"
 	"dalibre/internal/readingstate"
 )
 
@@ -21,8 +22,8 @@ var assistantCitation = regexp.MustCompile(`\[([0-9]{1,9})\]`)
 
 // Numbered links resolve only to local fragments from the confirmed request.
 // Models cannot supply destinations, open URLs or load remote images.
-func (r *bookReader) renderAssistantAnswer(c *ui.Context, text string) {
-	sources := r.tools.thread.Sources
+func (r *bookReader) renderAssistantAnswer(c *ui.Context, turn assistantTurn) {
+	text, sources := turn.Answer, turn.Sources
 	linked := assistantCitation.ReplaceAllStringFunc(text, func(s string) string {
 		id, _ := strconv.Atoi(s[1 : len(s)-1])
 		if id < 1 || id > len(sources) {
@@ -39,7 +40,7 @@ func (r *bookReader) renderAssistantAnswer(c *ui.Context, text string) {
 			}
 			id, err := strconv.Atoi(idText)
 			if err == nil && id >= 1 && id <= len(sources) {
-				r.goTo(sources[id-1].Locator)
+				r.visitCitation(sources[id-1].Locator)
 			}
 		},
 	})
@@ -48,49 +49,46 @@ func (r *bookReader) renderAssistantAnswer(c *ui.Context, text string) {
 	}
 }
 
-func (r *bookReader) assistantAnswer(c *ui.Context) {
-	t := &r.tools
-	assistantPager(c.Key("turn"), locales.ReadingTurn(), t.turn, len(t.thread.Turns), t.showTurn)
+func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, actions bool) {
 	_, height := c.Size()
-	if len(t.thread.Sources) > 1 {
+	if len(h.Sources) > 1 {
 		serviceMessage(c, locales.ReadingDigestHint(), false)
 	} else if height >= 600 {
-		widgets.Overline(c, locales.ReadingExcerpt())
-		assistantCard(c.Key("excerpt"), func() {
-			ui.Text(c, t.source.Text).FontSize(13).MaxLines(4).Selectable()
-			if t.source.Chapter != "" {
-				ui.Text(c, t.source.Chapter).FontSize(12).TextColor(pal().TextSecondary).MaxLines(1)
+		source := h.Sources[0]
+		ui.Column(c.Key("excerpt")).Padding(theme.Space10).Gap(theme.Space4).Radius(theme.RadiusMD).Background(pal().Subtle).AlignItems(ui.Stretch).Children(func() {
+			ui.Text(c, source.Text).FontSize(13).MaxLines(2).Selectable()
+			if source.Chapter != "" {
+				ui.Text(c, source.Chapter).FontSize(12).TextColor(pal().TextSecondary).SingleLine()
 			}
 		})
 	}
-	h := t.thread.Turns[t.turn]
 	question := strings.TrimSpace(h.Question)
 	if question == "" {
 		question = assistantMode(h.Mode)
 	}
 	ui.Text(c, question).FontSize(14).FontWeight(600).TextColor(pal().TextAccent).Selectable()
 	assistantCard(c.Key("reply"), func() {
-		r.renderAssistantAnswer(c, h.Answer)
+		r.renderAssistantAnswer(c, h)
 		ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
-			for i, source := range t.thread.Sources {
+			for i, source := range h.Sources {
 				label := fmt.Sprintf("[%d]", i+1)
 				if i == 0 {
 					label = locales.ReadingLocate() + " " + label
 				}
-				widgets.ButtonSized(c.Key(i), widgets.Secondary, nil, label, theme.ControlS).OnClick(func() { r.goTo(source.Locator) })
+				widgets.ButtonSized(c.Key(i), widgets.Secondary, nil, label, theme.ControlS).OnClick(func() { r.visitCitation(source.Locator) })
 			}
 			widgets.ButtonSized(c, widgets.Secondary, icons.Copy, locales.ReadingCopy(), theme.ControlS).OnClick(func() { copyText(h.Answer) })
 		})
-		for _, ref := range t.answer.References {
+		for _, ref := range readingai.ResolveAnswer(h.Answer, h.Sources).References {
 			if !ref.Valid {
 				serviceMessage(c, fmt.Sprintf("[%d] %s", ref.ID, locales.ReadingNoReference()), true)
 			}
 		}
 	})
-	if !t.isNote {
+	if actions {
 		ui.Row(c).Gap(theme.Space8).Children(func() {
-			widgets.ButtonSized(c, widgets.Secondary, icons.Bookmark, locales.ReadingSaveNote(), theme.ControlS).OnClick(func() { r.saveAssistantItem(readingstate.Note) })
-			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingAgain(), theme.ControlS).OnClick(t.restartQuestion)
+			widgets.ButtonSized(c, widgets.Secondary, icons.Bookmark, locales.ReadingSaveNote(), theme.ControlS).Label(fmt.Sprintf("%s · %d", locales.ReadingSaveNote(), index+1)).OnClick(func() { r.saveAssistantItem(readingstate.Note, index) })
+			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingAgain(), theme.ControlS).Label(fmt.Sprintf("%s · %d", locales.ReadingAgain(), index+1)).OnClick(func() { r.tools.restartQuestion(index) })
 		})
 	}
 }

@@ -42,7 +42,7 @@ func (r *bookReader) view(c *ui.Context) {
 
 func (r *bookReader) shortcuts(c *ui.Context) {
 	if r.tools.panel != 0 {
-		c.OnWindowShortcut(0, ui.KeyEscape, r.closeTools)
+		c.OnWindowShortcut(0, ui.KeyEscape, r.hideTools)
 		return
 	}
 	if !r.showLayout {
@@ -78,7 +78,7 @@ func (r *bookReader) toolbar(c *ui.Context, ready, failed bool) {
 			widgets.IconButton(c.Key("toggle-contents"), icons.List, label, r.showContents && r.tools.panel == 0).
 				OnClick(func() {
 					r.showContents = !r.showContents || r.tools.panel != 0
-					r.closeTools()
+					r.hideTools()
 					r.a.settings.ReaderContentsHidden = !r.showContents
 					_ = r.a.settings.Save()
 				})
@@ -86,8 +86,14 @@ func (r *bookReader) toolbar(c *ui.Context, ready, failed bool) {
 		ui.Text(c.Key("title"), r.book.Title).Grow(1).MinWidth(0).SingleLine().FontSize(16).FontWeight(600)
 		widgets.FormatBadge(c.Key("format"), r.format, false)
 		if !failed {
+			if ready && r.state.CanReturn {
+				widgets.IconButton(c.Key("reading-return"), icons.ChevronLeft, locales.ReadingReturn(), false).OnClick(func() { r.action("returnFromCitation()") })
+			}
+			if r.tools.collapsed && r.tools.cancel != nil && !r.tools.saving {
+				widgets.ButtonSized(c.Key("stop-request"), widgets.Secondary, nil, locales.ReadingStop(), theme.ControlS).OnClick(r.stopAssistant)
+			}
 			widgets.IconButton(c.Key("assistant"), icons.Sparkle, locales.ReadingAssistant(), r.tools.panel == sectionAI).Disabled(!ready).OnClick(func() { r.toggleTools(sectionAI) })
-			widgets.IconButton(c.Key("sync"), icons.Refresh, locales.ReadingDav(), r.tools.panel == sectionDAV).Disabled(!ready).OnClick(func() { r.toggleTools(sectionDAV) })
+			widgets.IconButton(c.Key("sync"), icons.Refresh, locales.ReadingDav(), r.tools.panel == sectionDAV).Disabled(!ready || r.tools.saving).OnClick(func() { r.toggleTools(sectionDAV) })
 		}
 		if !failed && !r.state.FixedLayout {
 			r.layoutPopover(c, ready)

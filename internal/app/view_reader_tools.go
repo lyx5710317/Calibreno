@@ -22,7 +22,11 @@ func (r *bookReader) toolsPanel(c *ui.Context) {
 		Background(pal().BgSidebar).BorderWidth(0, 0, 0, 1).BorderColor(pal().BorderSubtle).Children(func() {
 		ui.Row(c).Padding(theme.Space10, theme.Space16).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, title).FontSize(14).FontWeight(600).Grow(1)
-			widgets.IconButton(c.Key("close-tools"), icons.X, locales.ReadingClosePanel(), false).OnClick(r.closeTools)
+			label := locales.ReadingClosePanel()
+			if kind == sectionAI {
+				label = locales.ReadingHide()
+			}
+			widgets.IconButton(c.Key("close-tools"), icons.X, label, false).OnClick(r.hideTools)
 		})
 		widgets.Hairline(c)
 		if kind == sectionAI {

@@ -374,7 +374,20 @@ func (a *App) refreshReaderTools(kind settingsSection) {
 		a.diagnostics.results[checkDAV] = result{}
 	}
 	for _, r := range a.readers.windows {
-		if r.tools.panel == kind {
+		if kind == sectionAI {
+			if !a.connection(kind).Enabled {
+				r.parked = nil
+			}
+			if r.tools.panel == kind || r.tools.collapsed {
+				if !a.connection(kind).Enabled {
+					r.closeTools()
+				} else if !r.tools.saving {
+					// Retain unsent work across setup, invalidate prior authorization.
+					r.stopAssistant()
+					r.tools.message, r.tools.bad = "", false
+				}
+			}
+		} else if r.tools.panel == kind {
 			r.closeTools()
 		}
 		if r.win != nil && !r.closed {

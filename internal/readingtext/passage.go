@@ -37,16 +37,34 @@ type Passage struct {
 	Part, Parts int
 }
 
+type Evaluate func(context.Context, string) (any, error)
+
 // Read takes a single snapshot. A part of -1 requests the current section
 // in full. Individual pages of a longer selection remain accessible.
-func Read(ctx context.Context, evaluate func(context.Context, string) (any, error), chapter bool, part int) ([]Passage, error) {
+func Read(ctx context.Context, evaluate Evaluate, chapter bool, part int) ([]Passage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if evaluate == nil || part < 0 && (!chapter || part != -1) {
 		return nil, ErrNoText
 	}
-	v, err := evaluate(ctx, fmt.Sprintf("globalThis.calibrenoReader?.passage(%t,%d)", chapter, part))
+	return read(ctx, evaluate, fmt.Sprintf("globalThis.calibrenoReader?.passage(%t,%d)", chapter, part), part)
+}
+
+// TakeSelection only accepts a single-use snapshot captured by a click in
+// the reading viewport, before layout or keyboard focus can change.
+func TakeSelection(ctx context.Context, evaluate Evaluate, id uint64) ([]Passage, error) {
+	if id == 0 || evaluate == nil {
+		return nil, ErrNoText
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return read(ctx, evaluate, fmt.Sprintf("globalThis.calibrenoReader?.takeSelection(%d)", id), 0)
+}
+
+func read(ctx context.Context, evaluate Evaluate, script string, part int) ([]Passage, error) {
+	v, err := evaluate(ctx, script)
 	if err != nil {
 		return nil, err
 	}

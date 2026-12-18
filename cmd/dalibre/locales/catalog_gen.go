@@ -15467,6 +15467,156 @@ func (msgs Messages) ReadingErrorChanged() string {
 	return Catalog.Format(msgs.locale, "readingErrorChanged", nil)
 }
 
+// ReadingAskAI says "Ask AI"
+// in the language the app shows.
+func ReadingAskAI() string { return In(i18n.Locale()).ReadingAskAI() }
+
+// ReadingAskAI says "Ask AI"
+// in the language of msgs.
+func (msgs Messages) ReadingAskAI() string {
+	return Catalog.Format(msgs.locale, "readingAskAI", nil)
+}
+
+// ReadingDetach says "Remove passage"
+// in the language the app shows.
+func ReadingDetach() string { return In(i18n.Locale()).ReadingDetach() }
+
+// ReadingDetach says "Remove passage"
+// in the language of msgs.
+func (msgs Messages) ReadingDetach() string {
+	return Catalog.Format(msgs.locale, "readingDetach", nil)
+}
+
+// ReadingExpand says "Expand"
+// in the language the app shows.
+func ReadingExpand() string { return In(i18n.Locale()).ReadingExpand() }
+
+// ReadingExpand says "Expand"
+// in the language of msgs.
+func (msgs Messages) ReadingExpand() string {
+	return Catalog.Format(msgs.locale, "readingExpand", nil)
+}
+
+// ReadingCollapse says "Collapse"
+// in the language the app shows.
+func ReadingCollapse() string { return In(i18n.Locale()).ReadingCollapse() }
+
+// ReadingCollapse says "Collapse"
+// in the language of msgs.
+func (msgs Messages) ReadingCollapse() string {
+	return Catalog.Format(msgs.locale, "readingCollapse", nil)
+}
+
+// ReadingMore says "More"
+// in the language the app shows.
+func ReadingMore() string { return In(i18n.Locale()).ReadingMore() }
+
+// ReadingMore says "More"
+// in the language of msgs.
+func (msgs Messages) ReadingMore() string {
+	return Catalog.Format(msgs.locale, "readingMore", nil)
+}
+
+// ReadingDraftHint says "Write a question, then choose a passage or chapter."
+// in the language the app shows.
+func ReadingDraftHint() string { return In(i18n.Locale()).ReadingDraftHint() }
+
+// ReadingDraftHint says "Write a question, then choose a passage or chapter."
+// in the language of msgs.
+func (msgs Messages) ReadingDraftHint() string {
+	return Catalog.Format(msgs.locale, "readingDraftHint", nil)
+}
+
+// ReadingReviewDetails says "Review text"
+// in the language the app shows.
+func ReadingReviewDetails() string { return In(i18n.Locale()).ReadingReviewDetails() }
+
+// ReadingReviewDetails says "Review text"
+// in the language of msgs.
+func (msgs Messages) ReadingReviewDetails() string {
+	return Catalog.Format(msgs.locale, "readingReviewDetails", nil)
+}
+
+// ReadingReturn says "Back to reading position"
+// in the language the app shows.
+func ReadingReturn() string { return In(i18n.Locale()).ReadingReturn() }
+
+// ReadingReturn says "Back to reading position"
+// in the language of msgs.
+func (msgs Messages) ReadingReturn() string {
+	return Catalog.Format(msgs.locale, "readingReturn", nil)
+}
+
+// ReadingScopeChanged says "New passage. No previous answers will be sent."
+// in the language the app shows.
+func ReadingScopeChanged() string { return In(i18n.Locale()).ReadingScopeChanged() }
+
+// ReadingScopeChanged says "New passage. No previous answers will be sent."
+// in the language of msgs.
+func (msgs Messages) ReadingScopeChanged() string {
+	return Catalog.Format(msgs.locale, "readingScopeChanged", nil)
+}
+
+// ReadingSelectionBusy says "Finish the current task first, then select again."
+// in the language the app shows.
+func ReadingSelectionBusy() string { return In(i18n.Locale()).ReadingSelectionBusy() }
+
+// ReadingSelectionBusy says "Finish the current task first, then select again."
+// in the language of msgs.
+func (msgs Messages) ReadingSelectionBusy() string {
+	return Catalog.Format(msgs.locale, "readingSelectionBusy", nil)
+}
+
+// ReadingScopeCount says "Passages"
+// in the language the app shows.
+func ReadingScopeCount() string { return In(i18n.Locale()).ReadingScopeCount() }
+
+// ReadingScopeCount says "Passages"
+// in the language of msgs.
+func (msgs Messages) ReadingScopeCount() string {
+	return Catalog.Format(msgs.locale, "readingScopeCount", nil)
+}
+
+// ReadingTurnCount says "Prior turns"
+// in the language the app shows.
+func ReadingTurnCount() string { return In(i18n.Locale()).ReadingTurnCount() }
+
+// ReadingTurnCount says "Prior turns"
+// in the language of msgs.
+func (msgs Messages) ReadingTurnCount() string {
+	return Catalog.Format(msgs.locale, "readingTurnCount", nil)
+}
+
+// ReadingRequestCount says "Requests"
+// in the language the app shows.
+func ReadingRequestCount() string { return In(i18n.Locale()).ReadingRequestCount() }
+
+// ReadingRequestCount says "Requests"
+// in the language of msgs.
+func (msgs Messages) ReadingRequestCount() string {
+	return Catalog.Format(msgs.locale, "readingRequestCount", nil)
+}
+
+// ReadingDraftPlaceholder says "Ask about the book…"
+// in the language the app shows.
+func ReadingDraftPlaceholder() string { return In(i18n.Locale()).ReadingDraftPlaceholder() }
+
+// ReadingDraftPlaceholder says "Ask about the book…"
+// in the language of msgs.
+func (msgs Messages) ReadingDraftPlaceholder() string {
+	return Catalog.Format(msgs.locale, "readingDraftPlaceholder", nil)
+}
+
+// ReadingHide says "Collapse assistant"
+// in the language the app shows.
+func ReadingHide() string { return In(i18n.Locale()).ReadingHide() }
+
+// ReadingHide says "Collapse assistant"
+// in the language of msgs.
+func (msgs Messages) ReadingHide() string {
+	return Catalog.Format(msgs.locale, "readingHide", nil)
+}
+
 // ReadingSelection says "Use selection"
 // in the language the app shows.
 func ReadingSelection() string { return In(i18n.Locale()).ReadingSelection() }
@@ -15857,16 +16007,6 @@ func (msgs Messages) ReadingContextHint() string {
 	return Catalog.Format(msgs.locale, "readingContextHint", nil)
 }
 
-// ReadingChapterBatch says "Requests including the final merge"
-// in the language the app shows.
-func ReadingChapterBatch() string { return In(i18n.Locale()).ReadingChapterBatch() }
-
-// ReadingChapterBatch says "Requests including the final merge"
-// in the language of msgs.
-func (msgs Messages) ReadingChapterBatch() string {
-	return Catalog.Format(msgs.locale, "readingChapterBatch", nil)
-}
-
 // ReadingBatchHint says "All sections go to this service in order, followed by their summaries for merging. Each request may incur a charge."
 // in the language the app shows.
 func ReadingBatchHint() string { return In(i18n.Locale()).ReadingBatchHint() }
@@ -15917,16 +16057,6 @@ func (msgs Messages) ReadingReviewHint() string {
 	return Catalog.Format(msgs.locale, "readingReviewHint", nil)
 }
 
-// ReadingTurn says "Turn"
-// in the language the app shows.
-func ReadingTurn() string { return In(i18n.Locale()).ReadingTurn() }
-
-// ReadingTurn says "Turn"
-// in the language of msgs.
-func (msgs Messages) ReadingTurn() string {
-	return Catalog.Format(msgs.locale, "readingTurn", nil)
-}
-
 // ReadingExcerpt says "Current passage"
 // in the language the app shows.
 func ReadingExcerpt() string { return In(i18n.Locale()).ReadingExcerpt() }
@@ -15955,26 +16085,6 @@ func ReadingNextPart() string { return In(i18n.Locale()).ReadingNextPart() }
 // in the language of msgs.
 func (msgs Messages) ReadingNextPart() string {
 	return Catalog.Format(msgs.locale, "readingNextPart", nil)
-}
-
-// ReadingPrevTurn says "Previous turn"
-// in the language the app shows.
-func ReadingPrevTurn() string { return In(i18n.Locale()).ReadingPrevTurn() }
-
-// ReadingPrevTurn says "Previous turn"
-// in the language of msgs.
-func (msgs Messages) ReadingPrevTurn() string {
-	return Catalog.Format(msgs.locale, "readingPrevTurn", nil)
-}
-
-// ReadingNextTurn says "Next turn"
-// in the language the app shows.
-func ReadingNextTurn() string { return In(i18n.Locale()).ReadingNextTurn() }
-
-// ReadingNextTurn says "Next turn"
-// in the language of msgs.
-func (msgs Messages) ReadingNextTurn() string {
-	return Catalog.Format(msgs.locale, "readingNextTurn", nil)
 }
 
 // ReadingAgain says "Ask again"

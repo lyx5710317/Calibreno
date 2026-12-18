@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -74,14 +75,14 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 	}
 	shot(t, v, "followup-preview")
 	click(locales.ReadingSend())
-	if r.tools.item.ID != id || r.tools.turn != 1 || len(r.tools.thread.Turns) != 2 {
+	if r.tools.item.ID != id || len(r.tools.thread.Turns) != 2 {
 		t.Fatal("lost turns")
 	}
 	shot(t, v, "followup")
 	v.Scroll(900, 360, 0, 600)
 	v.Frame()
 	shot(t, v, "table")
-	click(locales.ReadingSaveNote())
+	click(locales.ReadingSaveNote() + " · 2")
 	v.Scroll(900, 360, 0, -600)
 	v.Frame()
 	click(locales.ReadingNewChat())
@@ -94,7 +95,7 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 	}
 	shot(t, v, "history")
 	click("找出关键词")
-	click(locales.ReadingPrevTurn())
+
 	if !v.HasText("首次解释 [1]") {
 		t.Fatal("could not browse past reply", v.Texts())
 	}
@@ -110,7 +111,7 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 	v.Frame()
 	click(locales.ReadingNotes())
 	click("用表格解释")
-	if !r.tools.isNote || !strings.Contains(r.tools.answer.Text, "同一语境") || calls.Load() != 2 {
+	if r.tools.note == nil || !strings.Contains(r.tools.note.Turns[0].Answer, "同一语境") || calls.Load() != 2 {
 		t.Fatal("lost offline note")
 	}
 	v.Scroll(900, 360, 0, 600)
@@ -189,7 +190,7 @@ func TestAssistantChapterReviewAndPrivacy(t *testing.T) {
 	if err != nil || len(items) != 0 {
 		t.Fatal("private session persisted")
 	}
-	click(locales.ReadingAgain())
+	click(locales.ReadingAgain() + " · 2")
 	click(locales.ReadingPreview())
 	if len(r.tools.preview.request.Preview().Sources) != 2 {
 		t.Fatal("lost citations on retry")
@@ -202,18 +203,19 @@ func TestAssistantChapterReviewAndPrivacy(t *testing.T) {
 }
 
 func TestAssistantSavedThreadValidation(t *testing.T) {
-	var thread assistantThread
-	_ = json.Unmarshal([]byte(`{"Sources":[],"Turns":[{}]}`), &thread)
-	if thread.valid() {
-		t.Fatal("invalid saved thread")
+	legacy := `{"Sources":[{"Chapter":"A","Locator":"epubcfi(/6/2)","Text":"hello"}],"Turns":[{"mode":"ask","question":"Q","answer":"A [1]"},{"mode":"ask","question":"Q2","answer":"A2 [1]"}]}`
+	thread, ok := decodeThread([]byte(legacy))
+	if !ok || thread.Turns[1].Sources[0].Text != "hello" {
+		t.Fatal("cannot open old citations")
 	}
-	legacy := `{"Sources":[{"Chapter":"A","Locator":"epubcfi(/6/2)","Text":"hello"}],"Turns":[{"mode":"ask","question":"Q","answer":"A [1]"}]}`
-	if err := json.Unmarshal([]byte(legacy), &thread); err != nil || !thread.valid() {
-		t.Fatalf("cannot reopen old thread: %v", err)
+	data, _ := json.Marshal(thread)
+	if _, ok := decodeThread(data); !ok {
+		t.Fatal("upgraded thread rejected")
 	}
-	thread.Sources[0].Locator = "https://example.org"
-	if thread.valid() {
-		t.Fatal("accepted external citation in a saved thread")
+	for _, bad := range []string{`{"Sources":[],"Turns":[{}]}`, strings.Replace(legacy, "epubcfi(/6/2)", "https://example.org", 1), strings.Replace(string(data), `"Version":2`, `"Version":99`, 1)} {
+		if _, ok := decodeThread([]byte(bad)); ok {
+			t.Fatal("invalid saved thread")
+		}
 	}
 }
 
@@ -227,10 +229,11 @@ func TestAssistantNarrowAndEnglish(t *testing.T) {
 	view.Frame()
 	shot(t, view, "narrow-en")
 	r.tools.question = ""
-	r.tools.thread = assistantThread{Sources: []readingai.Fragment{r.tools.source.Fragment}, Turns: []readingai.Exchange{{Mode: readingai.Explain, Answer: "## Test\n\nA detail [1]."}}}
-	r.tools.showTurn(0)
+	r.tools.addReply(readingai.Preview{Mode: readingai.Explain}, readingai.Answer{Text: "## Test\n\nA detail [1].", Context: []readingai.Fragment{r.tools.source.Fragment}})
 	view.Frame()
 	shot(t, view, "narrow-answer")
+	r.tools.scroll.Y = 0
+	view.Frame()
 	clickBatch(t, view, "【1】")
 	select {
 	case command := <-r.commands:
@@ -250,7 +253,7 @@ func TestAssistantFailedAndLateAnswers(t *testing.T) {
 	r.readPassage(false, 0)
 	r.reviewQuestion()
 	r.sendQuestion()
-	if !r.tools.bad || r.tools.streaming != "" || r.tools.answer.Text != "" || len(r.tools.thread.Turns) != 0 {
+	if !r.tools.bad || r.tools.streaming != "" || len(r.tools.thread.Turns) != 0 {
 		t.Fatal("partial reply was retained")
 	}
 	job := r.startTool()
@@ -260,5 +263,212 @@ func TestAssistantFailedAndLateAnswers(t *testing.T) {
 	rows, err := r.a.readers.store.ListItems(t.Context(), r.session.PositionKey(), readingstate.Conversation)
 	if err != nil || len(rows) > 0 {
 		t.Fatal("saved a partial answer")
+	}
+}
+
+func TestAssistantThreeTurnsChangeSelection(t *testing.T) {
+	var calls atomic.Int32
+	r, v := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		data, _ := io.ReadAll(req.Body)
+		body := string(data)
+		n := calls.Add(1)
+		if strings.Contains(body, "epubcfi") || (n > 1 && (strings.Contains(body, "第一段") || strings.Contains(body, "答复1"))) {
+			t.Error("locator or other passage sent")
+		}
+		if n == 3 && !strings.Contains(body, "答复2") {
+			t.Error("same passage history missing")
+		}
+		fmt.Fprintf(w, `{"choices":[{"message":{"content":"答复%d [1]"}}]}`, n)
+	})
+	click := func(label string) { t.Helper(); clickBatch(t, v, label) }
+	r.hideTools()
+	r.evaluate = func(_ context.Context, script string) (any, error) {
+		switch script {
+		case "globalThis.calibrenoReader?.takeSelection(11)":
+			return `{"chapter":"甲","locator":"epubcfi(/6/2)","part":0,"parts":1,"text":"第一段"}`, nil
+		case "globalThis.calibrenoReader?.takeSelection(12)":
+			return `{"chapter":"乙","locator":"epubcfi(/6/4)","part":0,"parts":1,"text":"第二段"}`, nil
+		}
+		t.Fatalf("unexpected bridge call %s", script)
+		return nil, nil
+	}
+	r.askSelection(11)
+	v.Frame()
+	v.Type("第一问")
+	v.Frame()
+	if r.tools.question != "第一问" || r.tools.source.Text != "第一段" || calls.Load() != 0 {
+		t.Fatalf("one-click draft %q %q", r.tools.question, r.tools.source.Text)
+	}
+	click(locales.ReadingPreview())
+	click(locales.ReadingSend())
+	r.tools.question = "第二问"
+	r.askSelection(12)
+	v.Frame()
+	if r.tools.question != "第二问" || len(r.tools.thread.Turns) != 1 {
+		t.Fatal("replacement lost draft or history")
+	}
+	click(locales.ReadingPreview())
+	if !v.HasText(locales.ReadingScopeChanged()) || len(r.tools.preview.request.Preview().History) != 0 {
+		t.Fatal("new selection did not reset request history")
+	}
+	click(locales.ReadingSend())
+	r.tools.question = "第三问"
+	v.Frame()
+	click(locales.ReadingPreview())
+	click(locales.ReadingReviewDetails())
+	if calls.Load() != 2 || len(r.tools.preview.request.Preview().History) != 1 || !v.HasText(locales.ReadingHistorySent()) {
+		t.Fatal("expanded confirmation sent the draft or lost history")
+	}
+	click(locales.ReadingSend())
+	if len(r.tools.thread.Turns) != 3 || calls.Load() != 3 {
+		t.Fatalf("turns or calls: %d %d", len(r.tools.thread.Turns), calls.Load())
+	}
+	v.SetSize(1180, 1050)
+	v.SetDark(true)
+	v.Frame()
+	shot(t, v, "three-turns-dark")
+	for n := 1; n <= 3; n++ {
+		if !v.HasText(fmt.Sprintf("答复%d [1]", n)) {
+			t.Fatalf("missing reply %d", n)
+		}
+	}
+	current := r.tools.item
+	r.tools.resetAssistant()
+	r.browseAssistant(readingstate.Conversation)
+	r.openAssistantItem(current)
+	v.Frame()
+	if len(r.tools.thread.Turns) != 3 || r.tools.source.Text != "第二段" {
+		t.Fatal("restore lost last material")
+	}
+	r.tools.scroll.Y = 0
+	v.Frame()
+	click("【1】")
+	select {
+	case cmd := <-r.commands:
+		if !strings.Contains(cmd, `visitCitation("epubcfi(/6/2)")`) {
+			t.Fatal(cmd)
+		}
+	default:
+		t.Fatal("first citation not navigable")
+	}
+	for i, locator := range []string{"epubcfi(/6/2)", "epubcfi(/6/4)", "epubcfi(/6/4)"} {
+		if r.tools.thread.Turns[i].Sources[0].Locator != locator {
+			t.Fatal("citation rebound", i)
+		}
+	}
+	r.saveAssistantItem(readingstate.Note, 0)
+	r.tools.question = "待发问题"
+	r.browseAssistant(readingstate.Note)
+	if len(r.tools.entries) != 1 {
+		t.Fatal("missing note")
+	}
+	r.openAssistantItem(r.tools.entries[0])
+	v.Frame()
+	if r.tools.note == nil || r.tools.note.Turns[0].Sources[0].Text != "第一段" {
+		t.Fatal("note used latest sources")
+	}
+	click(locales.ReadingBack())
+	click(locales.ReadingBack())
+	if r.tools.question != "待发问题" || r.tools.source.Text != "第二段" || r.tools.scroll.Y != 0 {
+		t.Fatal("browsing a note lost the draft or scroll position")
+	}
+	click(locales.ReadingDetach())
+	if r.tools.source.Locator != "" || len(r.tools.thread.Turns) != 3 || r.tools.question != "待发问题" {
+		t.Fatal("removing the excerpt changed history")
+	}
+	r.reviewQuestion()
+	r.sendQuestion()
+	if calls.Load() != 3 {
+		t.Fatal("missing source sent")
+	}
+}
+
+func TestAssistantOfflineDraftAndCollapse(t *testing.T) {
+	r, v := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") })
+	conf := r.a.settings.Assistant
+	r.a.settings.Assistant = settings.ReadingService{}
+	v.Frame()
+	v.Type("离线问题")
+	v.Frame()
+	if r.tools.question != "离线问题" || !v.HasText(locales.ReadingConnect()) {
+		t.Fatal("cannot draft before setup", r.tools.question)
+	}
+	r.readPassage(false, 0)
+	r.a.settings.Assistant = conf
+	r.a.refreshReaderTools(sectionAI)
+	v.Frame()
+	r.reviewQuestion()
+	if r.tools.preview == nil || r.tools.preview.request.Preview().Question != "离线问题" {
+		t.Fatal("setup lost draft")
+	}
+	r.hideTools()
+	r.hideTools() // opening contents while collapsed should keep the draft
+	if r.tools.preview != nil || r.tools.panel != 0 {
+		t.Fatal("collapsed panel retained a confirmation")
+	}
+	r.toggleTools(sectionAI)
+	r.toggleTools(sectionDAV)
+	v.Frame()
+	r.toggleTools(sectionAI)
+	v.Frame()
+	if r.tools.question != "离线问题" || r.tools.source.Text == "" {
+		t.Fatal("panel switch lost draft")
+	}
+	r.reviewQuestion()
+	r.a.settings.Assistant.Model = "new"
+	r.a.refreshReaderTools(sectionAI)
+	r.sendQuestion()
+	if r.tools.preview != nil || r.tools.question != "离线问题" {
+		t.Fatal("reauthorization required")
+	}
+	job := r.startTool()
+	r.hideTools()
+	v.Frame()
+	if job.ctx.Err() != nil || !v.HasText(locales.ReadingStop()) {
+		t.Fatal("hiding stopped work or hid stop")
+	}
+	clickBatch(t, v, locales.ReadingStop())
+	if job.ctx.Err() == nil {
+		t.Fatal("stop ignored")
+	}
+	r.stopWatching()
+	if r.parked != nil || r.tools.question != "" || r.tools.source.Text != "" {
+		t.Fatal("closed reader retained draft")
+	}
+}
+
+func TestAssistantFailedReplacementAndCancellation(t *testing.T) {
+	r, _ := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") })
+	r.readPassage(false, 0)
+	r.tools.question = "pending"
+	r.reviewQuestion()
+	if r.tools.preview == nil {
+		t.Fatal("first draft")
+	}
+	r.evaluate = func(context.Context, string) (any, error) { return "null", nil }
+	r.askSelection(9)
+	r.sendQuestion()
+	if !r.tools.bad || r.tools.preview != nil || r.tools.question != "pending" || r.tools.source.Locator != "" {
+		t.Fatal("invalid selection left stale content")
+	}
+	var work func()
+	r.a.run = func(fn func()) { work = fn }
+	r.askSelection(10)
+	r.stopAssistant()
+	work()
+	if r.tools.source.Locator != "" || r.tools.question != "pending" {
+		t.Fatal("cancelled selection changed the draft")
+	}
+}
+
+func TestAssistantReadingEarlierTurnDoesNotJump(t *testing.T) {
+	var data readerTools
+	data.resetAssistant()
+	answer := readingai.Answer{Text: "first", Context: []readingai.Fragment{{Locator: "epubcfi(/6/2)", Text: "selected"}}}
+	data.addReply(readingai.Preview{Mode: readingai.Explain}, answer)
+	data.scroll.Y, data.scroll.MaxY = 17, 180
+	data.addReply(readingai.Preview{Mode: readingai.Ask, Question: "next"}, answer)
+	if data.scroll.Y != 17 {
+		t.Fatal("final answer moved a reader reviewing history")
 	}
 }

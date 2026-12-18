@@ -3,8 +3,12 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"math"
+	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/readingai"
@@ -12,11 +16,71 @@ import (
 	"dalibre/internal/readingtext"
 )
 
-// Only this structure is persisted for a chat or note. A chapter batch
-// retains its summaries and original CFIs, never the entire chapter.
-type assistantThread struct {
+// Keep citation maps local. Only Exchange enters a follow-up request.
+// Chapter batches retain the summaries with their original CFIs.
+type assistantTurn struct {
+	readingai.Exchange
 	Sources []readingtext.Fragment
-	Turns   []readingai.Exchange
+}
+
+type assistantThread struct {
+	Version int
+	Turns   []assistantTurn
+}
+
+const threadVersion = 2
+
+// Older threads shared a single citation map. Expand it in memory without
+// rewriting the database. Never interpret newer records as editable threads.
+func decodeThread(data []byte) (assistantThread, bool) {
+	var wire struct {
+		assistantThread
+		Sources []readingtext.Fragment
+	}
+	if json.Unmarshal(data, &wire) != nil {
+		return assistantThread{}, false
+	}
+	switch wire.Version {
+	case 0:
+		for i := range wire.Turns {
+			if wire.Turns[i].Sources != nil {
+				return assistantThread{}, false
+			}
+			wire.Turns[i].Sources = wire.Sources
+		}
+		wire.Version = threadVersion
+	case threadVersion:
+		if wire.Sources != nil {
+			return assistantThread{}, false
+		}
+	default:
+		return assistantThread{}, false
+	}
+	for _, turn := range wire.Turns {
+		if len(turn.Sources) == 0 || len(turn.Sources) > readingai.MaxParts || strings.TrimSpace(turn.Answer) == "" {
+			return assistantThread{}, false
+		}
+		for _, source := range turn.Sources {
+			if !source.Valid() {
+				return assistantThread{}, false
+			}
+		}
+	}
+	return wire.assistantThread, len(wire.Turns) > 0
+}
+
+// The provider's history contract is scoped to the same material. Changing
+// an excerpt starts a new context without removing previous replies on screen.
+func (th assistantThread) history(sources []readingtext.Fragment) []readingai.Exchange {
+	start := len(th.Turns)
+	for start > 0 && len(th.Turns)-start < readingai.MaxTurns && slices.Equal(th.Turns[start-1].Sources, sources) {
+		start--
+	}
+	var recent []readingai.Exchange
+	for _, turn := range th.Turns[start:] {
+		recent = append(recent, turn.Exchange)
+	}
+	return recent
 }
 
 type assistantState struct {
@@ -30,12 +94,17 @@ type assistantState struct {
 	reviewIndex         int
 	streaming, progress string
 
-	keep   bool
-	thread assistantThread
-	item   readingstate.Item
-	turn   int
-	answer readingai.Answer
-	isNote bool
+	keep          bool
+	thread        assistantThread
+	item          readingstate.Item
+	digest        []readingtext.Fragment
+	note          *assistantThread
+	scroll        ui.ScrollState
+	focusQuestion bool
+	expanded      bool
+	reviewDetails bool
+	showModes     bool
+	explicitMode  bool
 
 	shelf    readingstate.ItemKind
 	entries  []readingstate.Item
@@ -48,22 +117,40 @@ func (t *readerTools) resetAssistant() {
 	t.message, t.bad = "", false
 }
 
-func (t *readerTools) showTurn(index int) {
-	t.parts, t.allParts = nil, false
-	t.source = readingtext.Passage{Fragment: t.thread.Sources[0], Parts: 1}
-	t.turn = index
-	t.answer = readingai.ResolveAnswer(t.thread.Turns[index].Answer, t.thread.Sources)
+func (t *readerTools) clearMaterial() {
+	t.source = readingtext.Passage{}
+	t.parts, t.digest, t.preview = nil, nil, nil
+	t.chapter, t.allParts, t.expanded, t.showModes = false, false, false, false
+	t.message, t.bad = "", false
+	t.mode = readingai.Ask
+	t.explicitMode = false
 }
 
-func (t *readerTools) restartQuestion() {
-	current := t.thread.Turns[t.turn]
-	sources := t.thread.Sources
-	t.resetAssistant()
+func (t *readerTools) setSources(sources []readingtext.Fragment) {
+	t.clearMaterial()
 	t.source = readingtext.Passage{Fragment: sources[0], Parts: 1}
-	t.mode, t.question = current.Mode, current.Question
-	// Keep the same digest and numbering when re-asking about a long chapter.
 	if len(sources) > 1 {
-		t.thread.Sources = sources
+		t.digest = sources
+	}
+}
+
+func (t *readerTools) restartQuestion(index int) {
+	current := t.thread.Turns[index]
+	t.setSources(current.Sources)
+	t.mode, t.question = current.Mode, current.Question
+	t.explicitMode = true
+	t.focusQuestion = true
+	t.scroll.Y = math.MaxFloat32
+}
+
+func (t *readerTools) addReply(v readingai.Preview, result readingai.Answer) {
+	turn := assistantTurn{Exchange: readingai.Exchange{Mode: v.Mode, Question: v.Question, Answer: result.Text}, Sources: slices.Clone(result.Context)}
+	t.thread.Version = threadVersion
+	t.thread.Turns = append(t.thread.Turns, turn)
+	t.setSources(turn.Sources)
+	t.question = ""
+	if len(t.thread.Turns) == 1 || t.scroll.Y >= t.scroll.MaxY-1 {
+		t.scroll.Y = math.MaxFloat32
 	}
 }
 
@@ -75,7 +162,7 @@ func shortAssistantTitle(text string) string {
 	return text
 }
 
-func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
+func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind, index int) {
 	t := &r.tools
 	if t.cancel != nil {
 		return
@@ -96,14 +183,17 @@ func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
 		}
 		thread := t.thread
 		if kind == readingstate.Note {
-			thread.Turns = []readingai.Exchange{thread.Turns[t.turn]}
+			if index < 0 || index >= len(thread.Turns) {
+				return
+			}
+			thread.Turns = []assistantTurn{thread.Turns[index]}
 		} else {
 			item = t.item
 		}
 		first := thread.Turns[0]
 		item.Title = shortAssistantTitle(first.Question)
 		if item.Title == "" {
-			item.Title = shortAssistantTitle(assistantMode(first.Mode) + " · " + thread.Sources[0].Text)
+			item.Title = shortAssistantTitle(assistantMode(first.Mode) + " · " + first.Sources[0].Text)
 		}
 		payload = thread
 	default:
@@ -112,6 +202,7 @@ func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
 	store := r.a.readers.store
 	job := r.startTool()
 	t.saving = true
+	// The payload holds only immutable completed turns or a prompt string.
 	r.a.run(func() {
 		data, err := json.Marshal(payload)
 		var saved readingstate.Item
@@ -171,23 +262,6 @@ func (r *bookReader) removeAssistant(item readingstate.Item) {
 	})
 }
 
-func (th assistantThread) valid() bool {
-	if len(th.Turns) == 0 || len(th.Sources) == 0 || len(th.Sources) > readingai.MaxParts {
-		return false
-	}
-	for _, s := range th.Sources {
-		if !s.Valid() {
-			return false
-		}
-	}
-	for _, turn := range th.Turns {
-		if strings.TrimSpace(turn.Answer) == "" {
-			return false
-		}
-	}
-	return true
-}
-
 func (r *bookReader) openAssistantItem(item readingstate.Item) {
 	kind := r.tools.shelf
 	store := r.a.readers.store
@@ -199,8 +273,8 @@ func (r *bookReader) openAssistantItem(item readingstate.Item) {
 		ok := err == nil
 		if kind == readingstate.Prompt {
 			ok = ok && json.Unmarshal(data, &prompt) == nil && strings.TrimSpace(prompt) != ""
-		} else {
-			ok = ok && json.Unmarshal(data, &thread) == nil && thread.valid()
+		} else if ok {
+			thread, ok = decodeThread(data)
 		}
 		job.post(true, func(t *readerTools) {
 			if !ok {
@@ -208,17 +282,21 @@ func (r *bookReader) openAssistantItem(item readingstate.Item) {
 				return
 			}
 			if kind == readingstate.Prompt {
-				t.question = prompt
+				t.question, t.focusQuestion = prompt, true
 				if !t.allParts {
 					t.mode = readingai.Ask
 				}
 				t.shelf, t.entries, t.removing = "", nil, ""
 				return
 			}
+			if kind == readingstate.Note {
+				t.note = &thread
+				return
+			}
 			t.resetAssistant()
-			t.item, t.thread, t.isNote = item, thread, kind == readingstate.Note
-			t.mode = readingai.Ask
-			t.showTurn(len(thread.Turns) - 1)
+			t.item, t.thread = item, thread
+			t.setSources(thread.Turns[len(thread.Turns)-1].Sources)
+			t.scroll.Y = math.MaxFloat32
 		})
 	})
 }
