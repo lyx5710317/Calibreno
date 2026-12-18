@@ -64,6 +64,6 @@
 
 - [阅读器桥接](../internal/readerengine/assets/reader-passage.js) 在显式调用时读取选区。增加「问 AI」入口时应在焦点离开正文前取得选文与定位，不能把正文加入常规轮询。
 - [会话结构](../internal/app/reader_conversations.go) 当前整段会话共用一组来源。改成各轮绑定不可变的来源编号与定位，可复用相同片段以减少重复存储。旧对话按原有来源读取，旧笔记保持可用。
-- [阅读器任务](../internal/app/reader_tools.go) 当前会在重新取文时重置状态。拆开更新草稿、切换对话和销毁阅读窗口，保留会话校验、停止请求和拒绝迟到结果的逻辑。
+- [助手请求](../internal/app/reader_assistant.go) 当前会在重新取文时重置状态。拆开更新草稿、切换对话和销毁阅读窗口，保留会话校验、停止请求和拒绝迟到结果的逻辑。
 - [提问侧栏](../internal/app/view_reader_assistant.go) 和 [历史与回答](../internal/app/view_reader_conversations.go) 改为同一对话区域。沿用已有 Markdown、引用定位、模型设置、凭据库、分段摘要和本地存储。
 - 优先在 [Calibreno 设计文件](https://www.figma.com/design/0trjwCnFvsrLybQSvRATvd/calibreno?node-id=2-7) 中按现有组件核对选文浮条、无选文状态、连续问答、发送确认和窄窗口表现。交互确认后再进入开发。

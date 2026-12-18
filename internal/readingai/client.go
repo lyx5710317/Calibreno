@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"dalibre/internal/readingservice"
+	"dalibre/internal/readingtext"
 )
 
 type Mode string
@@ -27,7 +28,7 @@ const (
 	Translate   Mode = "translate"
 	CloseRead   Mode = "close_read"
 	KeyPoints   Mode = "key_points"
-	MaxText          = 8000
+	MaxText          = readingtext.MaxText
 	MaxQuestion      = 2000
 )
 
@@ -81,9 +82,8 @@ func (c *Client) Check(ctx context.Context) error {
 
 var ErrModel = errors.New("configured model is not advertised by the service")
 
-type Fragment struct {
-	Chapter, Locator, Text string
-}
+type Fragment = readingtext.Fragment
+
 type Source struct {
 	ID   int    `json:"id"`
 	Text string `json:"text"`

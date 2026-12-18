@@ -267,7 +267,7 @@ func TestWeReadBookWithoutEPUBOpensConversion(t *testing.T) {
 		t.Skip("format conversion uses the Windows x64 runtime")
 	}
 	a := newTestApp(t)
-	a.conversionHome = t.TempDir()
+	a.conversionHome, a.conversionEngine = t.TempDir(), mockConversionEngine(t)
 	const title = "Convert to send"
 	source := filepath.Join(t.TempDir(), "source.mobi")
 	if err := os.WriteFile(source, []byte("placeholder"), 0o600); err != nil {

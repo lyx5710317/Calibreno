@@ -36,6 +36,23 @@ func (a *App) canShareAssistant() bool {
 	return d.Enabled && !d.UsePDFAPI && !a.readers.ai.session.Enabled
 }
 
+func isModelUnavailable(err error) bool {
+	return errors.Is(err, readingai.ErrModel)
+}
+
+func assistantError(err error) string {
+	switch {
+	case errors.Is(err, errSharedPDFKey):
+		return locales.AiPDFKeyMissing()
+	case isModelUnavailable(err):
+		return locales.ReadingErrorModel()
+	case errors.Is(err, readingai.ErrInput):
+		return locales.ReadingLimits()
+	default:
+		return readingError(err)
+	}
+}
+
 func (s serviceAccess) checkModel(ctx context.Context) error {
 	ep, key, err := s.credentials()
 	if err != nil {

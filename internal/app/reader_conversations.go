@@ -9,19 +9,20 @@ import (
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/readingai"
 	"dalibre/internal/readingstate"
+	"dalibre/internal/readingtext"
 )
 
 // Only this structure is persisted for a chat or note. A chapter batch
 // retains its summaries and original CFIs, never the entire chapter.
 type assistantThread struct {
-	Sources []readingai.Fragment
+	Sources []readingtext.Fragment
 	Turns   []readingai.Exchange
 }
 
 type assistantState struct {
-	source              passage
+	source              readingtext.Passage
 	chapter             bool
-	parts               []passage
+	parts               []readingtext.Passage
 	allParts            bool
 	question            string
 	mode                readingai.Mode
@@ -47,43 +48,9 @@ func (t *readerTools) resetAssistant() {
 	t.message, t.bad = "", false
 }
 
-func decodePassages(raw string, part int) ([]passage, bool) {
-	if raw == "" || len(raw) > 2<<20 {
-		return nil, false
-	}
-	var parts []passage
-	if part == -1 {
-		if strings.HasPrefix(raw, "{") {
-			var problem struct{ TooLong bool }
-			_ = json.Unmarshal([]byte(raw), &problem)
-			return nil, problem.TooLong
-		}
-		if json.Unmarshal([]byte(raw), &parts) != nil || len(parts) > readingai.MaxParts {
-			return nil, false
-		}
-	} else {
-		var p passage
-		if json.Unmarshal([]byte(raw), &p) != nil || p.Part != part || p.Parts <= part {
-			return nil, false
-		}
-		parts = []passage{p}
-	}
-	for i, p := range parts {
-		if (part == -1 && (p.Part != i || p.Parts != len(parts))) || !validSource(p.Fragment) {
-			return nil, false
-		}
-	}
-	return parts, false
-}
-
-func validSource(f readingai.Fragment) bool {
-	return strings.HasPrefix(f.Locator, "epubcfi(") && strings.HasSuffix(f.Locator, ")") &&
-		strings.TrimSpace(f.Text) != "" && utf8.RuneCountInString(f.Text) <= readingai.MaxText
-}
-
 func (t *readerTools) showTurn(index int) {
 	t.parts, t.allParts = nil, false
-	t.source = passage{Fragment: t.thread.Sources[0], Parts: 1}
+	t.source = readingtext.Passage{Fragment: t.thread.Sources[0], Parts: 1}
 	t.turn = index
 	t.answer = readingai.ResolveAnswer(t.thread.Turns[index].Answer, t.thread.Sources)
 }
@@ -92,7 +59,7 @@ func (t *readerTools) restartQuestion() {
 	current := t.thread.Turns[t.turn]
 	sources := t.thread.Sources
 	t.resetAssistant()
-	t.source = passage{Fragment: sources[0], Parts: 1}
+	t.source = readingtext.Passage{Fragment: sources[0], Parts: 1}
 	t.mode, t.question = current.Mode, current.Question
 	// Keep the same digest and numbering when re-asking about a long chapter.
 	if len(sources) > 1 {
@@ -209,7 +176,7 @@ func (th assistantThread) valid() bool {
 		return false
 	}
 	for _, s := range th.Sources {
-		if !validSource(s) {
+		if !s.Valid() {
 			return false
 		}
 	}

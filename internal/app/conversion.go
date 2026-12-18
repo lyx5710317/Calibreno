@@ -22,8 +22,9 @@ import (
 )
 
 type conversionSession struct {
-	form conversionDialogState
-	pdf  pdfReviewState
+	routes bookconvert.Capabilities // keep target indexes stable while the dialog is open
+	form   conversionDialogState
+	pdf    pdfReviewState
 
 	lib    *calibre.Library
 	book   int64
@@ -48,19 +49,45 @@ type conversionSession struct {
 	retryInputDigest                            string
 }
 
-func (a *App) conversionEnabled() bool {
-	return bookconvert.Supported() && a.conversionHome != ""
+// Cache only for UI rendering. Refresh on explicit actions and check again
+// in the engine before executing, including for CLI and MCP clients.
+type conversionProbe struct {
+	engine bookconvert.Engine
+	routes bookconvert.Capabilities
 }
 
-func conversionSources(formats []string) []string {
+func (a *App) refreshConversionRoutes() bookconvert.Capabilities {
+	if a.conversionHome == "" {
+		return bookconvert.Capabilities{}
+	}
+	routes := a.conversionEngine.Capabilities()
+	a.conversionProbe = &conversionProbe{engine: a.conversionEngine, routes: routes}
+	return routes
+}
+
+func (a *App) conversionRoutes() bookconvert.Capabilities {
+	if a.conversionHome == "" {
+		return bookconvert.Capabilities{}
+	}
+	if a.conversionProbe == nil || a.conversionProbe.engine != a.conversionEngine {
+		return a.refreshConversionRoutes()
+	}
+	return a.conversionProbe.routes
+}
+
+func (a *App) conversionEnabled() bool {
+	return a.conversionRoutes().Available()
+}
+
+func conversionSources(formats []string, routes bookconvert.Capabilities) []string {
 	return slices.DeleteFunc(slices.Clone(formats), func(format string) bool {
-		return len(bookconvert.OutputFormats(format)) == 0
+		return len(routes.OutputFormats(format)) == 0
 	})
 }
 
 func (a *App) conversionMenuItem(m *ui.Menu, b *calibre.Book, source string) {
-	if !a.conversionEnabled() || source != "" && len(bookconvert.OutputFormats(source)) == 0 ||
-		len(conversionSources(b.Formats)) == 0 {
+	sources := conversionSources(b.Formats, a.conversionRoutes())
+	if len(sources) == 0 || source != "" && !slices.Contains(sources, source) {
 		return
 	}
 	if m.Item(locales.ConversionTitle()).Icon(icons.Menu(icons.Replace)).Disabled(a.busy != "").Chosen() {
@@ -69,15 +96,16 @@ func (a *App) conversionMenuItem(m *ui.Menu, b *calibre.Book, source string) {
 }
 
 func (a *App) openBookConversion(b *calibre.Book, preferred string) {
-	if !a.conversionEnabled() || a.busy != "" || a.lib == nil || a.loading {
+	if a.busy != "" || a.lib == nil || a.loading {
 		return
 	}
-	sources := conversionSources(b.Formats)
-	if len(sources) == 0 {
+	routes := a.refreshConversionRoutes()
+	sources := conversionSources(b.Formats, routes)
+	if len(sources) == 0 || preferred != "" && !slices.Contains(sources, preferred) {
 		return
 	}
 	s := &conversionSession{
-		lib: a.lib, book: b.ID,
+		routes: routes, lib: a.lib, book: b.ID,
 		form: conversionDialogState{open: true, title: b.Title, sources: sources, formats: slices.Clone(b.Formats),
 			source: max(0, slices.Index(sources, preferred)), isBook: true, pages: "1"},
 	}
@@ -85,12 +113,16 @@ func (a *App) openBookConversion(b *calibre.Book, preferred string) {
 }
 
 func (a *App) chooseLocalConversion() {
-	if !a.conversionEnabled() || a.busy != "" || a.anyDialog() {
+	extensions := a.refreshConversionRoutes().Sources()
+	if len(extensions) == 0 || a.busy != "" || a.anyDialog() {
 		return
+	}
+	for i, format := range extensions {
+		extensions[i] = strings.ToLower(format)
 	}
 	options := mygo.OpenDialogOptions{
 		Parent: a.win, Title: locales.ConversionLocal(),
-		Filters: []mygo.FileFilter{{Name: locales.ConversionFiles(), Extensions: []string{"epub", "txt", "fb2", "pdf", "mobi", "azw3"}}},
+		Filters: []mygo.FileFilter{{Name: locales.ConversionFiles(), Extensions: extensions}},
 	}
 	a.run(func() {
 		files, err := mygo.Dialog.Open(options)
@@ -106,13 +138,14 @@ func (a *App) chooseLocalConversion() {
 
 func (a *App) openLocalConversion(file string) {
 	format := strings.ToUpper(strings.TrimPrefix(filepath.Ext(file), "."))
-	if len(bookconvert.OutputFormats(format)) == 0 {
+	routes := a.refreshConversionRoutes()
+	if len(routes.OutputFormats(format)) == 0 {
 		a.toastError(errors.New(locales.ConversionUnsupported()))
 		return
 	}
 	a.openConversion(&conversionSession{
-		local: file,
-		form:  conversionDialogState{open: true, title: filepath.Base(file), sources: []string{format}, pages: "1"},
+		routes: routes, local: file,
+		form: conversionDialogState{open: true, title: filepath.Base(file), sources: []string{format}, pages: "1"},
 	})
 }
 
@@ -273,7 +306,7 @@ func (a *App) conversionDialogs(c *ui.Context) {
 		model = req.PDFAI.Model
 	}
 	conversionDialog(c, &s.form, conversionDialogCallbacks{
-		busy: busy, progress: progress, targets: bookconvert.OutputFormats, cancelWork: a.busyStop,
+		busy: busy, progress: progress, targets: s.routes.OutputFormats, cancelWork: a.busyStop,
 		pdfAIModel: model, pdfAISaving: a.pdfAIEdit.saving,
 		configureAI: func() {
 			s.configuringAI = true
@@ -291,7 +324,7 @@ func (a *App) conversionDialogs(c *ui.Context) {
 }
 
 func (a *App) submitConversion(s *conversionSession) {
-	target := s.form.selectedTarget(bookconvert.OutputFormats)
+	target := s.form.selectedTarget(s.routes.OutputFormats)
 	if target == "" || s.running || s.picking || a.busy != "" {
 		return
 	}
@@ -356,7 +389,10 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 	if source == "PDF" && s.form.pdfAI && a.pdfAIEdit.saving {
 		return
 	}
-	if len(pages) > 0 && source != "PDF" || len(pages) == 0 && !slices.Contains(bookconvert.OutputFormats(source), target) {
+	// Only a page-recognition job may omit the target format.
+	pagesOnly := len(pages) > 0
+	if pagesOnly != (target == "") || !a.refreshConversionRoutes().Supports(source, target) {
+		a.conversionError(s, errors.New(locales.ConversionUnsupported()))
 		return
 	}
 	req, err := a.conversionPDFRequest(s, target)

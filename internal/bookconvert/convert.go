@@ -81,7 +81,8 @@ func (r Request) inputFormat() string {
 // Supported reports whether this build can run the packaged conversion engines.
 func Supported() bool { return runtime.GOOS == "windows" && runtime.GOARCH == "amd64" }
 
-// OutputFormats lists the available target formats for a source format.
+// OutputFormats lists the format pairs understood by request validation.
+// Use Engine.Capabilities for routes available on this machine.
 func OutputFormats(source string) []string {
 	switch source {
 	case "EPUB":
@@ -211,6 +212,9 @@ func (e Engine) Convert(ctx context.Context, req Request, progress io.Writer) (R
 			}
 			return Result{}, err
 		}
+	}
+	if !e.Capabilities().Supports(req.inputFormat(), format(output)) {
+		return Result{}, errors.New("the required conversion runtime is unavailable")
 	}
 	work, err := os.MkdirTemp("", "calibreno-convert-")
 	if err != nil {

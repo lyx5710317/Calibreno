@@ -23,9 +23,6 @@ import (
 
 var pluginTools = []string{"list_plugins", "create_plugin", "add_plugin", "reload_plugins", "test_plugin", "enable_plugin", "remove_plugin", "list_actions", "run_action"}
 
-// PluginDocs links the desktop plugin settings to the upstream SDK guide.
-const PluginDocs = "https://dalibre.randynamic.org/docs/plugins/"
-
 const pluginGuideURL = "https://github.com/lyx5710317/Calibreno/blob/main/docs/plugins/README.md"
 
 // How a plugin is, as PluginInfo.State says.

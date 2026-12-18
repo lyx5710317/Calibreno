@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 
 	"dalibre/cmd/dalibre/locales"
@@ -24,30 +22,13 @@ func (h mcpHost) ConversionOptions(ctx context.Context) (mcp.ConversionOptions, 
 	if a.conversionHome == "" {
 		return mcp.ConversionOptions{Reason: "The app's conversion storage is unavailable."}, nil
 	}
-	engine := a.conversionEngine
-	folder := engine.Directory
-	if folder == "" {
-		folder = bookconvert.DefaultDirectory()
-	}
-	bundled := folder != "" &&
-		runtimeFilePresent(folder, "electron", "electron.exe") &&
-		runtimeFilePresent(folder, "engine", "main.js")
-	pdf := bundled && runtimeFilePresent(folder, "pdf-ocr", "pdf-ocr.exe")
-	kindle := bundled && runtimeFilePresent(folder, "kindle-runtime", "mobitool.exe")
+	caps := a.conversionEngine.Capabilities()
 	options := mcp.ConversionOptions{Routes: map[string][]string{}}
-	for _, source := range []string{"EPUB", "TXT", "FB2", "PDF", "MOBI", "AZW3"} {
-		for _, target := range bookconvert.OutputFormats(source) {
-			switch {
-			case source == target:
-				continue // A library entry already has this format.
-			case target == "AZW3":
-				if engine.KindleCache == "" {
-					continue
-				}
-			case !bundled, source == "PDF" && !pdf, (source == "MOBI" || source == "AZW3") && !kindle:
-				continue
+	for _, source := range caps.Sources() {
+		for _, target := range caps.OutputFormats(source) {
+			if source != target { // Library entries already have the source format.
+				options.Routes[source] = append(options.Routes[source], target)
 			}
-			options.Routes[source] = append(options.Routes[source], target)
 		}
 	}
 	options.Available = len(options.Routes) > 0
@@ -55,11 +36,6 @@ func (h mcpHost) ConversionOptions(ctx context.Context) (mcp.ConversionOptions, 
 		options.Reason = "The native conversion runtime is missing."
 	}
 	return options, nil
-}
-
-func runtimeFilePresent(folder, subfolder, name string) bool {
-	info, err := os.Stat(filepath.Join(folder, subfolder, name))
-	return err == nil && info.Mode().IsRegular() && info.Size() > 0
 }
 
 // ConvertBook reserves the desktop conversion slot to serialize native jobs

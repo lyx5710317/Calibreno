@@ -335,9 +335,9 @@ func libraryFormatPaths(lib *calibre.Library, book *calibre.Book, format string)
 	return "", "", fmt.Errorf("%s %s: %w", book.Title, format, os.ErrNotExist)
 }
 
-func sourceForWeRead(formats []string) string {
+func sourceForWeRead(formats []string, routes bookconvert.Capabilities) string {
 	for _, source := range []string{"FB2", "TXT", "AZW3", "MOBI", "PDF"} {
-		if slices.Contains(formats, source) && slices.Contains(bookconvert.OutputFormats(source), "EPUB") {
+		if slices.Contains(formats, source) && routes.Supports(source, "EPUB") {
 			return source
 		}
 	}

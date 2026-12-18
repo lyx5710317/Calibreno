@@ -258,6 +258,7 @@ type App struct {
 	conversion       *conversionSession
 	conversionHome   string
 	conversionEngine bookconvert.Engine
+	conversionProbe  *conversionProbe
 	editors          map[bookEditorKey]*bookEditor
 	readers          appReaders
 	searchFocus      ui.Handle

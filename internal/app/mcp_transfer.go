@@ -40,7 +40,7 @@ type mcpTransferDestination struct {
 
 func (h mcpHost) TransferTargets(ctx context.Context) ([]mcp.TransferTarget, error) {
 	var targets []mcp.TransferTarget
-	if !h.onMain(ctx, func() {
+	if !h.a.onMain(ctx, func() {
 		if ctx.Err() != nil {
 			return
 		}

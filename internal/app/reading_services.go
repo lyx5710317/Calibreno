@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"dalibre/cmd/dalibre/locales"
-	"dalibre/internal/readingai"
 	"dalibre/internal/readingservice"
 	"dalibre/internal/readingstate"
 	"dalibre/internal/readingsync"
@@ -161,7 +160,11 @@ func (a *App) probeReading(kind settingsSection) {
 			}
 			e.cancel = nil
 			if err != nil {
-				e.message = readingError(err)
+				if kind == sectionAI {
+					e.message = assistantError(err)
+				} else {
+					e.message = readingError(err)
+				}
 				return
 			}
 			e.verified = true
@@ -428,8 +431,6 @@ var errSharedPDFKey = errors.New("PDF credential unavailable")
 
 func readingError(err error) string {
 	switch {
-	case errors.Is(err, errSharedPDFKey):
-		return locales.AiPDFKeyMissing()
 	case errors.Is(err, readingservice.ErrEndpoint):
 		return locales.ReadingErrorURL()
 	case errors.Is(err, readingservice.Status(401)), errors.Is(err, readingservice.Status(403)):
@@ -440,10 +441,6 @@ func readingError(err error) string {
 		return locales.ReadingErrorSpace()
 	case errors.Is(err, context.DeadlineExceeded):
 		return locales.ReadingErrorTimeout()
-	case errors.Is(err, readingai.ErrModel):
-		return locales.ReadingErrorModel()
-	case errors.Is(err, readingai.ErrInput):
-		return locales.ReadingLimits()
 	case errors.Is(err, webdav.ErrConditional):
 		return locales.ReadingErrorWrite()
 	case errors.Is(err, readingstate.ErrSyncChanged), errors.Is(err, readingsync.ErrChanged), errors.Is(err, readingservice.Status(412)):

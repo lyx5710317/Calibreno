@@ -21,6 +21,9 @@ const (
 	MaxPackageFiles = 1000
 )
 
+// DocsURL links the desktop plugin settings to the upstream SDK guide.
+const DocsURL = "https://dalibre.randynamic.org/docs/plugins/"
+
 // PackageExt is the extension of a packaged plugin: a zip of its folder.
 const PackageExt = ".dalibre-plugin"
 

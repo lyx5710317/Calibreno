@@ -12,6 +12,7 @@ import (
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/calibre"
+	"dalibre/internal/taskhistory"
 )
 
 func TestDesktopConversionBookMenu(t *testing.T) {
@@ -20,6 +21,7 @@ func TestDesktopConversionBookMenu(t *testing.T) {
 	}
 	a := newTestApp(t)
 	a.conversionHome = t.TempDir()
+	a.conversionEngine = mockConversionEngine(t)
 	tt := ui.NewTester(a.View, 1440, 900)
 	tt.Frame()
 	if err := tt.RightClick("Dune"); err != nil {
@@ -108,9 +110,65 @@ func TestDesktopPDFConversionReviewAndResume(t *testing.T) {
 	}
 	reopened := New("")
 	reopened.run = func(fn func()) { fn() }
-	reopened.conversionHome = a.conversionHome
+	reopened.conversionHome, reopened.conversionEngine = a.conversionHome, engine
 	reopened.openLocalConversion(source)
 	if !reopened.conversion.form.reviewAvailable {
 		t.Fatal("the saved PDF workspace was not restored on reopening the file")
+	}
+}
+
+// Files for checking route availability only. Execution tests use the real bundle.
+func mockConversionEngine(t *testing.T) bookconvert.Engine {
+	t.Helper()
+	dir := t.TempDir()
+	for _, file := range []string{"engine/main.js", "electron/electron.exe", "kindle-runtime/mobitool.exe"} {
+		path := filepath.Join(dir, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("mock"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bookconvert.Engine{Directory: dir, KindleCache: t.TempDir()}
+}
+
+func TestConversionMissingWorkerBlocksRetryAndSubmit(t *testing.T) {
+	if !bookconvert.Supported() {
+		t.Skip("Windows x64 only")
+	}
+	a := newTestApp(t)
+	a.conversionHome, a.conversionEngine = t.TempDir(), mockConversionEngine(t)
+	input := writeTemp(t, "source.txt", "test")
+	a.openLocalConversion(input)
+	s := a.conversion
+	if s == nil || s.form.selectedTarget(s.routes.OutputFormats) != "EPUB" {
+		t.Fatal("TXT route missing")
+	}
+	job := taskhistory.Job{Kind: taskhistory.KindConversion, Library: taskhistory.LocalScope}
+	item := taskhistory.Item{Activity: &taskhistory.Activity{}, SourceFormat: "TXT", Format: "EPUB", State: taskhistory.Failed}
+	if !a.canRetryActivity(job, item) {
+		t.Fatal("available route missing from history")
+	}
+	if err := os.Remove(filepath.Join(a.conversionEngine.Directory, "engine", "main.js")); err != nil {
+		t.Fatal(err)
+	}
+	a.startConversion(s, "EPUB", filepath.Join(t.TempDir(), "x.epub"), nil)
+	if s.form.err == "" || s.running || s.taskID != "" || a.canRetryActivity(job, item) {
+		t.Fatal("missing worker accepted for retry or execution")
+	}
+	if !a.conversionEnabled() || a.conversionRoutes().Supports("TXT", "EPUB") || !a.conversionRoutes().Supports("EPUB", "AZW3") {
+		t.Fatal("standalone Kindle conversion should remain available")
+	}
+	if src := sourceForWeRead([]string{"MOBI", "TXT", "PDF"}, a.conversionRoutes()); src != "" {
+		t.Fatalf("unavailable WeRead source %s", src)
+	}
+	item.SourceFormat, item.Format = "EPUB", "AZW3"
+	if !a.canRetryActivity(job, item) {
+		t.Fatal("independent Kindle route unavailable for retry")
+	}
+	a.conversionHome = ""
+	if a.conversionEnabled() || a.canRetryActivity(job, item) {
+		t.Fatal("desktop conversion requires storage")
 	}
 }

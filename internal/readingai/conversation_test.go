@@ -35,7 +35,7 @@ func TestConversationSnapshot(t *testing.T) {
 	for _, a := range []string{"1", "2", "3", "4", "5"} {
 		history = append(history, Exchange{Translate, "问", a})
 	}
-	src := []Fragment{{"书名", "epubcfi(/6/2)", "书页"}}
+	src := []Fragment{{Chapter: "书名", Locator: "epubcfi(/6/2)", Text: "书页"}}
 	p, err := c.PrepareTurn(Ask, "后续问题", src, history)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestFullChapter(t *testing.T) {
 			t.Error("unexpected retry")
 		}
 	})
-	f := []Fragment{{"标题", "locator1", "原文甲" + strings.Repeat("𠀀", 7997)}, {"标题", "locator2", "原文乙"}}
+	f := []Fragment{{Chapter: "标题", Locator: "locator1", Text: "原文甲" + strings.Repeat("𠀀", 7997)}, {Chapter: "标题", Locator: "locator2", Text: "原文乙"}}
 	if _, err := c.Prepare(Summarize, "", f); !errors.Is(err, ErrInput) {
 		t.Fatal("single request size limit")
 	}
@@ -133,7 +133,7 @@ func TestChapterStopsBeforeMerge(t *testing.T) {
 			}
 			http.Error(w, "error", 429)
 		})
-		p, _ := c.PrepareChapter("", []Fragment{{"", "a", "一"}, {"", "b", "二"}})
+		p, _ := c.PrepareChapter("", []Fragment{{Chapter: "", Locator: "a", Text: "一"}, {Chapter: "", Locator: "b", Text: "二"}})
 		answer, err := p.SendWithProgress(ctx, nil, func(i, n int) {
 			if abort && i == 2 {
 				cancel()

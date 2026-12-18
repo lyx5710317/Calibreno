@@ -173,39 +173,9 @@ func (h mcpHost) Changed(ids ...int64) {
 
 func (h mcpHost) Trash() func(path string) error { return h.a.trash }
 
-// onMain runs fn on the main thread. Cancelled work that is still queued
-// is skipped. A callback that has started finishes before its caller returns.
-func (h mcpHost) onMain(ctx context.Context, fn func()) bool {
-	if ctx.Err() != nil {
-		return false
-	}
-	started := make(chan struct{})
-	done := make(chan struct{})
-	var ran bool
-	h.a.post(func() {
-		close(started)
-		defer close(done)
-		if ctx.Err() == nil {
-			fn()
-			ran = true
-		}
-	})
-	select {
-	case <-done:
-	case <-ctx.Done():
-		select {
-		case <-started:
-			<-done
-		default:
-			return false
-		}
-	}
-	return ran
-}
-
 func (h mcpHost) BookSources(ctx context.Context) []*plugin.Plugin {
 	var out []*plugin.Plugin
-	if h.onMain(ctx, func() { out = h.a.sources() }) {
+	if h.a.onMain(ctx, func() { out = h.a.sources() }) {
 		return out
 	}
 	return nil
@@ -215,7 +185,7 @@ func (h mcpHost) BookSources(ctx context.Context) []*plugin.Plugin {
 // window does.
 func (h mcpHost) Added(ctx context.Context, lib *calibre.Library, id int64, format string, newBook bool) {
 	var after []*plugin.Plugin
-	if lib != nil && h.onMain(ctx, func() {
+	if lib != nil && h.a.onMain(ctx, func() {
 		if h.a.lib == lib {
 			after = h.a.hookPlugins()
 		}
@@ -227,7 +197,7 @@ func (h mcpHost) Added(ctx context.Context, lib *calibre.Library, id int64, form
 // FormatRemoved calls the postdelete hooks for a format an agent removed.
 func (h mcpHost) FormatRemoved(ctx context.Context, lib *calibre.Library, id int64, format string) {
 	var after []*plugin.Plugin
-	if lib != nil && h.onMain(ctx, func() {
+	if lib != nil && h.a.onMain(ctx, func() {
 		if h.a.lib == lib {
 			after = h.a.hookPlugins()
 		}
@@ -240,7 +210,7 @@ func (h mcpHost) FormatRemoved(ctx context.Context, lib *calibre.Library, id int
 // adding books in the window does.
 func (h mcpHost) ProcessImport(ctx context.Context, file string) (string, func(), []error) {
 	var hooks []*plugin.Plugin
-	if !h.onMain(ctx, func() { hooks = h.a.importPlugins() }) {
+	if !h.a.onMain(ctx, func() { hooks = h.a.importPlugins() }) {
 		return file, func() {}, nil
 	}
 	return processImport(ctx, hooks, file)
@@ -248,7 +218,7 @@ func (h mcpHost) ProcessImport(ctx context.Context, file string) (string, func()
 
 func (h mcpHost) MetadataSources(ctx context.Context) []*plugin.Plugin {
 	var out []*plugin.Plugin
-	if h.onMain(ctx, func() { out = h.a.metadataSources() }) {
+	if h.a.onMain(ctx, func() { out = h.a.metadataSources() }) {
 		return out
 	}
 	return nil
@@ -349,7 +319,7 @@ func loaded(ctx context.Context, wait <-chan struct{}) {
 // settled waits for a load of the plugins under way.
 func (h mcpHost) settled(ctx context.Context) {
 	var wait <-chan struct{}
-	h.onMain(ctx, func() {
+	h.a.onMain(ctx, func() {
 		if h.a.pluginsLoading {
 			wait = h.a.afterPluginLoad()
 		}
@@ -360,14 +330,14 @@ func (h mcpHost) settled(ctx context.Context) {
 func (h mcpHost) Plugins(ctx context.Context) mcp.PluginList {
 	h.settled(ctx)
 	var out mcp.PluginList
-	h.onMain(ctx, func() { out = h.a.pluginList() })
+	h.a.onMain(ctx, func() { out = h.a.pluginList() })
 	return out
 }
 
 func (h mcpHost) Plugin(ctx context.Context, id string) *plugin.Plugin {
 	h.settled(ctx)
 	var out *plugin.Plugin
-	h.onMain(ctx, func() {
+	h.a.onMain(ctx, func() {
 		if i := slices.IndexFunc(h.a.plugins, func(p *plugin.Plugin) bool { return p.Manifest.ID == id }); i >= 0 {
 			out = h.a.plugins[i]
 		}
@@ -377,7 +347,7 @@ func (h mcpHost) Plugin(ctx context.Context, id string) *plugin.Plugin {
 
 func (h mcpHost) ReloadPlugins(ctx context.Context) {
 	var wait <-chan struct{}
-	h.onMain(ctx, func() {
+	h.a.onMain(ctx, func() {
 		wait = h.a.afterPluginLoad()
 		h.a.loadPlugins()
 	})
@@ -399,7 +369,7 @@ func (h mcpHost) AddPlugin(ctx context.Context, folder string) (mcp.PluginInfo, 
 	// answer is the user's: the load to wait for, or nil for no.
 	answer := make(chan (<-chan struct{}), 1)
 	var refused error
-	ok := h.onMain(ctx, func() {
+	ok := h.a.onMain(ctx, func() {
 		st := a.settings.Plugins[m.ID]
 		// Another plugin's id would get that plugin's grant and settings,
 		// its secrets among them.
@@ -472,7 +442,7 @@ func (h mcpHost) SetPluginEnabled(ctx context.Context, id string, on bool) error
 	h.settled(ctx)
 	var err error
 	var wait <-chan struct{}
-	h.onMain(ctx, func() {
+	h.a.onMain(ctx, func() {
 		var k knownPlugin
 		if k, err = h.a.knownPlugin(id); err != nil {
 			return
@@ -495,7 +465,7 @@ func (h mcpHost) RemovePlugin(ctx context.Context, id string) error {
 	h.settled(ctx)
 	var err error
 	var wait <-chan struct{}
-	h.onMain(ctx, func() {
+	h.a.onMain(ctx, func() {
 		var k knownPlugin
 		if k, err = h.a.knownPlugin(id); err != nil {
 			return
@@ -516,7 +486,7 @@ func (h mcpHost) RemovePlugin(ctx context.Context, id string) error {
 func (h mcpHost) Actions(ctx context.Context) []mcp.ActionInfo {
 	h.settled(ctx)
 	var out []mcp.ActionInfo
-	h.onMain(ctx, func() {
+	h.a.onMain(ctx, func() {
 		for _, p := range h.a.plugins {
 			for _, act := range p.Manifest.Capabilities.Actions {
 				info := mcp.ActionInfo{Plugin: p.Manifest.ID, PluginName: p.Manifest.Name, ID: act.ID, Title: act.Label(), Scope: act.Scope,
@@ -559,7 +529,7 @@ func (h mcpHost) RunAction(ctx context.Context, run mcp.ActionRun) (*mcp.ActionO
 		device       plugin.DeviceHost
 		err          error
 	)
-	if !h.onMain(ctx, func() {
+	if !h.a.onMain(ctx, func() {
 		a := h.a
 		if i := slices.IndexFunc(a.plugins, func(p *plugin.Plugin) bool { return p.Manifest.ID == run.Plugin }); i >= 0 {
 			p = a.plugins[i]

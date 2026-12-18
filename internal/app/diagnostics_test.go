@@ -116,7 +116,7 @@ func TestDiagnosticsStateAndCancellation(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	if writableLibrary(t.TempDir()) || runtimeFiles(t.TempDir(), "missing") || checkKeyStore(nil) {
+	if writableLibrary(t.TempDir()) || checkKeyStore(nil) {
 		t.Fatal("false positive")
 	}
 	a := newTestApp(t)

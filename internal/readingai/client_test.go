@@ -71,7 +71,7 @@ func TestPreviewAndSources(t *testing.T) {
 			t.Errorf("unexpected path %s", r.URL.Path)
 		}
 	})
-	selected := []Fragment{{"章名", "定位", text}}
+	selected := []Fragment{{Chapter: "章名", Locator: "定位", Text: text}}
 	p, err := c.Prepare(Ask, "解释？", selected)
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestStream(t *testing.T) {
 			})
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			p, _ := c.Prepare(Explain, "", []Fragment{{"书", "位置", "你好"}})
+			p, _ := c.Prepare(Explain, "", []Fragment{{Chapter: "书", Locator: "位置", Text: "你好"}})
 			var parts []string
 			answer, err := p.Send(ctx, func(s string) {
 				parts = append(parts, s)
@@ -153,7 +153,7 @@ func TestLimits(t *testing.T) {
 		{"", "选文", false}, {"问题", "", false}, {"问题", strings.Repeat("字", 8001), false},
 		{strings.Repeat("字", 2001), "选文", false}, {strings.Repeat("字", 2000), strings.Repeat("𠀀", 8000), true},
 	} {
-		_, err := c.Prepare(Ask, tc.question, []Fragment{{"章", "位置", tc.text}})
+		_, err := c.Prepare(Ask, tc.question, []Fragment{{Chapter: "章", Locator: "位置", Text: tc.text}})
 		if tc.ok != (err == nil) {
 			t.Fatal(err)
 		}

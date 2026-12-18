@@ -1,0 +1,105 @@
+// Package readingtext reads an explicitly requested selection or section
+// from the reader. It has no provider, credential or network dependencies.
+package readingtext
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	MaxText     = 8000 // Unicode code points in one passage
+	MaxParts    = 32   // whole-section snapshot only
+	maxResponse = 2 << 20
+)
+
+var (
+	ErrNoText  = errors.New("missing or invalid reader passage")
+	ErrTooLong = errors.New("reader section exceeds the snapshot limit")
+)
+
+// Fragment also defines the on-disk field names used in saved citations.
+type Fragment struct {
+	Chapter, Locator, Text string
+}
+
+func (f Fragment) Valid() bool {
+	return strings.HasPrefix(f.Locator, "epubcfi(/") && strings.HasSuffix(f.Locator, ")") &&
+		strings.TrimSpace(f.Text) != "" && utf8.ValidString(f.Text) && utf8.RuneCountInString(f.Text) <= MaxText
+}
+
+type Passage struct {
+	Fragment
+	Part, Parts int
+}
+
+// Read takes a single snapshot. A part of -1 requests the current section
+// in full. Individual pages of a longer selection remain accessible.
+func Read(ctx context.Context, evaluate func(context.Context, string) (any, error), chapter bool, part int) ([]Passage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if evaluate == nil || part < 0 && (!chapter || part != -1) {
+		return nil, ErrNoText
+	}
+	v, err := evaluate(ctx, fmt.Sprintf("globalThis.calibrenoReader?.passage(%t,%d)", chapter, part))
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	raw, _ := v.(string)
+	return decode(raw, part)
+}
+
+func decode(raw string, part int) ([]Passage, error) {
+	if raw == "" || len(raw) > maxResponse || !utf8.ValidString(raw) {
+		return nil, ErrNoText
+	}
+	var parts []Passage
+	if part == -1 {
+		if strings.HasPrefix(strings.TrimSpace(raw), "{") {
+			var problem struct{ TooLong bool }
+			if json.Unmarshal([]byte(raw), &problem) == nil && problem.TooLong {
+				return nil, ErrTooLong
+			}
+			return nil, ErrNoText
+		}
+		// Bound the array while decoding. An array of empty objects can
+		// otherwise expand far beyond the bridge byte limit.
+		dec := json.NewDecoder(strings.NewReader(raw))
+		if tok, err := dec.Token(); err != nil || tok != json.Delim('[') {
+			return nil, ErrNoText
+		}
+		for dec.More() {
+			if len(parts) == MaxParts {
+				return nil, ErrTooLong
+			}
+			p := Passage{Part: -1} // a missing part must not look like part zero
+			if dec.Decode(&p) != nil {
+				return nil, ErrNoText
+			}
+			parts = append(parts, p)
+		}
+		if end, err := dec.Token(); err != nil || end != json.Delim(']') || len(parts) == 0 || strings.TrimSpace(raw[dec.InputOffset():]) != "" {
+			return nil, ErrNoText
+		}
+	} else {
+		p := Passage{Part: -1}
+		if json.Unmarshal([]byte(raw), &p) != nil || p.Part != part || p.Parts <= part {
+			return nil, ErrNoText
+		}
+		parts = []Passage{p}
+	}
+	for i, p := range parts {
+		if !p.Valid() || part == -1 && (p.Part != i || p.Parts != len(parts) || p.Chapter != parts[0].Chapter) {
+			return nil, ErrNoText
+		}
+	}
+	return parts, nil
+}

@@ -61,7 +61,7 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 				ui.Progress(c, -1).Height(3).Label(locales.ReadingSaveHistory())
 				return
 			}
-			r.waitTool(c)
+			r.waitTool(c, r.stopAssistant)
 			if t.preview != nil {
 				serviceMessage(c, strings.TrimSpace(locales.ReadingResponding()+" "+t.progress), false)
 			}

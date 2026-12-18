@@ -6,10 +6,11 @@ import (
 	"unicode/utf8"
 
 	"dalibre/internal/readingservice"
+	"dalibre/internal/readingtext"
 )
 
 const (
-	MaxParts   = 32
+	MaxParts   = readingtext.MaxParts
 	MaxTurns   = 4
 	MaxHistory = 8000
 )

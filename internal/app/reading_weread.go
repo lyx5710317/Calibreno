@@ -133,7 +133,7 @@ func (a *App) prepareWeRead(b *calibre.Book) {
 		a.startWeReadSend(request, "")
 		return
 	}
-	if source := sourceForWeRead(b.Formats); source != "" && a.conversionEnabled() {
+	if source := sourceForWeRead(b.Formats, a.refreshConversionRoutes()); source != "" {
 		a.openBookConversion(b, source)
 		if s := a.conversion; s != nil && s.form.open && s.lib == request.lib && s.book == request.id {
 			s.onEPUB = func() { a.startWeReadSend(request, "") }

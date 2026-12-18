@@ -178,6 +178,7 @@ func (a *App) reopenConversionActivity(job taskhistory.Job, item taskhistory.Ite
 			}
 		}
 		a.post(func() {
+			a.refreshConversionRoutes()
 			if !a.canRetryActivity(job, item) || a.lib != currentLibrary {
 				return
 			}
@@ -201,7 +202,15 @@ func (a *App) reopenConversionActivity(job taskhistory.Job, item taskhistory.Ite
 			}
 			s.cancelWorkspaceLoad()
 			directions := []string{"horizontal", "vertical-rtl"}
-			s.form.target = max(0, slices.Index(bookconvert.OutputFormats(item.SourceFormat), item.Format))
+			if item.Format != "" {
+				target := slices.Index(s.routes.OutputFormats(item.SourceFormat), item.Format)
+				if target < 0 || s.form.selectedSource() != item.SourceFormat {
+					s.form.open = false
+					a.toastError(errors.New(locales.ConversionUnsupported()))
+					return
+				}
+				s.form.target = target
+			}
 			s.form.pdfLayout = max(0, slices.Index(directions, options.SourceLayout))
 			s.form.pdfLanguage = max(0, slices.Index([]string{"auto", "zh-Hant", "ja"}, options.PDFLanguage))
 			s.form.layout = max(0, slices.Index(directions, options.Layout))

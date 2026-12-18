@@ -16,7 +16,6 @@ import (
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/device"
 	"dalibre/internal/device/mtp"
-	"dalibre/internal/readingai"
 	"dalibre/internal/readingservice"
 	"dalibre/internal/settings"
 	"dalibre/internal/webdav"
@@ -138,18 +137,6 @@ func writableLibrary(root string) bool {
 	removeErr := os.Remove(tmp.Name())
 	return writeErr == nil && closeErr == nil && removeErr == nil
 }
-func runtimeFiles(root string, files ...string) bool {
-	if root == "" {
-		return false
-	}
-	for _, name := range files {
-		s, err := os.Stat(filepath.Join(root, filepath.FromSlash(name)))
-		if err != nil || !s.Mode().IsRegular() || s.Size() == 0 {
-			return false
-		}
-	}
-	return true
-}
 func checkKeyStore(store secretStore) bool {
 	if store == nil {
 		return false
@@ -221,10 +208,7 @@ func (a *App) localChecks() {
 	if a.lib != nil {
 		root = a.lib.Root
 	}
-	dir, store := a.conversionEngine.Directory, a.secrets
-	if dir == "" {
-		dir = bookconvert.DefaultDirectory()
-	}
+	engine, store := a.conversionEngine, a.secrets
 	var src *mtp.Source
 	usb := absent
 	if a.dev != nil {
@@ -244,10 +228,10 @@ func (a *App) localChecks() {
 		var states [checkAI]outcome
 		states[checkLibrary] = condition(writableLibrary(root))
 		states[checkEngine], states[checkOCR] = unavailable, unavailable
+		caps := engine.Capabilities()
 		if bookconvert.Supported() {
-			states[checkEngine] = condition(runtimeFiles(dir, "electron/electron.exe", "engine/main.js", "kindle-runtime/mobitool.exe"))
-			files, err := os.ReadDir(filepath.Join(dir, "pdf-ocr", "_internal"))
-			states[checkOCR] = condition(err == nil && len(files) > 0 && runtimeFiles(dir, "pdf-ocr/pdf-ocr.exe"))
+			states[checkEngine] = condition(caps.Supports("MOBI", "EPUB"))
+			states[checkOCR] = condition(caps.OCRInstalled())
 		}
 		states[checkReader] = condition(webview)
 		states[checkUSB] = usb
@@ -267,6 +251,9 @@ func (a *App) localChecks() {
 				return
 			}
 			d.cancel = nil
+			if a.conversionEngine == engine {
+				a.conversionProbe = &conversionProbe{engine: engine, routes: caps}
+			}
 			now := time.Now()
 			for id, state := range states {
 				d.results[id] = result{state, now}
@@ -292,7 +279,7 @@ func connectionCheck(ctx context.Context, s serviceAccess) outcome {
 		return noSpace
 	case errors.Is(err, context.DeadlineExceeded):
 		return timedOut
-	case errors.Is(err, readingai.ErrModel):
+	case isModelUnavailable(err):
 		return modelUnavailable
 	case errors.Is(err, webdav.ErrConditional):
 		return conditionalUnavailable

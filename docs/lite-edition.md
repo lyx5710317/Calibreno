@@ -56,10 +56,10 @@
 
 ## 当前最容易漏掉的依赖
 
-1. **阅读器与同步共用任务和设置。** [阅读工具](../internal/app/reader_tools.go) 和 [连接管理](../internal/app/reading_services.go) 同时承载 AI 与 WebDAV。保留任务取消、会话检查、HTTP 连接与系统凭据服务，分别注册阅读助手和同步入口。不可整文件删除。
+1. **阅读器与同步共用任务和设置。** A 阶段已拆出[阅读材料](../internal/readingtext/passage.go)、[助手请求](../internal/app/reader_assistant.go)和[同步任务](../internal/app/reader_dav.go)。[公共任务](../internal/app/reader_tools.go)和[连接管理](../internal/app/reading_services.go)仍由两者共用。做精简构建时应保留任务取消、会话检查、HTTP 连接与 WebDAV 凭据处理，分别注册助手和同步入口。
 2. **PDF AI 与离线 PDF 转换是两条不同边界。** [连接共享](../internal/app/ai_connections.go) 可以交叉引用密钥。[转换请求](../internal/bookconvert/convert.go) 直接依赖 AI 配置。[转换脚本](../conversion-runtime/main.js) 同时导入 PDF AI 和本地处理。若后续 Lite 可安装离线转换包，应单独构建不含远程识别的脚本入口，并在执行端拒绝 AI 参数。
-3. **MCP 还被普通功能引用。** [任务历史](../internal/app/activity_history.go) 使用 MCP 宿主的主线程调度方法，[插件页](../internal/app/view_plugins.go) 引用 MCP 包中的文档地址。先把通用调度和常量移至共享层。再移除 [应用启动](../internal/app/app.go) 的服务注册、[命令行桥](../cmd/dalibre/mcp.go)、工具栏、诊断及各设置页。
-4. **不能只移走资源目录。** 当前 [转换入口](../internal/app/conversion.go) 主要根据平台和配置目录判断可用性。欢迎页、右键、任务重试、命令行、传书前转换及诊断都要使用同一份按输入与输出格式判断的能力表。可以提取 [现有路线探测](../internal/app/mcp_conversion.go) 的通用部分。未安装组件与文件损坏应显示不同状态。
+3. **MCP 注册与通用功能。** 任务历史已使用[公共调度](../internal/app/main_thread.go)，插件页已从[插件模块](../internal/plugin/install.go)取得文档地址。后续仍需在 Lite 中停用[启动注册](../internal/app/app.go)、[命令行桥](../cmd/dalibre/mcp.go)、工具栏、诊断及相关设置入口。
+4. **转换组件的安装状态。** A 阶段已让桌面、命令行和 MCP 复用[转换能力判断](../internal/bookconvert/capabilities.go)。[实施记录](reader-ai-architecture.md)列出具体路线。后续安装流程需要校验组件版本与完整性，区分未安装和损坏，并在变更后刷新可用选项。
 5. **旧配置与版本切换。** [设置加载和回存](../internal/settings/settings.go) 使用结构体序列化，直接删除字段可能让 Lite 在保存其他设置时覆盖旧配置。建议保留兼容字段但不启用、不查询密钥、不自动开启服务。保护 [阅读位置及助手记录](../internal/readingstate/store.go)，避免降级删除表或覆盖原有记录。
 
 ## 推荐的实施顺序

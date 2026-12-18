@@ -201,19 +201,19 @@ func TestAssistantChapterReviewAndPrivacy(t *testing.T) {
 	}
 }
 
-func TestAssistantPassageValidation(t *testing.T) {
-	for _, s := range []string{"null", `[{"text":"x","locator":"epubcfi(/6/2)","part":0,"parts":2}]`, `[{"text":"y","locator":"https://example.org","part":0,"parts":1}]`} {
-		if parts, _ := decodePassages(s, -1); len(parts) > 0 {
-			t.Fatal("invalid batch")
-		}
-	}
-	if _, limit := decodePassages(`{"tooLong":true}`, -1); !limit {
-		t.Fatal("missing chapter limit")
-	}
+func TestAssistantSavedThreadValidation(t *testing.T) {
 	var thread assistantThread
 	_ = json.Unmarshal([]byte(`{"Sources":[],"Turns":[{}]}`), &thread)
 	if thread.valid() {
 		t.Fatal("invalid saved thread")
+	}
+	legacy := `{"Sources":[{"Chapter":"A","Locator":"epubcfi(/6/2)","Text":"hello"}],"Turns":[{"mode":"ask","question":"Q","answer":"A [1]"}]}`
+	if err := json.Unmarshal([]byte(legacy), &thread); err != nil || !thread.valid() {
+		t.Fatalf("cannot reopen old thread: %v", err)
+	}
+	thread.Sources[0].Locator = "https://example.org"
+	if thread.valid() {
+		t.Fatal("accepted external citation in a saved thread")
 	}
 }
 

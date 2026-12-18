@@ -16,7 +16,7 @@ func (h mcpHost) importReviewStore(ctx context.Context, lib *calibre.Library) (*
 	}
 	var store *batch.Store
 	var key string
-	if !h.onMain(ctx, func() {
+	if !h.a.onMain(ctx, func() {
 		if !h.a.loading && lib != nil && h.a.lib == lib {
 			store, key = h.a.batchStore, h.a.batchKey
 		}

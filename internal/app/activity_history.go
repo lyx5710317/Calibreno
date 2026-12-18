@@ -344,7 +344,7 @@ func (a *App) canRetryActivity(job taskhistory.Job, item taskhistory.Item) bool 
 		id := strings.TrimPrefix(job.TargetID, catalogPrefix)
 		return item.Activity.LibraryRootID != "" && a.catalogByID(id) != nil
 	case taskhistory.KindConversion:
-		return a.conversionEnabled() && a.busy == ""
+		return a.busy == "" && a.conversionRoutes().Supports(item.SourceFormat, item.Format)
 	}
 	return false
 }
@@ -469,7 +469,7 @@ func (a *App) checkActivityImport(ctx context.Context, lib *calibre.Library, p *
 		return err
 	}
 	var current bool
-	if !(mcpHost{a: a}).onMain(ctx, func() {
+	if !a.onMain(ctx, func() {
 		current = a.lib == lib && !a.loading && a.pluginByID(p.Manifest.ID) == p
 	}) {
 		return ctx.Err()
