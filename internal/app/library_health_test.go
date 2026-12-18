@@ -11,7 +11,54 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
+	"dalibre/internal/calibre"
 )
+
+func TestLibraryHealthReusesExactGroups(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+	a := newTestApp(t)
+	for _, name := range []string{"first", "second"} {
+		if _, err := a.lib.AddBook(calibre.NewBook{
+			File:     writeTemp(t, name+".txt", "same contents"),
+			Metadata: calibre.Metadata{Title: name},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.reload(nil)
+	a.healthOpen = true
+	a.runLibraryHealthScan()
+	h := a.health.report
+	if h == nil || len(h.Duplicates) == 0 {
+		t.Fatal("expected exact matches", a.health.err)
+	}
+	h.PossibleDuplicates = append(h.PossibleDuplicates, calibre.LibraryPossibleDuplicateGroup{BookIDs: []int64{1, 2}})
+	h.Issues = append(h.Issues,
+		calibre.LibraryHealthIssue{Kind: calibre.LibraryHealthMissing, BookID: 13, Format: "TXT"},
+		calibre.LibraryHealthIssue{Kind: calibre.LibraryHealthMissing, Path: "cover.jpg"})
+	a.health.version--
+	a.reviewHealthCopies()
+	if !a.healthOpen || a.act.results != nil {
+		t.Fatal("stale report opened for removal")
+	}
+	a.health.version++
+	tt := ui.NewTester(a.View, 1440, 900)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	shot(t, tt, "health-duplicates")
+	run := a.run
+	a.run = func(func()) { t.Fatal("launched a second scan") }
+	clickBatch(t, tt, locales.HealthReviewCopies())
+	a.run = run
+	if a.healthOpen || a.act.results == nil || a.act.results.duplicates == nil {
+		t.Fatal("no duplicate review")
+	}
+	report := a.act.results.duplicates.report
+	if len(report.Groups) != len(h.Duplicates) || report.Groups[0].Digest != h.Duplicates[0].Digest || len(report.Unreadable) != 1 || report.Unreadable[0] != "#13" {
+		t.Fatal("lost digest, counted cover or included a suggested match", report)
+	}
+}
 
 func TestLibraryHealthScanDropsResultsForPreviousLibrary(t *testing.T) {
 	a := newTestApp(t)

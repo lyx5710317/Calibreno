@@ -56,6 +56,22 @@ type LibraryHealthReport struct {
 	PossibleDuplicates         []LibraryPossibleDuplicateGroup
 }
 
+// ExactDuplicates reuses the same format inspection as ScanDuplicates.
+// Cover findings and metadata suggestions are never removal candidates.
+func (r *LibraryHealthReport) ExactDuplicates() LibraryDuplicateReport {
+	report := LibraryDuplicateReport{Groups: r.Duplicates, BooksScanned: r.BooksScanned, FilesScanned: r.FilesScanned}
+	for _, issue := range r.Issues {
+		if issue.Format == "" {
+			continue
+		}
+		switch issue.Kind {
+		case LibraryHealthMissing, LibraryHealthUnreadable, LibraryHealthNonRegular, LibraryHealthUnsafePath, LibraryHealthChanged:
+			report.Unreadable = append(report.Unreadable, unreadableFormatRef(issue.Path, issue.BookID))
+		}
+	}
+	return report
+}
+
 // ScanHealth checks one snapshot of the library metadata and the files it
 // references. Identical format files are grouped during the same pass.
 func (l *Library) ScanHealth(ctx context.Context, progress func(done, total int)) (LibraryHealthReport, error) {

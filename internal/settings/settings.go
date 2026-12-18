@@ -100,12 +100,19 @@ type ReadingService struct {
 	Account        string `json:"account,omitempty"`
 	Model          string `json:"model,omitempty"`
 	Space          string `json:"space,omitempty"`
+	// UsePDFAPI borrows the saved PDF credential for this exact endpoint.
+	// The reading model and opt-in remain independent.
+	UsePDFAPI bool `json:"usePdfApi,omitempty"`
+	// KeyID distinguishes replacement keys while an older connection remains active.
+	KeyID string `json:"keyId,omitempty"`
 }
 
 type PDFAI struct {
 	BaseURL string `json:"baseUrl"`
 	Model   string `json:"model"`
 	KeyID   string `json:"keyId,omitempty"`
+	// Only a persistent, independently configured reader can supply a key.
+	UseAssistant bool `json:"useAssistant,omitempty"`
 }
 
 // BookView identifies a layout for a collection of books.

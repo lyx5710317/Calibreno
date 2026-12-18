@@ -444,7 +444,7 @@ func TestBatchMetadataPreservesLaterFields(t *testing.T) {
 	if err := a.lib.UpdateMetadata(book.ID, m); err != nil {
 		t.Fatal(err)
 	}
-	wrote, conflict, err := applyBatchMetadataEdit(a.lib, &item, edit)
+	wrote, conflict, err := applyRecoverableBatchMetadataEdit(a.lib, &item, edit, nil)
 	if err != nil || !wrote || !conflict {
 		t.Fatalf("apply: wrote=%v conflict=%v error=%v", wrote, conflict, err)
 	}

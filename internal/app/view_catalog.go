@@ -76,7 +76,7 @@ func (a *App) settingsNav(c *ui.Context) {
 		row.OnClick(func() { a.openSettings(a.section) }).Children(func() {
 			ui.Icon(c, icons.Settings).FontSize(16).TextColor(pal().Icon)
 			ui.Text(c, locales.CommonSettings()).Grow(1).SingleLine()
-			ui.Text(c, "⌘,").Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
+			ui.Text(c, shortcutLabel("⌘,", "Ctrl+,")).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
 		})
 	})
 }
@@ -159,7 +159,7 @@ func (a *App) catalogContent(c *ui.Context) {
 		ui.Row(c).Gap(theme.Space12).AlignItems(ui.Center).Children(func() {
 			a.breadcrumb(c)
 			if st != nil && st.searchable {
-				f := ui.SearchField(c, &a.cp.text).Placeholder(locales.GetBooksSearchSource(p.Manifest.Name)).Label(locales.GetBooksSearchSource(p.Manifest.Name)).Width(280)
+				f := ui.SearchField(c, &a.cp.text).Placeholder(locales.GetBooksSearchSource(p.Manifest.Name)).Label(locales.GetBooksSearchSource(p.Manifest.Name)).Width(280).Bind(&a.searchFocus)
 				if f.Submitted() {
 					a.catalogSearch()
 				}

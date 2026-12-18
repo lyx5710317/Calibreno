@@ -41,13 +41,17 @@ func (a *App) readingServicePane(c *ui.Context, kind settingsSection) {
 	e, _ := a.service(kind)
 	conf := a.connection(kind)
 	ai := kind == sectionAI
-	hint, testHint, placeholder := locales.ReadingDavHint(), locales.ReadingTestDav(), "https://example.org/dav/"
+	hint, testHint := locales.ReadingDavHint(), locales.ReadingTestDav()
 	if ai {
-		hint, testHint, placeholder = locales.ReadingAiHint(), locales.ReadingTestAI(), "https://example.org/v1"
+		hint, testHint = locales.ReadingAiHint(), locales.ReadingTestAI()
 	}
 	pane(c.Key(serviceTitle(kind)), func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space12).Children(func() {
-			heading(c, serviceTitle(kind), hint)
+			if ai {
+				ui.Text(c, hint).FontSize(12).TextColor(pal().TextSecondary).Grow(1)
+			} else {
+				heading(c, serviceTitle(kind), hint)
+			}
 			if conf.Enabled {
 				label := locales.ReadingActive()
 				if e.session.Enabled {
@@ -57,44 +61,79 @@ func (a *App) readingServicePane(c *ui.Context, kind settingsSection) {
 			}
 		})
 		widgets.Hairline(c)
-		if conf.Enabled {
+		if conf.Enabled && !e.editing {
 			detail := conf.Model
 			if !ai {
 				detail = conf.Account + " · " + conf.Space
 			}
 			serviceSummary(c, conf.Endpoint, detail)
-			if !ai {
+			if ai {
+				switch {
+				case conf.UsePDFAPI:
+					serviceMessage(c, locales.AiFromPDF(), false)
+				case a.settings.PDFAI.UseAssistant:
+					serviceMessage(c, locales.AiFromReader(), false)
+				}
+			} else {
 				unavailable := a.lib == nil || a.busy != "" || a.loading || a.batch.loading
 				ids := a.selectedIDs()
 				serviceMessage(c, locales.CloudGuide(), false)
+				if len(ids) != 0 {
+					serviceMessage(c, locales.CloudSelection(a.lib.Root, len(ids)), false)
+				}
 				ui.Row(c).Gap(theme.Space8).Wrap().Children(func() {
 					widgets.Button(c, widgets.Primary, icons.Upload, locales.CloudBackup()).Disabled(unavailable || len(ids) == 0).OnClick(func() { a.openCloud(ids, false) })
 					widgets.Button(c, widgets.Secondary, icons.Download, locales.CloudRestore()).Disabled(unavailable).OnClick(func() { a.openCloud(nil, true) })
 				})
 				widgets.Hairline(c)
 			}
-			ui.Row(c).Children(func() {
-				widgets.Button(c, widgets.Secondary, icons.X, locales.ReadingDisconnect()).OnClick(func() { a.disconnectReading(kind) })
+			ui.Row(c).Gap(theme.Space8).Wrap().Children(func() {
+				if ai {
+					widgets.Button(c, widgets.Secondary, nil, locales.AiEditConnection()).Disabled(a.pdfAIEdit.busy).OnClick(a.editAssistant)
+				}
+				if e.session.Enabled {
+					widgets.Button(c, widgets.Primary, nil, locales.RememberConnection()).Disabled(ai && a.pdfAIEdit.busy).OnClick(func() { a.rememberReading(kind) })
+				}
+				label := locales.ReadingDisconnect()
+				if ai && conf.UsePDFAPI {
+					label = locales.AiUnlink()
+				}
+				widgets.Button(c, widgets.Secondary, icons.X, label).Disabled(ai && a.pdfAIEdit.busy).OnClick(func() { a.disconnectReading(kind) })
 			})
 			serviceMessage(c, e.message, true)
 			return
 		}
 		d := &e.draft
 		before, pw := *d, e.password
-		labeled(c, locales.ReadingEndpoint(), func() {
-			ui.TextInput(c, &d.Endpoint).Label(locales.ReadingEndpoint()).Placeholder(placeholder)
-		})
-		ui.Row(c).Gap(theme.Space12).Children(func() {
-			label := locales.ReadingToken()
-			if ai {
-				widgets.Field(c, locales.ReadingModel(), "", func() { ui.TextInput(c, &d.Model).Label(locales.ReadingModel()) })
-			} else {
-				label = locales.ReadingAppPassword()
-				widgets.Field(c, locales.CommonUsername(), "", func() { ui.TextInput(c, &d.Account).Label(locales.CommonUsername()) })
+		if ai {
+			if root := pdfServiceRoot(a.settings.PDFAI); root != "" {
+				if ui.Checkbox(c, &d.UsePDFAPI, locales.AiUsePDF()).Disabled(a.pdfAIEdit.busy).Changed() {
+					e.password = ""
+					if d.UsePDFAPI {
+						e.independentURL, d.Endpoint = d.Endpoint, root
+						if d.Model == "" {
+							d.Model = a.settings.PDFAI.Model
+						}
+					} else {
+						d.Endpoint = e.independentURL
+					}
+				}
 			}
-			widgets.Field(c, label, "", func() { ui.TextInput(c, &e.password).Label(label).Password() })
-		})
-		if !ai {
+		}
+		shared := ai && d.UsePDFAPI
+		if ai {
+			aiConnectionFields(c, &d.Endpoint, &d.Model, &e.password, shared, false, e.reuseKey(conf))
+			if e.editing && a.settings.PDFAI.UseAssistant {
+				serviceMessage(c, locales.AiLinkedAddress(), false)
+			}
+		} else {
+			labeled(c, locales.ReadingEndpoint(), func() {
+				ui.TextInput(c, &d.Endpoint).Label(locales.ReadingEndpoint()).Placeholder("https://example.org/dav/")
+			})
+			ui.Row(c).Gap(theme.Space12).Children(func() {
+				widgets.Field(c, locales.CommonUsername(), "", func() { ui.TextInput(c, &d.Account).Label(locales.CommonUsername()) })
+				widgets.Field(c, locales.ReadingAppPassword(), "", func() { ui.TextInput(c, &e.password).Label(locales.ReadingAppPassword()).Password() })
+			})
 			labeled(c, locales.ReadingSpace(), func() {
 				ui.TextInput(c, &d.Space).Label(locales.ReadingSpace()).Placeholder("calibreno")
 				serviceMessage(c, locales.ReadingSpaceHint(), false)
@@ -102,7 +141,7 @@ func (a *App) readingServicePane(c *ui.Context, kind settingsSection) {
 		}
 		ui.Column(c).Gap(theme.Space8).Children(func() {
 			ui.Checkbox(c, &d.Local, locales.ReadingLocal())
-			ui.Checkbox(c, &e.remember, locales.ReadingRemember())
+			ui.Checkbox(c, &e.remember, locales.ReadingRemember()).Disabled(e.editing && !e.session.Enabled)
 		})
 		if *d != before || pw != e.password {
 			e.resetTest()
@@ -118,8 +157,14 @@ func (a *App) readingServicePane(c *ui.Context, kind settingsSection) {
 				return
 			}
 			incomplete := strings.TrimSpace(d.Endpoint) == "" || ai && strings.TrimSpace(d.Model) == "" || !ai && strings.TrimSpace(d.Space) == ""
-			widgets.Button(c, widgets.Secondary, icons.Refresh, locales.ReadingTest()).Disabled(incomplete).OnClick(func() { a.probeReading(kind) })
-			widgets.Button(c, widgets.Primary, nil, locales.ReadingEnable()).Disabled(!e.verified).OnClick(func() { a.enableReading(kind) })
+			busy := (e.editing || shared) && a.pdfAIEdit.busy
+			label := locales.ReadingEnable()
+			if e.editing {
+				label = locales.CommonSave()
+				widgets.Button(c, widgets.Secondary, nil, locales.CommonCancel()).OnClick(e.cancelEdit)
+			}
+			widgets.Button(c, widgets.Secondary, icons.Refresh, locales.ReadingTest()).Disabled(incomplete || busy).OnClick(func() { a.probeReading(kind) })
+			widgets.Button(c, widgets.Primary, nil, label).Disabled(!e.verified || busy).OnClick(func() { a.enableReading(kind) })
 		})
 		switch {
 		case e.message != "":
@@ -129,5 +174,33 @@ func (a *App) readingServicePane(c *ui.Context, kind settingsSection) {
 		default:
 			serviceMessage(c, testHint, false)
 		}
+	})
+}
+
+// A shared connection has one editable owner. Its other consumer displays
+// the bound URL and edits only its own model, never a second secret.
+func aiConnectionFields(c *ui.Context, address, model, key *string, shared, busy, savedKey bool) {
+	before := *address
+	labeled(c, locales.PdfAIBaseURL(), func() {
+		ui.TextInput(c, address).Label(locales.PdfAIBaseURL()).Placeholder("https://api.example.com/v1").Disabled(busy || shared)
+	})
+	if before != *address || shared {
+		*key = ""
+	}
+	ui.Row(c).Gap(theme.Space12).Children(func() {
+		widgets.Field(c, locales.PdfAIModel(), "", func() {
+			ui.TextInput(c, model).Label(locales.PdfAIModel()).Disabled(busy)
+		})
+		if shared {
+			return
+		}
+		widgets.Field(c, locales.PdfAIKey(), "", func() {
+			input := ui.TextInput(c, key).Label(locales.PdfAIKey()).Password().Disabled(busy)
+			if savedKey {
+				input.Placeholder(locales.PdfAIKeySaved())
+			} else {
+				input.Placeholder(locales.PdfAIKeyOptional())
+			}
+		})
 	})
 }

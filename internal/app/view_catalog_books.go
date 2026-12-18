@@ -176,7 +176,7 @@ func (a *App) catalogBookCard(c *ui.Context, p *plugin.Plugin, r plugin.Result, 
 		card.Background(pal().Hover)
 	}
 	card.OnClick(func() { a.gbSelect(source, r) }).ContextMenu(func(m *ui.Menu) {
-		a.catalogBookMenu(m, p, a.gbFull(source, r))
+		a.catalogBookMenu(m, p, r)
 	}).Children(func() {
 		w, h := float32(theme.CoverW), float32(theme.CoverH)
 		if coversOnly {

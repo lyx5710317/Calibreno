@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -23,6 +24,18 @@ import (
 	"dalibre/internal/plugin"
 	"dalibre/internal/settings"
 )
+
+type memorySecrets map[string]string
+
+func (m memorySecrets) Get(key string) (string, error) {
+	v, ok := m[key]
+	if !ok {
+		return "", errors.New("not found")
+	}
+	return v, nil
+}
+func (m memorySecrets) Set(key, value string) error { m[key] = value; return nil }
+func (m memorySecrets) Delete(key string) error     { delete(m, key); return nil }
 
 // remoteCatalog serves a library of its own over OPDS, with a password,
 // as a server at home would.

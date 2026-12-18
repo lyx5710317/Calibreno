@@ -88,7 +88,7 @@ func (s *Store) database() (*sql.DB, error) {
 		locator TEXT NOT NULL,
 		fraction REAL NOT NULL,
 		PRIMARY KEY (library, book_id, format, fingerprint)
-	)`)
+	);` + assistantSchema)
 	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize reading positions: %w", err)

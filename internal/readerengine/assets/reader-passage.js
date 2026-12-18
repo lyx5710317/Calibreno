@@ -3,7 +3,12 @@
 export function passage(view, chapter, part = 0, limit = 8000) {
     const { index, tocItem } = view.lastLocation ?? {}
     const doc = view.renderer?.getContents()?.find(x => x.index === index)?.doc
-    if (!doc?.body || index == null || part < 0) return null
+    // -1 snapshots the whole active section in one DOM traversal. The native
+    // reader reviews the returned array before allowing a batch of requests.
+    const all = chapter && part === -1
+    if (!doc?.body || index == null || (part < 0 && !all)) return null
+    const chunks = []
+    const chapterName = tocItem?.label ?? ''
     let selection
     if (!chapter) {
         const sel = doc.defaultView.getSelection()
@@ -17,6 +22,11 @@ export function passage(view, chapter, part = 0, limit = 8000) {
         let offset = start
         for (const ch of s) {
             if (size === limit) {
+                if (all) {
+                    if (chunks.length === 32) return false
+                    chunks.push({ text: text.trim(), locator, chapter: chapterName, part: page })
+                    text = locator = ''
+                }
                 page++
                 size = 0
             }
@@ -24,8 +34,9 @@ export function passage(view, chapter, part = 0, limit = 8000) {
                 offset += ch.length
                 continue
             }
-            if (page === part) {
+            if (all || page === part) {
                 if (!locator) {
+                    if (all && page >= 32) return false
                     const point = doc.createRange()
                     point.setStart(node, offset)
                     point.collapse(true)
@@ -36,6 +47,7 @@ export function passage(view, chapter, part = 0, limit = 8000) {
             size++
             offset += ch.length
         }
+        return true
     }
     for (let node; (node = walker.nextNode());) {
         if (selection && !selection.intersectsNode(node)) continue
@@ -49,7 +61,11 @@ export function passage(view, chapter, part = 0, limit = 8000) {
         const block = parent.closest('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, td, section')
         if (size && size < limit && paragraph && paragraph !== block) append('\n', node, from)
         paragraph = block
-        append(value, node, from)
+        if (!append(value, node, from)) return { tooLong: true }
+    }
+    if (all) {
+        if (text.trim()) chunks.push({ text: text.trim(), locator, chapter: chapterName, part: page })
+        return chunks.length ? chunks.map(chunk => ({ ...chunk, parts: chunks.length })) : null
     }
     if (!text.trim() || !locator) return null
     return { text: text.trim(), locator, chapter: tocItem?.label ?? '', part, parts: page + (size ? 1 : 0) }

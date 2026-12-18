@@ -63,7 +63,7 @@ func TestReadingAssistantFlow(t *testing.T) {
 			io.WriteString(w, `{"data":[{"id":"reader"}]}`)
 		case "/v1/chat/completions":
 			sends.Add(1)
-			if !strings.Contains(string(data), "银行行长") || strings.Contains(string(data), "在看书") || strings.Contains(string(data), "epubcfi") || strings.Contains(string(data), "第一章") {
+			if !strings.Contains(string(data), "银行行长") || !strings.Contains(string(data), "这里的两个行怎么读") || strings.Contains(string(data), "在看书") || strings.Contains(string(data), "epubcfi") || strings.Contains(string(data), "第一章") {
 				t.Error("sent more than reviewed")
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
@@ -112,8 +112,14 @@ func TestReadingAssistantFlow(t *testing.T) {
 	view.Frame()
 	shot(t, view, "assistant-edit")
 	clickBatch(t, view, locales.ReadingPreview())
-	if !r.tools.preview || sends.Load() != 0 {
+	if r.tools.preview == nil || sends.Load() != 0 {
 		t.Fatal("sent before confirmation")
+	}
+	// Changes to the editable draft cannot change a reviewed request.
+	r.tools.source.Text, r.tools.question = "在看书", "other draft"
+	view.Frame()
+	if !view.HasText("银行行长") || view.HasText("other draft") {
+		t.Fatal("preview read the mutable draft")
 	}
 	shot(t, view, "assistant-preview")
 	clickBatch(t, view, locales.ReadingSend())
@@ -130,7 +136,7 @@ func TestReadingAssistantFlow(t *testing.T) {
 		t.Fatal("no navigation")
 	}
 	clickBatch(t, view, locales.ReadingAgain())
-	if sends.Load() != 1 || r.tools.preview {
+	if sends.Load() != 1 || r.tools.preview != nil {
 		t.Fatal("retry bypassed preview")
 	}
 	job := r.startTool()

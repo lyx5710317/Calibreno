@@ -28,6 +28,12 @@ func (a *App) runLibraryDuplicateScan() {
 	if a.lib == nil || a.loading || a.busy != "" || a.batch.loading {
 		return
 	}
+	if a.health.scan != nil {
+		// Health is already checking all formats. Show its progress instead
+		// of competing for the same files in a second background scan.
+		a.healthOpen = true
+		return
+	}
 	lib, generation, version := a.lib, a.loadGen, a.version
 	ctx, cancel := context.WithCancel(context.Background())
 	scan := &libraryDuplicateScan{cancel: cancel}
@@ -62,16 +68,20 @@ func (a *App) runLibraryDuplicateScan() {
 			case err != nil:
 				a.toastError(err)
 			default:
-				a.act.results = &actionResults{
-					duplicates: &libraryDuplicateResult{report: report, version: version},
-					version:    -1,
-					cur:        -1,
-				}
-				a.page, a.curID = pageLibrary, 0
-				a.chosen.Clear()
+				a.showLibraryDuplicates(report, version)
 			}
 		})
 	})
+}
+
+func (a *App) showLibraryDuplicates(report calibre.LibraryDuplicateReport, version int) {
+	a.act.results = &actionResults{
+		duplicates: &libraryDuplicateResult{report: report, version: version},
+		version:    -1,
+		cur:        -1,
+	}
+	a.page, a.curID = pageLibrary, 0
+	a.chosen.Clear()
 }
 
 // buildDuplicateRows keeps each verified format group intact, even if a

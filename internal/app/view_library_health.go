@@ -44,6 +44,9 @@ func (a *App) libraryHealthDialog(c *ui.Context) {
 			a.libraryHealthReport(c, h.report, h.version != a.version)
 		}
 	}, func() {
+		if h.report != nil && len(h.report.Duplicates) > 0 {
+			widgets.Button(c, widgets.Secondary, icons.Copy, locales.HealthReviewCopies()).Disabled(!a.canReviewHealthCopies()).OnClick(a.reviewHealthCopies)
+		}
 		ui.Box(c).Grow(1)
 		if h.scan != nil {
 			if widgets.Button(c, widgets.Secondary, nil, locales.CommonCancel()).Clicked() {
@@ -58,7 +61,7 @@ func (a *App) libraryHealthDialog(c *ui.Context) {
 		if h.report != nil || h.err != nil || h.cancelled {
 			label = locales.LibraryHealthRescan()
 		}
-		if widgets.Button(c, widgets.Primary, icons.Refresh, label).Disabled(a.loading).Clicked() {
+		if widgets.Button(c, widgets.Primary, icons.Refresh, label).Disabled(a.loading || a.duplicateScan != nil).Clicked() {
 			a.runLibraryHealthScan()
 		}
 	})

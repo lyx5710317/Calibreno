@@ -125,10 +125,10 @@ func (a *App) bookDetail(c *ui.Context, b *calibre.Book) {
 					more.Background(pal().SurfaceRaised)
 				}
 				more.PopoverMenuButton(func(m *ui.Menu) {
-					if m.Item(locales.DetailMenuEditMetadata()).Icon(icons.Menu(icons.Pencil)).Trailing("Ctrl+I").Chosen() {
+					if m.Item(locales.DetailMenuEditMetadata()).Icon(icons.Menu(icons.Pencil)).Trailing(shortcutLabel("⌘I", "Ctrl+I")).Chosen() {
 						a.openEditor(b)
 					}
-					if editorFormat(b) != "" && m.Item(locales.EditorMenuEditBook()).Icon(icons.Menu(icons.File)).Trailing("Ctrl+E").Chosen() {
+					if editorFormat(b) != "" && m.Item(locales.EditorMenuEditBook()).Icon(icons.Menu(icons.File)).Trailing(shortcutLabel("⌘E", "Ctrl+E")).Chosen() {
 						a.editBook(b, "")
 					}
 					a.pluginActions(m, []int64{b.ID})

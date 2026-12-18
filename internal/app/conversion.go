@@ -19,7 +19,6 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/calibre"
-	"dalibre/internal/pdfai"
 )
 
 type conversionSession struct {
@@ -180,8 +179,7 @@ func conversionRequestWorkspace(home, source string, req bookconvert.Request) (s
 func (a *App) conversionPDFRequest(s *conversionSession, target string) (bookconvert.Request, error) {
 	req := s.form.requestOptions(target)
 	if s.form.selectedSource() == "PDF" && s.form.pdfAI {
-		saved := a.settings.PDFAI
-		cfg, err := pdfai.Prepare(saved.BaseURL, saved.Model)
+		cfg, err := a.pdfAccess().config()
 		if err != nil {
 			return req, errors.New(locales.ConversionPdfAIConfigure())
 		}
@@ -373,7 +371,7 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 		return
 	}
 	s.taskID = task.id
-	store, keyID := a.secrets, a.settings.PDFAI.KeyID
+	access := a.pdfAccess()
 	reviewWorkspace := ""
 	if s.pdf.open {
 		reviewWorkspace = s.workspace
@@ -415,7 +413,7 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 				err = errors.New(locales.ConversionPdfWorkspaceChanged())
 			}
 			if err == nil && req.PDFAI != nil {
-				req.PDFAIKey, err = pdfAIKey(store, keyID)
+				req.PDFAIKey, err = access.key()
 			}
 		}
 		var out bookconvert.Result

@@ -53,18 +53,6 @@ func (systemSecrets) Get(key string) (string, error) {
 func (systemSecrets) Set(key, value string) error { return mygo.Secrets.Set(key, []byte(value)) }
 func (systemSecrets) Delete(key string) error     { return mygo.Secrets.Delete(key) }
 
-type memorySecrets map[string]string
-
-func (m memorySecrets) Get(key string) (string, error) {
-	v, ok := m[key]
-	if !ok {
-		return "", errors.New("not found")
-	}
-	return v, nil
-}
-func (m memorySecrets) Set(key, value string) error { m[key] = value; return nil }
-func (m memorySecrets) Delete(key string) error     { delete(m, key); return nil }
-
 func catalogSecret(id string) string { return "opds-catalog-" + id }
 
 const shareSecret = "opds-share"

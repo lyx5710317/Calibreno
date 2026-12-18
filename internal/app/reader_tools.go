@@ -13,12 +13,18 @@ import (
 	"dalibre/internal/readingservice"
 	"dalibre/internal/readingstate"
 	"dalibre/internal/readingsync"
+	"dalibre/internal/settings"
 	"dalibre/internal/webdav"
 )
 
 type passage struct {
 	readingai.Fragment
 	Part, Parts int
+}
+
+type questionPreview struct {
+	request    *readingai.Prepared
+	connection settings.ReadingService
 }
 
 type readerTools struct {
@@ -28,12 +34,7 @@ type readerTools struct {
 	message    string
 	bad        bool
 
-	source   passage
-	chapter  bool
-	question string
-	mode     readingai.Mode
-	preview  bool
-	answer   readingai.Answer
+	assistantState
 
 	plan      *readingsync.Plan
 	locations [2]readerLocation
@@ -74,7 +75,7 @@ func (r *bookReader) toggleTools(panel settingsSection) {
 	r.showLayout = false
 	if panel != old {
 		r.tools.panel = panel
-		r.tools.mode = readingai.Explain
+		r.tools.resetAssistant()
 	}
 }
 
@@ -132,7 +133,7 @@ func (job toolTask) post(done bool, apply func(*readerTools)) {
 }
 
 func (r *bookReader) readPassage(chapter bool, part int) {
-	if r.evaluate == nil || part < 0 || r.tools.panel != sectionAI {
+	if r.evaluate == nil || (part < 0 && (!chapter || part != -1)) || r.tools.panel != sectionAI {
 		return
 	}
 	eval := r.evaluate
@@ -141,25 +142,29 @@ func (r *bookReader) readPassage(chapter bool, part int) {
 		ctx, cancel := context.WithTimeout(job.ctx, 5*time.Second)
 		defer cancel()
 		val, err := eval(ctx, fmt.Sprintf("globalThis.calibrenoReader?.passage(%t,%d)", chapter, part))
-		var src passage
 		raw, _ := val.(string)
-		ok := err == nil && len(raw) < 256<<10 && json.Unmarshal([]byte(raw), &src) == nil &&
-			strings.TrimSpace(src.Text) != "" && strings.HasPrefix(src.Locator, "epubcfi(") && src.Part == part && src.Parts > part
+		parts, tooLong := decodePassages(raw, part)
 		job.post(true, func(t *readerTools) {
-			t.preview = false
-			t.answer = readingai.Answer{}
-			t.source = passage{}
-			if !ok {
+			if tooLong {
+				t.message, t.bad = locales.ReadingChapterLimit(), true
+				return
+			}
+			if err != nil || len(parts) == 0 {
 				t.message, t.bad = locales.ReadingNoText(), true
 				return
 			}
-			t.source, t.chapter = src, chapter
-			if part == 0 {
-				if chapter {
-					t.mode = readingai.Summarize
-				} else {
-					t.mode = readingai.Explain
-				}
+			draft, mode := t.question, t.mode
+			t.resetAssistant()
+			t.source, t.chapter = parts[0], chapter
+			if chapter {
+				t.mode = readingai.Summarize
+			}
+			if len(parts) > 1 {
+				t.parts = parts
+				t.allParts = true
+			}
+			if part >= 0 && draft != "" {
+				t.question, t.mode = draft, mode
 			}
 		})
 	})
@@ -168,69 +173,93 @@ func (r *bookReader) readPassage(chapter bool, part int) {
 func (r *bookReader) reviewQuestion() {
 	t := &r.tools
 	t.message, t.bad = "", false
+	t.preview = nil
 	conf := r.a.connection(sectionAI)
 	if !conf.Enabled || t.source.Locator == "" {
 		t.message, t.bad = locales.ReadingNoText(), true
 		return
 	}
+	var request *readingai.Prepared
 	ep, err := readingservice.New(conf.Endpoint, conf.Local)
 	if err == nil {
 		c, e := readingai.New(ep, "", conf.Model)
 		err = e
 		if e == nil {
-			_, err = c.Prepare(t.mode, t.question, []readingai.Fragment{t.source.Fragment})
+			switch {
+			case len(t.thread.Sources) > 0:
+				request, err = c.PrepareTurn(t.mode, t.question, t.thread.Sources, t.thread.Turns)
+			case t.allParts:
+				t.parts[t.source.Part] = t.source
+				fragments := make([]readingai.Fragment, len(t.parts))
+				for i, part := range t.parts {
+					fragments[i] = part.Fragment
+				}
+				request, err = c.PrepareChapter(t.question, fragments)
+			default:
+				request, err = c.Prepare(t.mode, t.question, []readingai.Fragment{t.source.Fragment})
+			}
 		}
 	}
 	if err != nil {
 		t.message, t.bad = readingError(err), true
 		return
 	}
-	t.preview = true
+	t.preview = &questionPreview{request: request, connection: conf}
+	t.reviewIndex = 0
 }
 
 func (r *bookReader) sendQuestion() {
 	t := &r.tools
-	if !t.preview || t.cancel != nil || t.panel != sectionAI {
+	if t.preview == nil || t.cancel != nil || t.panel != sectionAI {
 		return
 	}
 	access := r.a.access(sectionAI)
-	if !access.config.Enabled {
+	if !access.config.Enabled || access.config != t.preview.connection {
+		t.preview = nil
+		t.message, t.bad = locales.AiChanged(), true
 		return
 	}
-	src, question, mode := t.source.Fragment, t.question, t.mode
-	t.answer = readingai.Answer{}
+	request := t.preview.request
+	t.streaming, t.progress = "", ""
 	job := r.startTool()
 	r.a.run(func() {
-		ep, key, err := access.credentials()
+		_, key, err := access.credentials()
 		var result readingai.Answer
 		if err == nil {
-			var client *readingai.Client
-			client, err = readingai.New(ep, key, access.config.Model)
+			var prepared *readingai.Prepared
+			prepared, err = request.WithKey(key)
 			if err == nil {
-				var prepared *readingai.Prepared
-				prepared, err = client.Prepare(mode, question, []readingai.Fragment{src})
-				if err == nil {
-					// Coalesce token updates so a fast stream cannot flood the UI.
-					var pending strings.Builder
-					var last time.Time
-					result, err = prepared.Send(job.ctx, func(s string) {
-						pending.WriteString(s)
-						if time.Since(last) < 60*time.Millisecond {
-							return
-						}
-						delta := pending.String()
-						pending.Reset()
-						last = time.Now()
-						job.post(false, func(t *readerTools) { t.answer.Text += delta })
-					})
-				}
+				// Coalesce token updates so a fast stream cannot flood the UI.
+				var pending strings.Builder
+				var last time.Time
+				result, err = prepared.SendWithProgress(job.ctx, func(s string) {
+					pending.WriteString(s)
+					if time.Since(last) < 60*time.Millisecond {
+						return
+					}
+					delta := pending.String()
+					pending.Reset()
+					last = time.Now()
+					job.post(false, func(t *readerTools) { t.streaming += delta })
+				}, func(step, total int) {
+					job.post(false, func(t *readerTools) { t.progress = fmt.Sprintf("%d / %d", step, total) })
+				})
 			}
 		}
 		job.post(true, func(t *readerTools) {
-			t.preview = false
-			t.answer = result
+			t.preview = nil
+			t.streaming, t.progress = "", ""
 			if err != nil {
 				t.message, t.bad = readingError(err), true
+				return
+			}
+			v := request.Preview()
+			t.thread.Sources = result.Context
+			t.thread.Turns = append(t.thread.Turns, readingai.Exchange{Mode: v.Mode, Question: v.Question, Answer: result.Text})
+			t.showTurn(len(t.thread.Turns) - 1)
+			t.question, t.mode = "", readingai.Ask
+			if t.keep {
+				r.saveAssistantItem(readingstate.Conversation)
 			}
 		})
 	})

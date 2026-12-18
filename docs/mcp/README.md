@@ -21,13 +21,13 @@ For reusable instructions on classification and metadata review, see the
 ## Turn it on
 
 Click the **MCP** button in the toolbar (the bot) and turn on the switch,
-or open Settings › MCP. The server listens on `http://127.0.0.1:8765/mcp`
-(the port is in Settings › MCP) and only programs on this computer that
+or open Settings › MCP & memory › MCP. The server listens on `http://127.0.0.1:8765/mcp`
+(the port is in Settings › MCP & memory › MCP) and only programs on this computer that
 send its token can connect.
 
 ## Connect an agent
 
-Open Settings › MCP › Connect an agent, select your client, and click
+Open Settings › MCP & memory › MCP › Connect an agent, select your client, and click
 **Copy**. The preview masks the token. The copied HTTP setup includes
 the current port and token.
 
@@ -39,7 +39,7 @@ claude mcp add --transport http calibreno http://127.0.0.1:8765/mcp --header "Au
 
 For a local **Claude Desktop** connection, run the `Calibreno mcp`
 bridge over stdio. The bridge reads the HTTP token from Calibreno's
-settings. Copy the configuration from Settings › MCP into
+settings. Copy the configuration from Settings › MCP & memory › MCP into
 `claude_desktop_config.json`, then restart Claude Desktop.
 
 ```json
@@ -78,12 +78,12 @@ section, update that section. [Codex MCP reference](https://developers.openai.co
 Existing configurations named `dalibre` still connect. To switch the name
 your client shows, replace that entry with the new `calibreno` setup.
 
-**New token** in Settings › MCP makes a new token at once; agents set up
+**New token** in Settings › MCP & memory › MCP makes a new token at once; agents set up
 with the old one need the new setup.
 
 ## 国内客户端
 
-在 Calibreno 打开「设置 › MCP」，启用服务，在「连接 Agent」选择客户端并点击复制。HTTP 预设使用 Streamable HTTP。客户端和 Calibreno 需要运行在同一台电脑，TraeWork 等提供云端和本地选项的应用请选择本地。
+在 Calibreno 打开「设置 › MCP 与记忆 › MCP」，启用服务，在「连接 Agent」选择客户端并点击复制。HTTP 预设使用 Streamable HTTP。客户端和 Calibreno 需要运行在同一台电脑，TraeWork 等提供云端和本地选项的应用请选择本地。
 
 | 客户端 | 粘贴或执行配置的位置 |
 | --- | --- |
@@ -311,7 +311,7 @@ loaded plugin appears in **Edit metadata › Fetch metadata**.
 
 ### AI memory
 
-In **Settings › AI memory**, enable agent access for the open library. The
+In **Settings › MCP & memory › AI memory**, enable agent access for the open library. The
 permission starts off for each library and is checked again when you switch
 libraries. When `get_library_context` reports `ai_memory_available: true`,
 supply its exact `library_id` to both memory tools.
@@ -369,14 +369,14 @@ activity log omits the arguments and error details of both memory tools.
 | `list_transfer_targets` | Lists KOReader, BOOXDrop and WeRead destinations with readiness and accepted formats. | |
 | `send_books` | Starts a transfer of existing formats to the selected destination. | |
 | `get_transfer_status` | Returns recorded progress and per-book outcomes for a transfer. | |
-Settings › MCP lists them too.
+Settings › MCP & memory › MCP lists them too.
 
 ## Read only
 
 With AI memory access off, the desktop build documented here offers 33
 tools with changes allowed and 9 in read-only mode. Older builds may expose
 fewer tools. Turn off
-**Let agents edit, add and remove books** in Settings › MCP to restrict
+**Let agents edit, add and remove books** in Settings › MCP & memory › MCP to restrict
 access and request cancellation of any active MCP conversion or transfer.
 The offline stdio bridge offers 7 read-only tools from the last library.
 The import-batch and memory tools require the running app. AI memory has its

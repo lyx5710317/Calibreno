@@ -734,6 +734,9 @@ func (a *App) visible() []*calibre.Book {
 
 // current is the book the detail panel shows: the last one chosen.
 func (a *App) current() *calibre.Book {
+	if a.page != pageLibrary || a.lib == nil {
+		return nil
+	}
 	a.adoptCur()
 	return a.byID[a.curID]
 }
@@ -764,6 +767,9 @@ func (a *App) syncCur(shown []*calibre.Book) {
 
 // selectedIDs are the books chosen, or the current one.
 func (a *App) selectedIDs() []int64 {
+	if a.page != pageLibrary || a.lib == nil {
+		return nil
+	}
 	current := a.current()
 	if n := a.chosen.Len(); n > 0 && (n != 1 || current == nil || !a.chosen.Has(current.ID)) {
 		var ids []int64

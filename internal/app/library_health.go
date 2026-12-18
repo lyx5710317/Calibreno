@@ -24,7 +24,7 @@ type libraryHealthState struct {
 }
 
 func (a *App) runLibraryHealthScan() {
-	if a.lib == nil || a.loading || a.health.scan != nil {
+	if a.lib == nil || a.loading || a.health.scan != nil || a.duplicateScan != nil {
 		return
 	}
 	root, version, generation := a.lib.Root, a.version, a.loadGen
@@ -67,6 +67,20 @@ func (a *App) runLibraryHealthScan() {
 			}
 		})
 	})
+}
+
+func (a *App) canReviewHealthCopies() bool {
+	h := &a.health
+	return a.lib != nil && a.lib.Root == h.root && h.version == a.version && h.report != nil &&
+		len(h.report.Duplicates) > 0 && h.scan == nil && !a.loading && a.busy == "" && !a.batch.loading && !a.bin.writing
+}
+
+func (a *App) reviewHealthCopies() {
+	if !a.canReviewHealthCopies() {
+		return
+	}
+	a.healthOpen = false
+	a.showLibraryDuplicates(a.health.report.ExactDuplicates(), a.health.version)
 }
 
 func scanLibraryHealth(ctx context.Context, root string, progress func(done, total int)) (calibre.LibraryHealthReport, error) {

@@ -107,6 +107,7 @@ var copyRecoveryKey = func(key string) error {
 }
 
 func (d *cloudState) uploadFields(c *ui.Context) {
+	serviceMessage(c, locales.CloudSelection(d.lib.Root, len(d.ids)), false)
 	serviceMessage(c, locales.CloudFormats(), false)
 	cloudRows(c, func() {
 		for i, b := range d.plan {

@@ -311,9 +311,9 @@ func (a *App) pluginsSettled() {
 // from the ones before is dropped: a plugin's settings may have changed.
 func (a *App) setPlugins(plugins []*plugin.Plugin) {
 	a.plugins = plugins
-	src, text, query, coll, filters, lang := a.gb.source, a.gb.text, a.gb.query, a.gb.collection, a.gb.filters, a.gb.language
+	src, text, query := a.gb.source, a.gb.text, a.gb.query
 	a.gb = newGetBooks()
-	a.gb.source, a.gb.text, a.gb.query, a.gb.collection, a.gb.filters, a.gb.language = src, text, query, coll, filters, lang
+	a.gb.source, a.gb.text, a.gb.query = src, text, query
 	if a.page == pageGetBooks {
 		a.openGetBooks()
 	}

@@ -281,20 +281,12 @@ func connectionCheck(ctx context.Context, s serviceAccess) outcome {
 		s.checked = nil // force a fresh probe instead of reusing a cached client
 		_, err = s.davClient(ctx)
 	} else {
-		ep, key, e := s.credentials()
-		err = e
-		if err == nil {
-			var client *readingai.Client
-			client, err = readingai.New(ep, key, s.config.Model)
-			if err == nil {
-				err = client.Check(ctx)
-			}
-		}
+		err = s.checkModel(ctx)
 	}
 	switch {
 	case err == nil:
 		return passed
-	case errors.Is(err, readingservice.Status(401)), errors.Is(err, readingservice.Status(403)):
+	case errors.Is(err, errSharedPDFKey), errors.Is(err, readingservice.Status(401)), errors.Is(err, readingservice.Status(403)):
 		return unauthorized
 	case errors.Is(err, readingservice.Status(507)):
 		return noSpace

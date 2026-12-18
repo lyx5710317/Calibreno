@@ -569,10 +569,10 @@ func (a *App) bookMenu(b *calibre.Book) func(m *ui.Menu) {
 			if isReaderFormat(preferredBookFormat(b.Formats)) && m.Item(locales.ReaderOpenExternal()).Icon(icons.Menu(icons.External)).Chosen() {
 				a.openBookExternally(b, "")
 			}
-			if m.Item(locales.BooksMenuEditMetadata()).Icon(icons.Menu(icons.Pencil)).Trailing("Ctrl+I").Chosen() {
+			if m.Item(locales.BooksMenuEditMetadata()).Icon(icons.Menu(icons.Pencil)).Trailing(shortcutLabel("⌘I", "Ctrl+I")).Chosen() {
 				a.openEditor(b)
 			}
-			if editorFormat(b) != "" && m.Item(locales.EditorMenuEditBook()).Icon(icons.Menu(icons.File)).Trailing("Ctrl+E").Chosen() {
+			if editorFormat(b) != "" && m.Item(locales.EditorMenuEditBook()).Icon(icons.Menu(icons.File)).Trailing(shortcutLabel("⌘E", "Ctrl+E")).Chosen() {
 				a.editBook(b, "")
 			}
 			a.conversionMenuItem(m, b, "")

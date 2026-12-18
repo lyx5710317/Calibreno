@@ -14,24 +14,33 @@ func (a *App) pdfAIPane(c *ui.Context) {
 	ed, saved := &a.pdfAIEdit, a.settings.PDFAI
 	busy := ed.busy || a.busy != ""
 	pane(c, func() {
-		ui.Column(c).Gap(theme.Space6).Children(func() {
-			ui.Text(c, locales.SettingsSectionPdfAI()).FontSize(16).FontWeight(600)
-			ui.Text(c, locales.PdfAIHelp()).FontSize(12).TextColor(pal().TextSecondary)
-		})
-		labeled(c, locales.PdfAIBaseURL(), func() {
-			ui.TextInput(c, &ed.baseURL).Label(locales.PdfAIBaseURL()).Placeholder("https://api.example.com/v1").Disabled(busy)
-		})
-		labeled(c, locales.PdfAIModel(), func() {
-			ui.TextInput(c, &ed.model).Label(locales.PdfAIModel()).Disabled(busy)
-		})
-		labeled(c, locales.PdfAIKey(), func() {
-			input := ui.TextInput(c, &ed.key).Label(locales.PdfAIKey()).Password().Disabled(busy)
-			if saved.KeyID != "" {
-				input.Placeholder(locales.PdfAIKeySaved())
-			} else {
-				input.Placeholder(locales.PdfAIKeyOptional())
+		serviceMessage(c, locales.PdfAIHelp(), false)
+		widgets.Hairline(c)
+		before := *ed
+		if a.canShareAssistant() || ed.useAssistant {
+			if ui.Checkbox(c, &ed.useAssistant, locales.AiUseReader()).Disabled(busy).Changed() {
+				ed.key = ""
+				if ed.useAssistant {
+					ed.independentURL, ed.baseURL = ed.baseURL, a.settings.Assistant.Endpoint
+					if ed.model == "" {
+						ed.model = a.settings.Assistant.Model
+					}
+				} else {
+					ed.baseURL = ed.independentURL
+				}
 			}
-		})
+		}
+		if a.connection(sectionAI).UsePDFAPI {
+			serviceMessage(c, locales.AiShareWarning(), false)
+		}
+		if ed.useAssistant && saved.KeyID != "" {
+			serviceMessage(c, locales.AiReplaceKey(), true)
+		}
+		aiConnectionFields(c, &ed.baseURL, &ed.model, &ed.key, ed.useAssistant, busy, saved.KeyID != "" && ed.baseURL == saved.BaseURL)
+		if before != *ed {
+			ed.status = ""
+		}
+		widgets.Hairline(c)
 		ui.Text(c, locales.PdfAITestHint()).FontSize(12).TextColor(pal().TextSecondary)
 		changed := ed.changed(saved)
 		ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {

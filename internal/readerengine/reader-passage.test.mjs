@@ -56,3 +56,13 @@ test('chapter chunks preserve Unicode and skip protected content', () => {
     assert.equal(two.locator,'1/3/2')
     assert.equal(passage(view,true,2,8),null)
 })
+
+test('chapter snapshot uses the same numbered CFI chunks, never a partial batch', () => {
+    const { view, doc } = fixture()
+    assert.deepEqual(passage(view, true, -1, 8), [passage(view, true, 0, 8), passage(view, true, 1, 8)])
+    assert.equal(passage(view, false, -1), null)
+    const first = doc.createTreeWalker().nextNode()
+    first.data = '字'.repeat(33)
+    first.length = 33
+    assert.deepEqual(passage(view, true, -1, 1), { tooLong: true })
+})

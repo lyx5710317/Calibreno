@@ -33,6 +33,9 @@ func TestCloudBackupFlow(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	a.openSettings(sectionDAV)
 	tt.Frame()
+	if !tt.HasText(locales.CloudSelection(a.lib.Root, 1)) {
+		t.Fatal("backup selection is not identified")
+	}
 	shot(t, tt, "cloud-settings")
 	clickBatch(t, tt, locales.CloudBackup())
 	tt.Frame()

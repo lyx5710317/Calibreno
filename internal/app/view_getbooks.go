@@ -67,22 +67,6 @@ func formatPurpose(format string) string {
 	return ""
 }
 
-// optionTitle names a filter option: its title, or a language's name.
-func optionTitle(f plugin.Filter, o plugin.Option) string {
-	if o.Title != "" {
-		return o.Title
-	}
-	if f.Type == plugin.FilterLanguage {
-		if code := calibre.LanguageCode(o.Value); code != "" {
-			return languageName(code)
-		}
-		if o.Value == "" {
-			return locales.GetBooksAnyLanguage()
-		}
-	}
-	return o.Value
-}
-
 // ---- Sidebar
 
 // getBooksNav is the sidebar's Get books entry, in a group of its own.
@@ -118,12 +102,6 @@ func (a *App) getBooksToolbar(c *ui.Context) {
 		a.sharingButton(c)
 		a.agentsButton(c)
 		a.pluginsButton(c)
-		if one != nil && one.Manifest.Homepage != "" {
-			ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
-			if widgets.Button(c, widgets.Secondary, icons.External, locales.GetBooksOpenSite()).Tooltip(one.Manifest.Homepage).Clicked() {
-				openURL(one.Manifest.Homepage)
-			}
-		}
 	})
 }
 
@@ -132,6 +110,10 @@ func (a *App) getBooksToolbar(c *ui.Context) {
 func (a *App) getBooksContent(c *ui.Context) {
 	g := &a.gb
 	srcs := a.gbSources()
+	if len(srcs) == 0 {
+		a.noSources(c)
+		return
+	}
 	ui.Column(c).Padding(0, theme.Space32, theme.Space12, theme.Space32).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 			a.sourcePicker(c)
@@ -147,11 +129,13 @@ func (a *App) getBooksContent(c *ui.Context) {
 				a.gbSearch() // cleared: back to browsing
 			}
 		})
-		a.getBooksFilters(c, srcs)
+		if s := a.resultsCount(srcs); s != "" {
+			ui.Row(c).Justify(ui.End).Children(func() {
+				ui.Text(c, s).FontSize(12).TextColor(pal().TextTertiary)
+			})
+		}
 	})
 	switch {
-	case len(a.sources()) == 0:
-		a.noSources(c)
 	case g.source == allSources:
 		a.allSourcesBody(c, srcs)
 	case len(srcs) == 1:
@@ -185,9 +169,6 @@ func (a *App) sourcePicker(c *ui.Context) {
 			mf := p.Manifest
 			display := pluginDisplayManifest(mf)
 			it := m.Item(display.Name).ID(mf.ID).Subtitle(display.Description).Icon(icons.Menu(pluginIcon(mf))).Checked(g.source == mf.ID)
-			if p.MissingSettings() != nil {
-				it.Trailing(locales.GetBooksSetUp())
-			}
 			if it.Chosen() {
 				a.gbSetSource(mf.ID)
 			}
@@ -204,71 +185,23 @@ func (a *App) sourcePicker(c *ui.Context) {
 	})
 }
 
-// getBooksFilters is the row under the search box: the source's filters
-// and how many results there are.
-func (a *App) getBooksFilters(c *ui.Context, srcs []*plugin.Plugin) {
-	g := &a.gb
-	ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Wrap().Children(func() {
-		if g.source == allSources {
-			// The language, when a source has one, is shared by all.
-			var langs []plugin.Option
-			seen := map[string]bool{}
-			var lf plugin.Filter
-			for _, p := range srcs {
-				for _, f := range p.Manifest.Filters() {
-					if f.Type != plugin.FilterLanguage {
-						continue
-					}
-					lf = f
-					for _, o := range f.Options {
-						if !seen[o.Value] {
-							seen[o.Value] = true
-							langs = append(langs, o)
-						}
-					}
-				}
-			}
-			if len(langs) > 0 {
-				lf.Options = langs
-				a.filterSelect(c.Key("language"), lf, g.language, a.gbSetLanguage)
-			}
-		} else if len(srcs) == 1 {
-			p := srcs[0]
-			values := a.gbFilters(p)
-			browsing := g.query == ""
-			for _, f := range p.Manifest.Filters() {
-				if browsing && f.Type != plugin.FilterLanguage {
-					continue // a collection keeps its own order
-				}
-				f.Title = pluginDisplayText(p.Manifest.ID, f.Title)
-				f.Options = pluginDisplayOptions(p.Manifest.ID, f.Options)
-				a.filterSelect(c.Key(f.Key), f, values[f.Key], func(v string) { a.gbSetFilter(p, f.Key, v) })
-			}
-		}
-		ui.Spacer(c)
-		if s := a.resultsCount(srcs); s != "" {
-			ui.Text(c, s).FontSize(12).TextColor(pal().TextTertiary)
-		}
-	})
-}
-
 // resultsCount says how much the page shows.
 func (a *App) resultsCount(srcs []*plugin.Plugin) string {
 	g := &a.gb
-	if g.query == "" && g.collection == "" {
+	if g.query == "" {
 		return ""
 	}
 	if g.source == allSources {
 		answered := 0
 		for _, p := range srcs {
-			if l := a.gbList(p, ""); l != nil && !l.loading && l.err == nil {
+			if l := a.gbList(p); l != nil && !l.loading && l.err == nil {
 				answered++
 			}
 		}
 		return locales.GetBooksSourcesAnswered(answered, len(srcs))
 	}
 	if len(srcs) == 1 {
-		if l := a.gbList(srcs[0], g.collection); l != nil && l.page > 0 {
+		if l := a.gbList(srcs[0]); l != nil && l.page > 0 {
 			return resultCountText(len(l.items), l.hasMore)
 		}
 	}
@@ -283,86 +216,22 @@ func resultCountText(n int, more bool) string {
 	return locales.GetBooksResultCount(n)
 }
 
-// filterSelect is a filter's drop-down.
-func (a *App) filterSelect(c *ui.Context, f plugin.Filter, value string, pick func(string)) {
-	value = f.Value(value)
-	label := f.Title
-	for _, o := range f.Options {
-		if o.Value == value {
-			label = optionTitle(f, o)
-		}
-	}
-	b := ui.ButtonBase(c).Height(28).Padding(0, theme.Space8, 0, theme.Space10).Gap(theme.Space6).AlignItems(ui.Center).
-		Radius(theme.RadiusSM).Background(pal().Surface).Border(1, pal().Border).Label(locales.GetBooksLabelValue(f.Title, label))
-	if b.Hovered() {
-		b.Border(1, pal().BorderStrong)
-	}
-	b.PopoverMenuButton(func(m *ui.Menu) {
-		m.MaxWidth(280)
-		for _, o := range f.Options {
-			if m.Item(optionTitle(f, o)).ID("v:" + o.Value).Radio(o.Value == value).Chosen() {
-				pick(o.Value)
-			}
-		}
-	})
-	b.Children(func() {
-		if f.Type == plugin.FilterLanguage {
-			ui.Icon(c, icons.Globe).FontSize(13).TextColor(pal().IconMuted)
-		}
-		ui.Text(c, label).FontSize(12).FontWeight(500).SingleLine()
-		ui.Icon(c, icons.ChevronDown).FontSize(12).TextColor(pal().IconMuted)
-	})
-}
-
-// sourceBody is one source's page: its search, a collection, its browse
-// page or why it can't be used.
 func (a *App) sourceBody(c *ui.Context, p *plugin.Plugin) {
-	g := &a.gb
-	if p.MissingSettings() != nil {
-		a.sourceProblem(c, p, plugin.KindSettings, nil, nil)
-		return
-	}
-	switch {
-	case g.collection != "":
-		title := g.collection
-		if b := g.browse[p.Manifest.ID]; b != nil {
-			for _, cl := range b.collections {
-				if cl.ID == g.collection {
-					title = pluginDisplayText(p.Manifest.ID, cl.Title)
-				}
-			}
-		}
-		ui.Row(c).Padding(0, theme.Space32, theme.Space8, theme.Space24).Children(func() {
-			back := ui.ButtonBase(c).Padding(theme.Space2, theme.Space8, theme.Space2, theme.Space4).Gap(theme.Space2).Radius(theme.RadiusXS).AlignItems(ui.Center).Label(locales.GetBooksBackTo(pluginDisplayName(p.Manifest.ID, p.Manifest.Name)))
-			if back.Hovered() {
-				back.Background(pal().Hover)
-			}
-			back.OnClick(func() {
-				g.collection = ""
-				a.gbRefresh()
-			}).Children(func() {
-				ui.Icon(c, icons.ChevronLeft).FontSize(14).TextColor(pal().Icon)
-				ui.Text(c, title).FontSize(14).FontWeight(600)
-			})
-		})
-		a.resultsList(c, p, g.collection)
-	case g.query != "":
-		a.resultsList(c, p, "")
-	case p.Manifest.HasCollections():
-		a.browsePage(c, p)
-	default:
+	if a.gb.query != "" {
+		a.resultsList(c, p)
+	} else {
 		a.getBooksPrompt(c, pluginIcon(p.Manifest), locales.GetBooksSearchSource(pluginDisplayName(p.Manifest.ID, p.Manifest.Name)), p.Manifest.Description)
 	}
 }
 
 // resultsList is a scrolling list of a source's results, with more on
 // demand.
-func (a *App) resultsList(c *ui.Context, p *plugin.Plugin, collection string) {
-	l := a.gbList(p, collection)
+func (a *App) resultsList(c *ui.Context, p *plugin.Plugin) {
+	l := a.gbList(p)
 	if l == nil || l.page == 0 {
 		switch {
 		case l != nil && l.err != nil:
-			a.sourceProblem(c, p, sourceState(p, l.err), l.err, func() { a.gbRetry(p, collection) })
+			a.sourceProblem(c, p, sourceState(l.err), l.err, func() { a.gbRetry(p) })
 		default:
 			ui.Column(c).Grow(1).Center().Gap(theme.Space12).Children(func() {
 				ui.Spinner(c).Size(24, 24).Label(locales.CommonSearching())
@@ -372,7 +241,7 @@ func (a *App) resultsList(c *ui.Context, p *plugin.Plugin, collection string) {
 		return
 	}
 	if len(l.items) == 0 {
-		a.noResults(c, p)
+		a.noResults(c)
 		return
 	}
 	ui.Scroll(c).Grow(1).MinHeight(0).Padding(0, theme.Space24, theme.Space24, theme.Space24).Gap(theme.Space4).AlignItems(ui.Stretch).Children(func() {
@@ -384,10 +253,10 @@ func (a *App) resultsList(c *ui.Context, p *plugin.Plugin, collection string) {
 			case l.loading:
 				ui.Spinner(c).Size(20, 20).Label(locales.GetBooksLoadingMore())
 			case l.err != nil:
-				a.inlineProblem(c, p, l.err, func() { a.gbRetry(p, collection) })
+				a.inlineProblem(c, p, l.err, func() { a.gbRetry(p) })
 			case l.hasMore:
 				if widgets.Button(c, widgets.Ghost, nil, locales.GetBooksShowMore()).Clicked() {
-					a.gbLoad(p, collection, true)
+					a.gbLoad(p, true)
 				}
 			}
 		})
@@ -476,13 +345,13 @@ func (a *App) resultAction(c *ui.Context, p *plugin.Plugin, r plugin.Result, sel
 		})
 		return
 	}
-	format := a.gbFormat(src, a.gbFull(src, r))
+	format := a.gbFormat(src, r)
 	v := widgets.Secondary
 	if sel {
 		v = widgets.Primary
 	}
 	if widgets.ButtonSized(c, v, icons.Download, locales.GetBooksGetFormat(format), theme.ControlS).Tooltip(locales.GetBooksDownloadTooltip(format)).Clicked() {
-		a.getBook(p, a.gbFull(src, r), format)
+		a.getBook(p, r, format)
 	}
 }
 
@@ -501,7 +370,12 @@ func (a *App) getBook(p *plugin.Plugin, r plugin.Result, format string) {
 		a.toast("%s", locales.GetBooksOpenLibraryFirst())
 		return
 	}
-	a.downloadBook(p, r, format)
+	current, ok := a.currentResult(p, r.ID)
+	if !ok || current.Title != r.Title || !slices.Equal(current.Formats, r.Formats) || !slices.ContainsFunc(current.Formats, func(f plugin.Format) bool { return f.Format == format }) {
+		a.toast("%s", locales.GetBooksSelectBook())
+		return
+	}
+	a.downloadBook(p, current, format)
 }
 
 // showInLibrary goes to book id in the library.
@@ -511,140 +385,10 @@ func (a *App) showInLibrary(id int64) {
 	a.curID = id
 }
 
-// browsePage shows a source's collections as shelves of covers.
-func (a *App) browsePage(c *ui.Context, p *plugin.Plugin) {
-	b := a.gb.browse[p.Manifest.ID]
-	switch {
-	case b == nil || b.loading:
-		ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c).Size(24, 24).Label(locales.CommonLoading()) })
-		return
-	case b.err != nil:
-		a.sourceProblem(c, p, sourceState(p, b.err), b.err, func() { a.gbRetryBrowse(p) })
-		return
-	case len(b.collections) == 0:
-		a.getBooksPrompt(c, pluginIcon(p.Manifest), locales.GetBooksSearchSource(pluginDisplayName(p.Manifest.ID, p.Manifest.Name)), p.Manifest.Description)
-		return
-	}
-	// If every shelf failed, give the source one error and one retry action.
-	var failed error
-	for _, cl := range b.collections {
-		l := a.gbList(p, cl.ID)
-		if l == nil || l.loading || l.page > 0 || l.err == nil {
-			failed = nil
-			break
-		}
-		if failed == nil {
-			failed = l.err
-		}
-	}
-	if failed != nil {
-		a.sourceProblem(c, p, sourceState(p, failed), failed, func() {
-			for _, cl := range b.collections {
-				a.gbRetry(p, cl.ID)
-			}
-		})
-		return
-	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Padding(theme.Space8, theme.Space32, theme.Space32, theme.Space32).Gap(theme.Space32).AlignItems(ui.Stretch).Children(func() {
-		for _, cl := range b.collections {
-			a.shelf(c.Key(cl.ID), p, cl, pluginDisplayText(p.Manifest.ID, cl.Title))
-		}
-	})
-}
-
-// shelf is a collection's first books in a row, with See all.
-func (a *App) shelf(c *ui.Context, p *plugin.Plugin, cl plugin.Collection, title string) {
-	l := a.gbList(p, cl.ID)
-	ui.Column(c).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(15).FontWeight(600).Grow(1)
-			all := ui.ButtonBase(c).Padding(theme.Space2, theme.Space4).Radius(theme.RadiusXS).Label(locales.GetBooksSeeAllTitle(title))
-			all.OnClick(func() { a.gbOpenCollection(p.Manifest.ID, cl.ID) }).Children(func() {
-				t := ui.Text(c, locales.CommonSeeAll()).FontSize(12).FontWeight(500).TextColor(pal().TextAccent)
-				if all.Hovered() {
-					t.Underline()
-				}
-			})
-		})
-		switch {
-		case l == nil || l.page == 0 && l.err == nil:
-			ui.Row(c).Height(theme.CoverH + 44).Center().Children(func() { ui.Spinner(c).Size(20, 20).Label(locales.CommonLoading()) })
-		case l.err != nil:
-			a.inlineProblem(c, p, l.err, func() { a.gbRetry(p, cl.ID) })
-		default:
-			// As many books as fit the row, by its width in the last frame.
-			n := shelfPreview
-			if a.gb.shelfW > 0 {
-				n = max(1, int((a.gb.shelfW+theme.Space24)/(theme.CoverW+theme.Space24)))
-			}
-			row := ui.Row(c).Gap(theme.Space24).Clip()
-			if w := row.Bounds().W; w > 0 {
-				a.gb.shelfW = w
-			}
-			row.Children(func() {
-				for _, r := range l.items[:min(n, len(l.items))] {
-					a.shelfCard(c.Key(r.ID), p, r)
-				}
-			})
-		}
-	})
-}
-
-// shelfCard is a book on a browse shelf: its cover and title.
-func (a *App) shelfCard(c *ui.Context, p *plugin.Plugin, r plugin.Result) {
-	src := p.Manifest.ID
-	sel := a.gb.selected != nil && a.gb.selected.source == src && a.gb.selected.result.ID == r.ID
-	card := ui.ButtonBase(c).Width(theme.CoverW).Label(r.Title)
-	card.OnClick(func() { a.gbSelect(src, r) }).Children(func() {
-		ui.Column(c).Grow(1).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() {
-			cov := coverOf(c, &calibre.Book{Title: r.Title, Authors: r.Authors}, a.resultCover(src, r), theme.CoverW, theme.CoverH, false)
-			if sel || card.Hovered() {
-				cov.Shadow(0, 14, 22, -6, ui.RGBA(26, 23, 18, 0.26))
-			}
-			ui.Column(c).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
-				t := ui.Text(c, r.Title).FontSize(13).FontWeight(500).SingleLine()
-				if sel {
-					t.TextColor(pal().TextAccent)
-				}
-				ui.Text(c, strings.Join(r.Authors, ", ")).FontSize(12).TextColor(pal().TextTertiary).SingleLine()
-			})
-		})
-	})
-}
-
-// allSourcesBody is All sources: every source's answer, as it comes,
-// under its own header.
 func (a *App) allSourcesBody(c *ui.Context, srcs []*plugin.Plugin) {
 	g := &a.gb
 	if g.query == "" {
-		var browsing []*plugin.Plugin
-		for _, p := range srcs {
-			if p.Manifest.HasCollections() && p.MissingSettings() == nil {
-				browsing = append(browsing, p)
-			}
-		}
-		if len(browsing) == 0 {
-			a.getBooksPrompt(c, icons.Layers, locales.GetBooksSearchAllAtOnce(), locales.GetBooksAllSourcesHint())
-			return
-		}
-		ui.Scroll(c).Grow(1).MinHeight(0).Padding(theme.Space8, theme.Space32, theme.Space32, theme.Space32).Gap(theme.Space32).AlignItems(ui.Stretch).Children(func() {
-			for _, p := range browsing {
-				b := g.browse[p.Manifest.ID]
-				pc := c.Key(p.Manifest.ID)
-				switch {
-				case b == nil || b.loading:
-					ui.Row(pc).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c).Size(16, 16).Label(locales.CommonLoading())
-						ui.Text(c, pluginDisplayName(p.Manifest.ID, p.Manifest.Name)).FontSize(13).TextColor(pal().TextSecondary)
-					})
-				case b.err != nil:
-					a.inlineProblem(pc, p, b.err, func() { a.gbRetryBrowse(p) })
-				case len(b.collections) > 0:
-					cl := b.collections[0]
-					a.shelf(pc, p, cl, locales.GetBooksShelfTitle(pluginDisplayText(p.Manifest.ID, cl.Title), pluginDisplayName(p.Manifest.ID, p.Manifest.Name)))
-				}
-			}
-		})
+		a.getBooksPrompt(c, icons.Layers, locales.GetBooksSearchAllAtOnce(), locales.GetBooksAllSourcesHint())
 		return
 	}
 	ui.Scroll(c).Grow(1).MinHeight(0).Padding(0, theme.Space24, theme.Space24, theme.Space24).Gap(theme.Space20).AlignItems(ui.Stretch).Children(func() {
@@ -659,12 +403,12 @@ func (a *App) allSourcesBody(c *ui.Context, srcs []*plugin.Plugin) {
 func (a *App) sourceGroup(c *ui.Context, p *plugin.Plugin) {
 	m := p.Manifest
 	name := pluginDisplayName(m.ID, m.Name)
-	l := a.gbList(p, "")
+	l := a.gbList(p)
 	var err error
 	if l != nil {
 		err = l.err
 	}
-	kind := sourceState(p, err)
+	kind := sourceState(err)
 	ui.Row(c).Padding(theme.Space8, theme.Space4).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, pluginIcon(m)).FontSize(16).TextColor(pal().Icon)
 		ui.Text(c, name).FontSize(13).FontWeight(600)
@@ -686,7 +430,7 @@ func (a *App) sourceGroup(c *ui.Context, p *plugin.Plugin) {
 			link(locales.GetBooksSetUp(), false, func() { a.openCatalogSheet(strings.TrimPrefix(m.ID, catalogPrefix)) })
 		case err != nil:
 			ui.Text(c, problemTitle(p, kind)).FontSize(12).TextColor(pal().Danger.FG).Grow(1).SingleLine()
-			link(locales.CommonRetry(), false, func() { a.gbRetry(p, "") })
+			link(locales.CommonRetry(), false, func() { a.gbRetry(p) })
 			if kind == plugin.KindUnavailable || kind == plugin.KindTimeout {
 				link(locales.GetBooksAddOPDS(), false, func() { a.openCatalogSheet("") })
 			}
@@ -696,12 +440,7 @@ func (a *App) sourceGroup(c *ui.Context, p *plugin.Plugin) {
 		default:
 			ui.Text(c, resultCountText(len(l.items), l.hasMore)).Font(theme.FontMono).FontSize(11).TextColor(pal().TextTertiary).Grow(1)
 			if len(l.items) > 0 {
-				link(locales.CommonSeeAll(), true, func() {
-					a.gb.source = m.ID
-					a.settings.GetBooksSource = m.ID
-					a.saveSettings()
-					a.gbRefresh()
-				})
+				link(locales.CommonSeeAll(), true, func() { a.gbSetSource(m.ID) })
 			}
 		}
 	})
@@ -798,7 +537,7 @@ func (a *App) sourceProblem(c *ui.Context, p *plugin.Plugin, kind plugin.ErrorKi
 
 // inlineProblem is a banner for a failure that keeps what loaded.
 func (a *App) inlineProblem(c *ui.Context, p *plugin.Plugin, err error, retry func()) {
-	kind := sourceState(p, err)
+	kind := sourceState(err)
 	ui.Row(c).Grow(1).Padding(theme.Space8, theme.Space8, theme.Space8, theme.Space12).Gap(theme.Space8).Radius(theme.RadiusMD).
 		Background(pal().Warning.BG).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icons.Alert).FontSize(14).TextColor(pal().Warning.FG)
@@ -828,7 +567,7 @@ func errText(err error) string {
 	return ""
 }
 
-func (a *App) noResults(c *ui.Context, p *plugin.Plugin) {
+func (a *App) noResults(c *ui.Context) {
 	ui.Column(c).Grow(1).Center().Gap(theme.Space12).Padding(theme.Space48).Children(func() {
 		ui.Box(c).Size(48, 48).Radius(theme.RadiusFull).Background(pal().Subtle).Center().Children(func() {
 			ui.Icon(c, icons.Search).FontSize(20).TextColor(pal().IconMuted)
@@ -860,6 +599,25 @@ func (a *App) noSources(c *ui.Context) {
 		ui.Box(c).Size(48, 48).Radius(theme.RadiusFull).Background(pal().Subtle).Center().Children(func() {
 			ui.Icon(c, icons.Rss).FontSize(20).TextColor(pal().IconMuted)
 		})
+		if len(a.catalogs) > 0 {
+			title, hint := locales.GetBooksNoSourcesTitle(), locales.GetBooksCheckCatalogs()
+			if a.settings.OPDS.NotInGetBooks {
+				title, hint = locales.GetBooksSearchDisabled(), locales.GetBooksEnableCatalogs()
+			} else {
+				for _, p := range a.catalogs {
+					if st := a.catalogStatus[strings.TrimPrefix(p.Manifest.ID, catalogPrefix)]; st != nil && st.checking {
+						ui.Text(c, locales.SettingsCheckingCatalog()).TextColor(pal().TextSecondary)
+						return
+					}
+				}
+			}
+			ui.Text(c, title).FontWeight(600).FontSize(16)
+			ui.Text(c, hint).FontSize(13).TextColor(pal().TextSecondary).TextAlign(ui.Center).MaxWidth(420)
+			if widgets.Button(c, widgets.Primary, icons.Sliders, locales.CatalogSettingsTooltip()).Margin(theme.Space8, 0, 0, 0).Clicked() {
+				a.openSettings(sectionOPDS)
+			}
+			return
+		}
 		ui.Text(c, locales.GetBooksNoSourcesTitle()).FontWeight(600).FontSize(16)
 		ui.Text(c, locales.GetBooksNoSourcesBody()).FontSize(13).TextColor(pal().TextSecondary).TextAlign(ui.Center)
 		if widgets.Button(c, widgets.Primary, icons.Rss, locales.GetBooksAddOPDS()).Margin(theme.Space8, 0, 0, 0).Clicked() {
@@ -883,8 +641,7 @@ func (a *App) resultDetail(c *ui.Context) {
 	}
 	p := a.pluginByID(ref.source)
 	src := ref.source
-	r := a.gbFull(src, ref.result)
-	f := a.gb.full[resultKey{src, r.ID}]
+	r := ref.result
 	ui.Scroll(c).Grow(1).Padding(theme.Space24).Gap(theme.Space24).AlignItems(ui.Stretch).Children(func() {
 		ui.Column(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.Center).Padding(theme.Space24, 0).Radius(theme.RadiusLG).Background(pal().Subtle).Children(func() {
@@ -899,7 +656,7 @@ func (a *App) resultDetail(c *ui.Context) {
 		})
 		a.resultDownload(c, p, r)
 		widgets.Hairline(c)
-		a.resultFacts(c, p, r, f)
+		a.resultFacts(c, p, r)
 		if r.Description != "" {
 			widgets.Hairline(c)
 			ui.Column(c).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() {
@@ -908,11 +665,8 @@ func (a *App) resultDetail(c *ui.Context) {
 			})
 		}
 		ui.Row(c).Gap(theme.Space6).AlignItems(ui.Start).Children(func() {
-			ic, from := icons.Puzzle, locales.GetBooksFromPlugin(pluginDisplayName(p.Manifest.ID, p.Manifest.Name))
-			if p.Native() != nil {
-				ic, from = icons.Rss, locales.GetBooksFromCatalog(pluginDisplayName(p.Manifest.ID, p.Manifest.Name))
-			}
-			ui.Icon(c, ic).FontSize(12).TextColor(pal().IconMuted)
+			from := locales.GetBooksFromCatalog(pluginDisplayName(p.Manifest.ID, p.Manifest.Name))
+			ui.Icon(c, icons.Rss).FontSize(12).TextColor(pal().IconMuted)
 			ui.Text(c, from).
 				FontSize(11).TextColor(pal().TextTertiary).Grow(1)
 		})
@@ -975,14 +729,9 @@ func (a *App) resultDownload(c *ui.Context, p *plugin.Plugin, r plugin.Result) {
 }
 
 // resultFacts is DETAILS: what the source knows, and the subjects.
-func (a *App) resultFacts(c *ui.Context, p *plugin.Plugin, r plugin.Result, f *fullResult) {
+func (a *App) resultFacts(c *ui.Context, p *plugin.Plugin, r plugin.Result) {
 	ui.Column(c).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			widgets.Overline(c, locales.GetBooksDetails()).Grow(1)
-			if f != nil && f.loading {
-				ui.Spinner(c).Size(12, 12).Label(locales.GetBooksLoadingDetails())
-			}
-		})
+		widgets.Overline(c, locales.GetBooksDetails())
 		row := func(k, label, v string) {
 			if v == "" {
 				return
@@ -999,10 +748,7 @@ func (a *App) resultFacts(c *ui.Context, p *plugin.Plugin, r plugin.Result, f *f
 			row("published", locales.CommonPublished(), r.Pubdate)
 		}
 		row("publisher", locales.CommonPublisher(), r.Publisher)
-		isCatalog := strings.HasPrefix(p.Manifest.ID, catalogPrefix)
-		if isCatalog {
-			row("book-status", locales.CommonBookStatus(), locales.In(i18n.Locale()).LibraryBookStatusLabel(r.BookStatus))
-		}
+		row("book-status", locales.CommonBookStatus(), locales.In(i18n.Locale()).LibraryBookStatusLabel(r.BookStatus))
 		if r.Series != "" {
 			s := r.Series
 			if r.SeriesIndex > 0 {
@@ -1014,21 +760,7 @@ func (a *App) resultFacts(c *ui.Context, p *plugin.Plugin, r plugin.Result, f *f
 			field := pluginDisplayField(p.Manifest.ID, fl)
 			row(fmt.Sprintf("field:%d", i), field.Label, field.Value)
 		}
-		if f != nil && f.err != nil {
-			ui.Text(c, locales.GetBooksDetailsError(errText(f.err))).FontSize(12).TextColor(pal().TextTertiary)
-		}
-		if isCatalog {
-			row("tags", locales.CommonTags(), strings.Join(r.Tags, ", "))
-		} else if len(r.Tags) > 0 {
-			ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
-				for _, t := range r.Tags {
-					if widgets.Tag(c.Key(t), t, false, nil).Tooltip(locales.GetBooksSearchTag(t)).Clicked() {
-						a.gb.text = t
-						a.gbSearch()
-					}
-				}
-			})
-		}
+		row("tags", locales.CommonTags(), strings.Join(r.Tags, ", "))
 		if r.URL != "" {
 			l := ui.ButtonBase(c).Gap(theme.Space4).AlignItems(ui.Center).Label(locales.GetBooksOpenBookPageOn(pluginDisplayName(p.Manifest.ID, p.Manifest.Name)))
 			l.OnClick(func() { openURL(r.URL) }).Children(func() {

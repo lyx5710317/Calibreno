@@ -152,7 +152,7 @@ func TestBatchMetadataRefreshMergesOnlyRequestedTags(t *testing.T) {
 	if err := a.lib.UpdateMetadata(book.ID, current); err != nil {
 		t.Fatal(err)
 	}
-	wrote, conflict, err := applyBatchMetadataEdit(a.lib, &item, edit)
+	wrote, conflict, err := applyRecoverableBatchMetadataEdit(a.lib, &item, edit, nil)
 	if wrote || !conflict || err != nil {
 		t.Fatalf("stale apply = %v, %v, %v", wrote, conflict, err)
 	}
@@ -162,7 +162,7 @@ func TestBatchMetadataRefreshMergesOnlyRequestedTags(t *testing.T) {
 		t.Fatalf("refreshed tag edit = %+v", next.fields)
 	}
 	next.fields[0].selected = true
-	wrote, conflict, err = applyBatchMetadataEdit(a.lib, &item, next)
+	wrote, conflict, err = applyRecoverableBatchMetadataEdit(a.lib, &item, next, nil)
 	if !wrote || conflict || err != nil {
 		t.Fatalf("second apply = %v, %v, %v", wrote, conflict, err)
 	}

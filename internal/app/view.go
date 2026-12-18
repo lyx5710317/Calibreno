@@ -48,14 +48,14 @@ func (a *App) view(c *ui.Context) {
 		a.page = pageLibrary // the reader went
 	}
 	root := ui.Row(c).Fill().AlignItems(ui.Stretch).Background(pal().BgApp).TextColor(pal().Text)
-	if files := root.DroppedFiles(); files != nil && a.lib != nil {
+	if files := root.DroppedFiles(); files != nil {
 		if dv != nil {
 			a.sendFilesToReader(dv.dev, files)
 		} else {
 			a.importFiles(files)
 		}
 	}
-	dragOver := root.FileDragOver() && a.lib != nil
+	dragOver := root.FileDragOver()
 	root.Children(func() {
 		a.sidebar(c)
 		// The toolbar heads the middle column only; the detail panel runs
@@ -122,21 +122,37 @@ func (a *App) shortcuts(c *ui.Context) {
 			a.openCreateSheet()
 		}
 	})
-	focus := func() {
-		if a.page == pageGetBooks {
-			a.gb.focus.Focus()
-		} else {
-			a.searchFocus.Focus()
-		}
-	}
 	c.OnWindowShortcut(ui.Cmd, ui.KeyComma, func() { a.openSettings(a.section) })
-	c.OnWindowShortcut(ui.Cmd, ui.KeyF, focus)
-	c.OnWindowShortcut(ui.Cmd, ui.KeyK, focus)
-	if a.anyDialog() {
+	if a.anyDialog() || a.lib == nil {
 		return
 	}
-	c.OnWindowShortcut(ui.Cmd, ui.KeyI, func() { a.openEditor(a.current()) })
-	c.OnWindowShortcut(ui.Cmd, ui.KeyE, func() { a.editBook(a.current(), "") })
+	focus := func() {
+		switch a.page {
+		case pageGetBooks:
+			if len(a.sources()) > 0 {
+				a.gb.focus.Focus()
+			}
+		case pageDevice:
+			a.searchFocus.Focus()
+		case pageCatalog:
+			if st := a.catalogStatus[a.cp.id]; st != nil && st.searchable {
+				a.searchFocus.Focus()
+			}
+		case pageLibrary:
+			if a.act.results == nil {
+				a.searchFocus.Focus()
+			}
+		}
+	}
+	c.OnWindowShortcut(ui.Cmd, ui.KeyF, focus)
+	c.OnWindowShortcut(ui.Cmd, ui.KeyK, focus)
+	if a.page == pageLibrary {
+		c.OnWindowShortcut(ui.Cmd, ui.KeyI, func() { a.openEditor(a.current()) })
+		c.OnWindowShortcut(ui.Cmd, ui.KeyE, func() { a.editBook(a.current(), "") })
+	}
+	if a.page == pageBatch {
+		return
+	}
 	c.OnWindowShortcut(ui.Cmd|ui.Alt, ui.KeyI, a.toggleDetailPanel)
 	if !c.FocusTakesText() && (a.page == pageLibrary || a.page == pageDevice) {
 		if c.Shortcut(0, ui.KeyDelete) || c.Shortcut(0, ui.KeyBackspace) {
@@ -153,6 +169,14 @@ func (a *App) anyDialog() bool {
 	return a.batchRecovery.open || a.healthOpen || a.editOpen || a.deleteOpen || a.welcome.notLib.open || a.welcome.create.open || a.settingsOpen || a.errorDetailsOpen || a.consent != nil ||
 		a.bin.open || a.reviewCopies.open || a.backups != nil || a.clips != nil || a.cloud != nil || a.act.form != nil || a.act.review != nil || a.dev != nil && a.dev.remove.open ||
 		a.conversion != nil && (a.conversion.form.open || a.conversion.pdf.open)
+}
+
+// shortcutLabel matches the platform mapping of ui.Cmd.
+func shortcutLabel(mac, other string) string {
+	if runtime.GOOS == "darwin" {
+		return mac
+	}
+	return other
 }
 
 // ---- Sidebar
@@ -174,9 +198,6 @@ func (a *App) sidebar(c *ui.Context) {
 		sidebarBrand(c)
 		ui.Box(c).Padding(0, theme.Space8, theme.Space8, theme.Space8).Children(func() { a.librarySwitcher(c) })
 		ui.Scroll(c).Grow(1).Padding(theme.Space8, theme.Space8, theme.Space16, theme.Space8).Gap(theme.Space20).AlignItems(ui.Stretch).Children(func() {
-			if a.lib == nil {
-				return
-			}
 			if v := a.deviceView(); v != nil {
 				a.deviceNav(c, v)
 				return
@@ -195,12 +216,6 @@ func (a *App) sidebar(c *ui.Context) {
 			a.toolsNav(c)
 			a.catalogsNav(c)
 		})
-		if a.lib == nil {
-			ui.Column(c).Padding(0, theme.Space8, theme.Space8, theme.Space8).Gap(theme.Space20).AlignItems(ui.Stretch).Children(func() {
-				a.catalogsNav(c)
-				a.getBooksNav(c)
-			})
-		}
 		a.settingsNav(c)
 		a.sidebarFooter(c)
 	})
@@ -377,11 +392,7 @@ func (a *App) navSection(c *ui.Context, key, title string, kind catalog.FilterKi
 }
 
 func (a *App) librarySwitcher(c *ui.Context) {
-	name, sub := locales.MainNoLibrary(), locales.MainOpenOrCreateLibrary()
-	if a.lib != nil {
-		name = filepath.Base(a.lib.Root)
-		sub = locales.CommonBookCount(a.counts.All)
-	}
+	name, sub := filepath.Base(a.lib.Root), locales.CommonBookCount(a.counts.All)
 	dv := a.deviceView()
 	if dv != nil {
 		name, sub = dv.info.Name, a.deviceSubtitle(dv.dev)
@@ -395,11 +406,11 @@ func (a *App) librarySwitcher(c *ui.Context) {
 		m.MaxWidth(340)
 		// Every recently opened library, the open one checked.
 		recent := a.settings.Recent
-		if a.lib != nil && !slices.Contains(recent, a.lib.Root) {
+		if !slices.Contains(recent, a.lib.Root) {
 			recent = append([]string{a.lib.Root}, recent...)
 		}
 		for _, r := range recent {
-			open := a.lib != nil && r == a.lib.Root
+			open := r == a.lib.Root
 			item := m.Item(filepath.Base(r)).ID(r).Subtitle(r).Checked(open && dv == nil).Content(func(x ui.MenuItemContent) {
 				a.recentLibraryRow(x, r)
 			})
@@ -519,10 +530,7 @@ func (a *App) toolbar(c *ui.Context) {
 		left, gap = theme.Space16, theme.Space4
 	}
 	ui.Row(c).Height(theme.ToolbarHeight).Padding(0, right, 0, left).Gap(gap).AlignItems(ui.Center).DragWindow().Children(func() {
-		title, count := Name, ""
-		if a.lib != nil {
-			title, count = a.viewTitle(), groupDigits(len(a.visible()))
-		}
+		title, count := a.viewTitle(), groupDigits(len(a.visible()))
 		results := a.act.results
 		if results != nil {
 			title, count = results.heading(), locales.ActionGroups(results.groupCount())
@@ -540,9 +548,6 @@ func (a *App) toolbar(c *ui.Context) {
 				ui.Text(c, count).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
 			}
 		})
-		if a.lib == nil {
-			return
-		}
 		// An action's results are a list in the action's own order: nothing
 		// to search, lay out or sort.
 		if results == nil {

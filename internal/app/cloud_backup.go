@@ -46,6 +46,9 @@ type cloudState struct {
 }
 
 func (a *App) openCloud(ids []int64, restore bool) {
+	if !restore && (a.page != pageLibrary || len(ids) == 0) {
+		return
+	}
 	conf := a.connection(sectionDAV)
 	if !conf.Enabled {
 		a.openSettings(sectionDAV)

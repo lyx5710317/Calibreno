@@ -63,7 +63,7 @@ func (a *App) welcomeScreen(c *ui.Context) {
 		})
 		ui.Row(c).Absolute().Left(120).Bottom(theme.Space24).Gap(theme.Space20).AlignItems(ui.Center).Children(func() {
 			a.welcomeLanguage(c)
-			ui.Text(c, locales.WelcomeShortcutHint()).FontSize(11).TextColor(onDark(0.32))
+			ui.Text(c, locales.WelcomeShortcutHint(shortcutLabel("⌘O", "Ctrl+O"), shortcutLabel("⇧⌘N", "Ctrl+Shift+N"))).FontSize(11).TextColor(onDark(0.32))
 		})
 		// A place to drag the window by.
 		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Height(top).DragWindow()

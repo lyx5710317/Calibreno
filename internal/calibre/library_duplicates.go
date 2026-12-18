@@ -29,6 +29,13 @@ type LibraryDuplicateReport struct {
 	Unreadable   []string // library-relative paths or book references for invalid paths
 }
 
+func unreadableFormatRef(path string, id int64) string {
+	if path == "" {
+		return fmt.Sprintf("#%d", id)
+	}
+	return path
+}
+
 type libraryScanFile struct {
 	bookID       int64
 	format, path string
@@ -127,11 +134,7 @@ func (l *Library) ScanDuplicates(ctx context.Context, progress func(done, total 
 	report := LibraryDuplicateReport{BooksScanned: snapshot.bookCount, FilesScanned: len(snapshot.files)}
 	groups, err := inspectLibraryFormats(ctx, root, snapshot.files, progress, func(file libraryScanFile, err error) {
 		if err != nil {
-			ref := file.path
-			if ref == "" {
-				ref = fmt.Sprintf("#%d", file.bookID)
-			}
-			report.Unreadable = append(report.Unreadable, ref)
+			report.Unreadable = append(report.Unreadable, unreadableFormatRef(file.path, file.bookID))
 		}
 	})
 	if err != nil {

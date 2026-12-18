@@ -15,18 +15,20 @@ const pdfAISecretPrefix = "pdf-ai:"
 
 type pdfAIEdit struct {
 	baseURL, model, key  string
+	independentURL       string
+	useAssistant         bool
 	busy, saving, failed bool
 	status               string
 }
 
 func (e *pdfAIEdit) changed(saved settings.PDFAI) bool {
-	return strings.TrimSpace(e.baseURL) != saved.BaseURL || strings.TrimSpace(e.model) != saved.Model || e.key != ""
+	return e.useAssistant != saved.UseAssistant || strings.TrimSpace(e.baseURL) != saved.BaseURL || strings.TrimSpace(e.model) != saved.Model || e.key != ""
 }
 
 func (a *App) resetPDFAIEdit() {
 	if !a.pdfAIEdit.busy {
 		saved := a.settings.PDFAI
-		a.pdfAIEdit = pdfAIEdit{baseURL: saved.BaseURL, model: saved.Model}
+		a.pdfAIEdit = pdfAIEdit{baseURL: saved.BaseURL, model: saved.Model, useAssistant: saved.UseAssistant, independentURL: saved.BaseURL}
 	}
 }
 
@@ -55,8 +57,16 @@ func (a *App) savePDFAI(clearKey bool) {
 	next := previous
 	key := ""
 	if clearKey {
+		if previous.UseAssistant {
+			return
+		}
 		next.KeyID = ""
 	} else {
+		next.UseAssistant = ed.useAssistant
+		if next.UseAssistant && (!a.canShareAssistant() || ed.baseURL != a.settings.Assistant.Endpoint || ed.key != "") {
+			ed.finish(locales.PdfAIInvalidURL(), true)
+			return
+		}
 		next.BaseURL = strings.TrimSpace(ed.baseURL)
 		cfg, err := pdfai.Prepare(next.BaseURL, ed.model)
 		if err != nil {
@@ -65,7 +75,7 @@ func (a *App) savePDFAI(clearKey bool) {
 		}
 		next.Model = cfg.Model
 		oldConfig, _ := pdfai.Prepare(previous.BaseURL, previous.Model)
-		if cfg.Endpoint != oldConfig.Endpoint {
+		if next.UseAssistant || cfg.Endpoint != oldConfig.Endpoint {
 			next.KeyID = ""
 		}
 		key = strings.TrimSpace(ed.key)
@@ -93,9 +103,19 @@ func (a *App) savePDFAI(clearKey bool) {
 				ed.finish(locales.PdfAIKeyStoreError(), true)
 				return
 			}
+			if next.UseAssistant && (!a.canShareAssistant() || a.settings.Assistant.Endpoint != next.BaseURL) {
+				ed.finish(locales.PdfAISaveError(), true)
+				return
+			}
 			a.settings.PDFAI = next
+			reader, previousAssistant := a.connection(sectionAI), a.settings.Assistant
+			unlink := reader.UsePDFAPI && !matchesPDFService(reader, next)
+			if unlink {
+				a.settings.Assistant = settings.ReadingService{}
+			}
 			if a.settings.Save() != nil {
 				a.settings.PDFAI = previous
+				a.settings.Assistant = previousAssistant
 				if key != "" {
 					a.run(func() { _ = store.Delete(pdfAISecretPrefix + next.KeyID) })
 				}
@@ -103,6 +123,19 @@ func (a *App) savePDFAI(clearKey bool) {
 				return
 			}
 			ed.baseURL, ed.model, ed.key = next.BaseURL, next.Model, ""
+			if e := &a.readers.ai; unlink {
+				e.resetTest()
+				*e = serviceEditor{generation: e.generation}
+				a.refreshReaderTools(sectionAI)
+			} else if e.draft.UsePDFAPI || reader.UsePDFAPI {
+				e.resetTest()
+				if e.draft.UsePDFAPI {
+					e.draft.Endpoint = pdfServiceRoot(next)
+				}
+				if reader.UsePDFAPI && previous.KeyID != next.KeyID {
+					a.refreshReaderTools(sectionAI)
+				}
+			}
 			if clearKey {
 				ed.finish(locales.PdfAICleared(), false)
 			} else {
@@ -115,9 +148,7 @@ func (a *App) savePDFAI(clearKey bool) {
 					}
 				})
 			}
-			if s := a.conversion; s != nil && s.form.open && !s.running && s.form.selectedSource() == "PDF" && s.form.pdfAI {
-				a.refreshConversionWorkspace(s)
-			}
+			a.refreshPDFWorkspace()
 		})
 	})
 }
@@ -128,15 +159,15 @@ func (a *App) testPDFAI() {
 	if ed.busy || ed.changed(saved) {
 		return
 	}
-	cfg, err := pdfai.Prepare(saved.BaseURL, saved.Model)
+	access := a.pdfAccess()
+	cfg, err := access.config()
 	if err != nil {
 		ed.finish(pdfAIError(err), true)
 		return
 	}
 	ed.busy, ed.status = true, ""
-	store := a.secrets
 	a.run(func() {
-		key, err := pdfAIKey(store, saved.KeyID)
+		key, err := access.key()
 		message := locales.PdfAIKeyStoreError()
 		if err == nil {
 			err = cfg.Test(context.Background(), key)

@@ -49,13 +49,40 @@ var sections = []struct {
 	{sectionGeneral, "General", locales.SettingsSectionGeneral, icons.Sliders},
 	{sectionLibrary, "Library", locales.CommonLibrary, icons.Library},
 	{sectionOPDS, "OPDS", locales.SettingsSectionOPDS, icons.Rss},
-	{sectionPDFAI, "PDFAI", locales.SettingsSectionPdfAI, icons.Key},
-	{sectionMCP, "MCP", locales.SettingsSectionMCP, icons.Bot},
-	{sectionAI, "ReaderAI", locales.ReadingAssistant, icons.Sparkle},
-	{sectionDAV, "WebDAV", locales.ReadingDav, icons.Refresh},
+	{sectionAI, "ReaderAI", locales.SettingsAIService, icons.Sparkle},
+	{sectionMCP, "MCP", locales.SettingsAgentsMemory, icons.Bot},
+	{sectionDAV, "WebDAV", locales.SettingsDavBackup, icons.Refresh},
 	{sectionTransfer, "Transfer", locales.SettingsSectionTransfer, icons.Send},
 	{sectionDiagnostics, "Diagnostics", locales.DiagTitle, icons.CheckCircle},
-	{sectionAIMemory, "AIMemory", locales.SettingsSectionAIMemory, icons.Bookmark},
+}
+
+// Keep direct links from the reader, conversion dialog and MCP toolbar.
+// Only the navigation highlights the parent of the selected tab.
+func (s settingsSection) group() settingsSection {
+	switch s {
+	case sectionPDFAI:
+		return sectionAI
+	case sectionAIMemory:
+		return sectionMCP
+	}
+	return s
+}
+
+func (a *App) settingsTabs(c *ui.Context, first, second settingsSection, left, right string, show func(*ui.Context)) {
+	ui.Column(c.Key(first)).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Padding(theme.Space12, theme.Space20).Children(func() {
+			tab := 0
+			if a.section == second {
+				tab = 1
+			}
+			ui.Tabs(c, &tab, left, right)
+			if target := [2]settingsSection{first, second}[tab]; target != a.section {
+				a.openSettings(target)
+			}
+		})
+		widgets.Hairline(c)
+		show(c.Key(a.section))
+	})
 }
 
 // settingsWidth is the Settings window's width: Plugins' list and plugin
@@ -68,8 +95,11 @@ func (a *App) openSettings(s settingsSection) {
 		a.diagnostics.stop()
 	}
 
-	if s == sectionPDFAI && (!a.settingsOpen || a.section != s) {
+	if !a.settingsOpen {
 		a.resetPDFAIEdit()
+	}
+	if a.section.group() == sectionAI && s.group() != sectionAI {
+		a.clearAIInputs()
 	}
 	a.settingsOpen, a.section = true, s
 	if s == sectionAIMemory {
@@ -89,7 +119,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 		ui.Row(c).Height(540).AlignItems(ui.Stretch).Children(func() {
 			ui.Column(c).Width(168).Padding(theme.Space8).Gap(theme.Space2).Background(pal().Chrome).BorderWidth(0, 1, 0, 0).BorderColor(pal().BorderSubtle).AlignItems(ui.Stretch).Children(func() {
 				for _, s := range sections {
-					a.navItem(c, "settings:"+s.id, s.icon, s.title(), 0, a.section == s.section, nil, func() { a.openSettings(s.section) })
+					a.navItem(c, "settings:"+s.id, s.icon, s.title(), 0, a.section.group() == s.section, nil, func() { a.openSettings(s.section) })
 				}
 			})
 			switch a.section {
@@ -99,22 +129,32 @@ func (a *App) settingsDialog(c *ui.Context) {
 				a.libraryPane(c)
 			case sectionOPDS:
 				a.opdsPane(c)
-			case sectionPDFAI:
-				a.pdfAIPane(c)
-			case sectionMCP:
-				a.mcpPane(c)
+			case sectionAI, sectionPDFAI:
+				a.settingsTabs(c, sectionAI, sectionPDFAI, locales.ReadingAssistant(), locales.SettingsSectionPdfAI(), func(c *ui.Context) {
+					if a.section == sectionAI {
+						a.readingServicePane(c, sectionAI)
+					} else {
+						a.pdfAIPane(c)
+					}
+				})
+			case sectionMCP, sectionAIMemory:
+				a.settingsTabs(c, sectionMCP, sectionAIMemory, locales.SettingsSectionMCP(), locales.SettingsSectionAIMemory(), func(c *ui.Context) {
+					if a.section == sectionMCP {
+						a.mcpPane(c)
+					} else {
+						a.aiMemoryPane(c)
+					}
+				})
 			case sectionTransfer:
 				a.transferSettingsPane(c)
-			case sectionAI, sectionDAV:
+			case sectionDAV:
 				a.readingServicePane(c, a.section)
-			case sectionAIMemory:
-				a.aiMemoryPane(c)
 			case sectionDiagnostics:
 				a.diagnosticsPane(c)
 			}
 		})
 	}, func() {
-		if a.section == sectionAIMemory || a.section == sectionDiagnostics || a.section == sectionAI || a.section == sectionDAV || a.section == sectionTransfer && a.transferTab != transferKindle {
+		if a.section == sectionAIMemory || a.section == sectionDiagnostics || a.section.group() == sectionAI || a.section == sectionDAV || a.section == sectionTransfer && a.transferTab != transferKindle {
 			ui.Spacer(c)
 		} else {
 			ui.Text(c, locales.SettingsChangesApplyNote()).FontSize(12).TextColor(pal().TextTertiary).Grow(1)
@@ -125,15 +165,22 @@ func (a *App) settingsDialog(c *ui.Context) {
 	})
 	if !a.settingsOpen {
 		a.diagnostics.stop()
-		for _, kind := range []settingsSection{sectionAI, sectionDAV} {
-			if !a.connection(kind).Enabled {
-				e, _ := a.service(kind)
-				e.resetTest()
-				e.password = ""
-			}
+		a.clearAIInputs()
+		a.readers.ai.cancelEdit()
+		if !a.connection(sectionDAV).Enabled {
+			a.readers.dav.resetTest()
+			a.readers.dav.password = ""
 		}
 	}
 	a.catalogSheet(c)
+}
+
+func (a *App) clearAIInputs() {
+	a.pdfAIEdit.key = ""
+	if !a.connection(sectionAI).Enabled || a.readers.ai.editing {
+		a.readers.ai.resetTest()
+		a.readers.ai.password = ""
+	}
 }
 
 // pane is a section's scrolling column.
@@ -191,7 +238,7 @@ func (a *App) generalPane(c *ui.Context) {
 		})
 		widgets.Hairline(c)
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
-			heading(c, locales.SettingsShowDetailsTitle(), locales.SettingsShowDetailsBody())
+			heading(c, locales.SettingsShowDetailsTitle(), locales.SettingsShowDetailsBody(shortcutLabel("⌘⌥I", "Ctrl+Alt+I")))
 			on := !a.settings.HideDetail
 			ui.Switch(c, &on).Label(locales.SettingsShowDetailsTitle())
 			if on == a.settings.HideDetail {

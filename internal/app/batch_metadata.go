@@ -518,10 +518,6 @@ func refreshBatchEdit(lib *calibre.Library, item *batch.Item, edit batchMetadata
 	return updated
 }
 
-func applyBatchMetadataEdit(lib *calibre.Library, item *batch.Item, edit batchMetadataEdit) (wrote, conflict bool, err error) {
-	return applyRecoverableBatchMetadataEdit(lib, item, edit, nil)
-}
-
 func applyRecoverableBatchMetadataEdit(lib *calibre.Library, item *batch.Item, edit batchMetadataEdit, writer *metadataRecoveryWriter) (wrote, conflict bool, err error) {
 	b, m, err := readBatchBook(lib, item)
 	if err != nil {

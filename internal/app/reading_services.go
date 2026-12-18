@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"strings"
 
@@ -15,16 +16,18 @@ import (
 )
 
 type serviceEditor struct {
-	draft         settings.ReadingService
-	password      string
-	remember      bool
-	verified      bool
-	cancel        context.CancelFunc
-	generation    int
-	message       string
-	session       settings.ReadingService
-	sessionSecret string
-	checked       *webdav.Checked
+	draft          settings.ReadingService
+	editing        bool
+	independentURL string
+	password       string
+	remember       bool
+	verified       bool
+	cancel         context.CancelFunc
+	generation     int
+	message        string
+	session        settings.ReadingService
+	sessionSecret  string
+	checked        *webdav.Checked
 }
 
 func (a *App) service(kind settingsSection) (*serviceEditor, *settings.ReadingService) {
@@ -49,6 +52,39 @@ func secretIndex(kind settingsSection, ep readingservice.Endpoint, account strin
 	return ep.SecretKey("webdav", account)
 }
 
+// Existing connections use the endpoint-derived key. A replacement gets
+// its own slot so that a failed settings write cannot destroy the old key.
+func credentialIndex(kind settingsSection, ep readingservice.Endpoint, d settings.ReadingService) string {
+	if kind == sectionAI && d.KeyID != "" {
+		return ep.SecretKey("ai:"+d.KeyID, d.Account)
+	}
+	return secretIndex(kind, ep, d.Account)
+}
+
+func (a *App) editAssistant() {
+	e, conf := &a.readers.ai, a.connection(sectionAI)
+	if !conf.Enabled || a.pdfAIEdit.busy {
+		return
+	}
+	e.resetTest()
+	e.editing, e.draft, e.remember = true, conf, !e.session.Enabled
+	e.independentURL, e.password = conf.Endpoint, ""
+}
+
+func (e *serviceEditor) cancelEdit() {
+	if !e.editing {
+		return
+	}
+	e.resetTest()
+	e.editing, e.password, e.independentURL = false, "", ""
+	e.draft = settings.ReadingService{}
+}
+
+func (e *serviceEditor) reuseKey(current settings.ReadingService) bool {
+	return e.editing && current.Enabled && current.RequiresSecret && !current.UsePDFAPI &&
+		!e.draft.UsePDFAPI && e.draft.Endpoint == current.Endpoint && e.draft.Account == current.Account && e.password == ""
+}
+
 func (e *serviceEditor) resetTest() {
 	if e.cancel != nil {
 		e.cancel()
@@ -67,6 +103,17 @@ func (a *App) probeReading(kind settingsSection) {
 	d.Model = strings.TrimSpace(d.Model)
 	d.Account = strings.TrimSpace(d.Account)
 	d.Space = strings.TrimSpace(d.Space)
+	if kind == sectionAI {
+		d.KeyID = ""
+		if d.UsePDFAPI {
+			d.Endpoint = pdfServiceRoot(a.settings.PDFAI)
+			d.RequiresSecret = a.settings.PDFAI.KeyID != ""
+			e.password = ""
+		} else {
+			d.Endpoint = strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(d.Endpoint), "/"), "/chat/completions")
+			d.RequiresSecret = e.password != ""
+		}
+	}
 	ep, err := readingservice.New(d.Endpoint, d.Local)
 	if err != nil {
 		e.message = locales.ReadingErrorURL()
@@ -82,26 +129,31 @@ func (a *App) probeReading(kind settingsSection) {
 		return
 	}
 	e.draft = d
+	secret := e.password
+	if kind == sectionAI && e.editing {
+		current := a.connection(kind)
+		if a.settings.PDFAI.UseAssistant && (d.UsePDFAPI || current.Endpoint != d.Endpoint) {
+			e.message = locales.AiLinkedAddress()
+			return
+		}
+		if e.reuseKey(current) {
+			d.RequiresSecret, d.KeyID, secret = true, current.KeyID, e.sessionSecret
+			e.draft = d
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
-	generation, secret := e.generation, e.password
+	generation := e.generation
+	probe := serviceAccess{config: d, kind: kind, store: a.secrets, sessionSecret: secret, pdf: a.settings.PDFAI}
+	probe.config.Enabled = true
 	a.run(func() {
 		defer cancel()
 		var checked *webdav.Checked
 		var err error
 		if kind == sectionAI {
-			var c *readingai.Client
-			if c, err = readingai.New(ep, secret, d.Model); err == nil {
-				err = c.Check(ctx)
-			}
+			err = probe.checkModel(ctx)
 		} else {
-			var c *webdav.Client
-			if c, err = webdav.New(ep, d.Account, secret); err == nil {
-				checked, err = c.Check(ctx)
-				if err == nil && !checked.CanUpdate() {
-					err = webdav.ErrConditional
-				}
-			}
+			checked, err = probe.davClient(ctx)
 		}
 		a.post(func() {
 			if e.generation != generation {
@@ -119,8 +171,12 @@ func (a *App) probeReading(kind settingsSection) {
 }
 
 func (a *App) enableReading(kind settingsSection) {
-	e, saved := a.service(kind)
-	if !e.verified || e.cancel != nil {
+	e, _ := a.service(kind)
+	editing := kind == sectionAI && e.editing
+	if !e.verified || e.cancel != nil || a.connection(kind).Enabled != editing {
+		return
+	}
+	if editing && (a.pdfAIEdit.busy || a.settings.PDFAI.UseAssistant && e.draft.Endpoint != a.settings.Assistant.Endpoint) {
 		return
 	}
 	conf := e.draft
@@ -130,71 +186,190 @@ func (a *App) enableReading(kind settingsSection) {
 		return
 	}
 	conf.Enabled = true
-	conf.RequiresSecret = e.password != ""
-	key := secretIndex(kind, ep, conf.Account)
+	shared := kind == sectionAI && conf.UsePDFAPI
+	if shared {
+		if a.pdfAIEdit.busy || !matchesPDFService(conf, a.settings.PDFAI) {
+			e.resetTest()
+			e.message = locales.AiChanged()
+			return
+		}
+	} else if !editing || !e.reuseKey(a.connection(kind)) {
+		conf.RequiresSecret = e.password != ""
+	}
 	if kind == sectionDAV && a.settings.ReadingDevice == "" {
 		a.settings.ReadingDevice = readingsync.NewID()
 	}
-	if e.remember {
-		if conf.RequiresSecret && (a.secrets == nil || a.secrets.Set(key, e.password) != nil) {
-			e.message = locales.ReadingErrorSave()
+	if editing && a.settings.Assistant.Enabled {
+		if !a.replaceAssistant(conf, ep) {
 			return
 		}
-		old := *saved
-		*saved = conf
-		if a.settings.Save() != nil {
-			*saved = old
-			if conf.RequiresSecret {
-				_ = a.secrets.Delete(key)
-			}
-			e.message = locales.ReadingErrorSave()
+	} else if e.remember {
+		secret := e.password
+		if editing && e.reuseKey(e.session) {
+			secret = e.sessionSecret
+		}
+		if !a.persistConnection(kind, conf, ep, secret) {
 			return
 		}
 	} else {
+		if !editing || !e.reuseKey(e.session) {
+			e.sessionSecret = e.password
+		}
 		e.session = conf
-		e.sessionSecret = e.password
 	}
 	e.password, e.message = "", ""
 	e.verified = false
+	if editing {
+		e.cancelEdit()
+		if a.settings.PDFAI.UseAssistant {
+			a.pdfAIEdit.status = ""
+			a.refreshPDFWorkspace()
+		}
+		if a.pdfAIEdit.useAssistant && !a.settings.PDFAI.UseAssistant {
+			if a.canShareAssistant() {
+				a.pdfAIEdit.baseURL = conf.Endpoint
+			} else {
+				a.pdfAIEdit.useAssistant, a.pdfAIEdit.baseURL = false, a.pdfAIEdit.independentURL
+			}
+		}
+	}
 	a.refreshReaderTools(kind)
+}
+
+// Only replace the saved connection after checking the draft. Never move a
+// credential between endpoints, or delete one owned by PDF recognition.
+func (a *App) replaceAssistant(next settings.ReadingService, ep readingservice.Endpoint) bool {
+	e, old := &a.readers.ai, a.settings.Assistant
+	reuse := e.reuseKey(old)
+	var previousKey, newKey string
+	if old.RequiresSecret && !old.UsePDFAPI && !reuse {
+		prev, err := readingservice.New(old.Endpoint, old.Local)
+		if err != nil || a.secrets == nil {
+			e.message = locales.AiEditSaveFailed()
+			return false
+		}
+		previousKey = credentialIndex(sectionAI, prev, old)
+	}
+	if next.RequiresSecret && !next.UsePDFAPI && !reuse {
+		next.KeyID = rand.Text()
+		newKey = credentialIndex(sectionAI, ep, next)
+		if e.password == "" || a.secrets == nil || a.secrets.Set(newKey, e.password) != nil {
+			e.message = locales.AiEditSaveFailed()
+			return false
+		}
+	}
+	a.settings.Assistant = next
+	if a.settings.Save() != nil {
+		a.settings.Assistant = old
+		if newKey != "" {
+			_ = a.secrets.Delete(newKey)
+		}
+		e.message = locales.AiEditSaveFailed()
+		return false
+	}
+	if previousKey != "" && a.secrets.Delete(previousKey) != nil {
+		a.toast("%s", locales.AiCleanupWarning())
+	}
+	return true
+}
+
+// Persist an already checked connection. A session is not a credential source
+// for another feature until the user explicitly chooses to remember it.
+func (a *App) persistConnection(kind settingsSection, conf settings.ReadingService, ep readingservice.Endpoint, secret string) bool {
+	e, saved := a.service(kind)
+	if saved.Enabled {
+		return false
+	}
+	own := conf.RequiresSecret && !(kind == sectionAI && conf.UsePDFAPI)
+	key := secretIndex(kind, ep, conf.Account)
+	if own && (secret == "" || a.secrets == nil || a.secrets.Set(key, secret) != nil) {
+		e.message = locales.ReadingErrorSave()
+		return false
+	}
+	old := *saved
+	*saved = conf
+	if a.settings.Save() != nil {
+		*saved = old
+		if own {
+			_ = a.secrets.Delete(key)
+		}
+		e.message = locales.ReadingErrorSave()
+		return false
+	}
+	e.session, e.sessionSecret, e.message = settings.ReadingService{}, "", ""
+	return true
+}
+
+func (a *App) rememberReading(kind settingsSection) {
+	e, _ := a.service(kind)
+	conf := e.session
+	if !conf.Enabled {
+		return
+	}
+	ep, err := readingservice.New(conf.Endpoint, conf.Local)
+	if err != nil || (kind == sectionAI && conf.UsePDFAPI && !matchesPDFService(conf, a.settings.PDFAI)) {
+		e.message = locales.ReadingErrorURL()
+		return
+	}
+	a.persistConnection(kind, conf, ep, e.sessionSecret)
 }
 
 func (a *App) disconnectReading(kind settingsSection) {
 	e, saved := a.service(kind)
-	a.refreshReaderTools(kind)
 	if saved.Enabled {
 		var secretKey string
-		if saved.RequiresSecret {
+		if saved.RequiresSecret && !(kind == sectionAI && saved.UsePDFAPI) {
 			ep, err := readingservice.New(saved.Endpoint, saved.Local)
 			if err != nil || a.secrets == nil {
 				e.message = locales.ReadingErrorForget()
 				return
 			}
-			secretKey = secretIndex(kind, ep, saved.Account)
+			secretKey = credentialIndex(kind, ep, *saved)
 		}
 		// Persist the disconnect before deleting the credential. A failed
 		// settings write must never turn an authenticated account anonymous.
-		old := *saved
+		old, previousPDF := *saved, a.settings.PDFAI
+		unlinkPDF := kind == sectionAI && previousPDF.UseAssistant
+		if unlinkPDF {
+			if a.pdfAIEdit.busy {
+				e.message = locales.ErrorBusy()
+				return
+			}
+			a.settings.PDFAI = settings.PDFAI{}
+		}
 		*saved = settings.ReadingService{}
 		if a.settings.Save() != nil {
-			*saved = old
+			*saved, a.settings.PDFAI = old, previousPDF
 			e.message = locales.ReadingErrorForget()
 			return
 		}
 		if secretKey != "" && a.secrets.Delete(secretKey) != nil {
-			*saved = old
+			*saved, a.settings.PDFAI = old, previousPDF
 			_ = a.settings.Save()
 			e.checked = nil
 			e.message = locales.ReadingErrorForget()
 			return
 		}
+		if kind == sectionAI && (unlinkPDF || a.pdfAIEdit.useAssistant) {
+			a.resetPDFAIEdit()
+			a.refreshPDFWorkspace()
+		}
 	}
 	e.resetTest()
 	generation := e.generation
 	*e = serviceEditor{generation: generation}
+	a.refreshReaderTools(kind)
 }
 
 func (a *App) refreshReaderTools(kind settingsSection) {
+	// The same address and model can have a different key after reconnect.
+	// Never show an earlier network check as proof of the new credentials.
+	a.diagnostics.stop()
+	if kind == sectionAI {
+		a.diagnostics.results[checkAI] = result{}
+	} else {
+		a.diagnostics.results[checkDAV] = result{}
+	}
 	for _, r := range a.readers.windows {
 		if r.tools.panel == kind {
 			r.closeTools()
@@ -213,23 +388,35 @@ type serviceAccess struct {
 	store         secretStore
 	sessionSecret string
 	checked       *webdav.Checked
+	pdf           settings.PDFAI
 }
 
 func (a *App) access(kind settingsSection) serviceAccess {
 	e, _ := a.service(kind)
-	return serviceAccess{a.connection(kind), kind, a.secrets, e.sessionSecret, e.checked}
+	return serviceAccess{config: a.connection(kind), kind: kind, store: a.secrets,
+		sessionSecret: e.sessionSecret, checked: e.checked, pdf: a.settings.PDFAI}
 }
 func (s serviceAccess) credentials() (readingservice.Endpoint, string, error) {
 	ep, err := readingservice.New(s.config.Endpoint, s.config.Local)
 	if err != nil || !s.config.Enabled {
 		return ep, "", readingservice.ErrEndpoint
 	}
+	if s.kind == sectionAI && s.config.UsePDFAPI {
+		if !matchesPDFService(s.config, s.pdf) {
+			return ep, "", readingservice.ErrEndpoint
+		}
+		key, err := pdfAIKey(s.store, s.pdf.KeyID)
+		if err != nil {
+			return ep, "", errSharedPDFKey
+		}
+		return ep, key, nil
+	}
 	secret := s.sessionSecret
 	if secret == "" && s.config.RequiresSecret {
 		if s.store == nil {
 			return ep, "", readingservice.Status(401)
 		}
-		secret, err = s.store.Get(secretIndex(s.kind, ep, s.config.Account))
+		secret, err = s.store.Get(credentialIndex(s.kind, ep, s.config))
 		if err != nil || secret == "" {
 			return ep, "", readingservice.Status(401)
 		}
@@ -237,8 +424,12 @@ func (s serviceAccess) credentials() (readingservice.Endpoint, string, error) {
 	return ep, secret, nil
 }
 
+var errSharedPDFKey = errors.New("PDF credential unavailable")
+
 func readingError(err error) string {
 	switch {
+	case errors.Is(err, errSharedPDFKey):
+		return locales.AiPDFKeyMissing()
 	case errors.Is(err, readingservice.ErrEndpoint):
 		return locales.ReadingErrorURL()
 	case errors.Is(err, readingservice.Status(401)), errors.Is(err, readingservice.Status(403)):

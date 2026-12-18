@@ -39,6 +39,7 @@ func TestAIMemorySettingsAndAgentAccess(t *testing.T) {
 		}
 		view.Frame()
 	}
+	click(locales.SettingsAgentsMemory())
 	click(locales.SettingsSectionAIMemory())
 	if a.section != sectionAIMemory || !view.HasText(locales.AiMemoryConfirmedEmpty()) {
 		t.Fatalf("AI memory settings pane did not open: %q", view.Texts())
