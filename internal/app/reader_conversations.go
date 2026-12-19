@@ -96,6 +96,7 @@ func (th assistantThread) history(sources []readingtext.Fragment, material assis
 }
 
 type assistantState struct {
+	lookup              bookLookup
 	bound               readingstate.Key
 	source              readingtext.Passage
 	material            assistantMaterial
@@ -135,6 +136,7 @@ func (t *readerTools) clearMaterial() {
 	t.source = readingtext.Passage{}
 	t.parts, t.digest, t.preview = nil, nil, nil
 	t.material = assistantMaterial{}
+	t.lookup = bookLookup{}
 	t.allParts, t.expanded, t.showModes = false, false, false
 	t.message, t.bad = "", false
 	t.mode = readingai.Ask
@@ -143,6 +145,11 @@ func (t *readerTools) clearMaterial() {
 
 func (t *readerTools) setSources(turn assistantTurn) {
 	t.clearMaterial()
+	if turn.Material.Scope.IsSearch() {
+		// Past search results are visible with their answer but never
+		// reused as the next question's implicit reading scope.
+		return
+	}
 	t.material = turn.Material
 	sources := turn.Sources
 	t.source = readingtext.Restore(sources[0])
@@ -157,6 +164,10 @@ func (t *readerTools) restartQuestion(index int) {
 	t.mode, t.question = current.Mode, current.Question
 	if current.Template != "" {
 		t.question = current.Template
+	}
+	if current.Material.Scope.IsSearch() {
+		t.beginLookup()
+		return
 	}
 	t.explicitMode = true
 	t.focusQuestion = true
@@ -319,7 +330,7 @@ func localAnswer(h assistantTurn) readingstate.NoteData {
 	data := readingstate.NoteData{
 		NoteVersion: 1, Sources: slices.Clone(h.Sources), Question: h.Question, Answer: h.Answer, Body: h.Answer,
 		Scope: string(m.Scope), Part: m.Part, Parts: m.Parts, ChapterHref: m.Href, Template: h.Template,
-		Summary: h.ChapterSummary, TemplateVersion: 1, Generated: h.Generated, Edited: h.Edited,
+		Summary: h.ChapterSummary, TemplateVersion: 1, Generated: h.Generated, Edited: h.Edited, Sample: m.Sample, Partial: m.Partial,
 	}
 	if h.Coverage != "" {
 		data.Scope = string(h.Coverage)
@@ -351,6 +362,9 @@ func (r *bookReader) noteFromAnswer(h assistantTurn) {
 		return
 	}
 	r.newNote(localAnswer(h))
+	if h.Material.Scope.IsSearch() && h.Question == "" && r.notes.draft != nil {
+		r.notes.draft.item.Title = assistantMode(h.Mode) + " · " + h.Material.label()
+	}
 }
 
 // Deliberately re-read the active chapter. Never silently replace an

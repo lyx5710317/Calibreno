@@ -28,6 +28,9 @@ const (
 	Translate   Mode = "translate"
 	CloseRead   Mode = "close_read"
 	KeyPoints   Mode = "key_points"
+	Characters  Mode = "characters"
+	Outline     Mode = "outline"
+	Report      Mode = "report"
 	MaxText          = readingtext.MaxText
 	MaxQuestion      = 2000
 )
@@ -107,7 +110,24 @@ type Prepared struct {
 }
 
 func (c *Client) Prepare(mode Mode, question string, selected []Fragment) (*Prepared, error) {
-	if (mode != Explain && mode != Ask && mode != Summarize && mode != Translate && mode != CloseRead && mode != KeyPoints) || mode == Ask && strings.TrimSpace(question) == "" ||
+	return c.prepare(mode, question, selected, false)
+}
+
+func (c *Client) prepare(mode Mode, question string, selected []Fragment, evidence bool) (*Prepared, error) {
+	switch mode {
+	case Ask:
+	case Characters, Outline, Report:
+		if !evidence {
+			return nil, ErrInput
+		}
+	case Explain, Summarize, Translate, CloseRead, KeyPoints:
+		if evidence {
+			return nil, ErrInput
+		}
+	default:
+		return nil, ErrInput
+	}
+	if mode == Ask && strings.TrimSpace(question) == "" ||
 		!utf8.ValidString(question) || utf8.RuneCountInString(question) > MaxQuestion || len(selected) == 0 || len(selected) > MaxText {
 		return nil, ErrInput
 	}

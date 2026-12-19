@@ -2,6 +2,7 @@ import { makeBook } from './foliate/view.js'
 import { Overlayer } from './foliate/overlayer.js'
 import { restrictBookContent } from './book-content.js'
 import { canScrollInside, createWheelPager } from './reader-wheel.js'
+import { findEvidence, withinReadBoundary } from './reader-search.js'
 import { passage, visiblePage } from './reader-passage.js'
 
 const view = document.createElement('foliate-view')
@@ -34,6 +35,7 @@ let noteLabel = ''
 let noteRanges = new Set()
 let noteEvent
 let noteSerial = 0
+let searchID
 
 async function request(path, options) {
     const response = await fetch(path, options)
@@ -460,6 +462,16 @@ globalThis.calibrenoReader = Object.freeze({
     returnFromCitation: () => navigate(async () => {
         if (returnPoint && await view.goTo(returnPoint)) returnPoint = ''
     }),
+    searchBook: async (id, terms, whole) => {
+        if (state !== 'ready' || reflowing || finishing) return null
+        searchID = id
+        const cancelled = () => searchID !== id || state !== 'ready' || !!finishing
+        const result = await findEvidence(view, terms, whole, cancelled)
+        return cancelled() ? null : JSON.stringify(result)
+    },
+    cancelSearch: id => { if (searchID === id) searchID = undefined },
+    withinReadBoundary: locator => state === 'ready' && !reflowing && !finishing &&
+        withinReadBoundary(view, locator),
     visiblePage: () => JSON.stringify(state === 'ready' && !reflowing ? visiblePage(view) : null),
     passage: (chapter, part) => JSON.stringify(state === 'ready' && !reflowing ? passage(view, chapter, part, undefined, toc) : null),
     locations: points => JSON.stringify(points.map(point => {

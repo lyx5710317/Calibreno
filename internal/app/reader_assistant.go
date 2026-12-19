@@ -25,6 +25,8 @@ type questionPreview struct {
 	access     readingai.TemplateAccess
 	template   string
 	edited     bool
+	boundary   string
+	origins    []readingtext.Fragment
 }
 
 // Bind directory and progress values to the material, not the current
@@ -36,6 +38,8 @@ type assistantMaterial struct {
 	Number, Count int
 	Progress      string
 	Part, Parts   int
+	Sample        bool `json:",omitempty"`
+	Partial       bool `json:",omitempty"`
 }
 
 func (r *bookReader) describeMaterial(scope readingai.Scope, source readingtext.Passage) assistantMaterial {
@@ -220,6 +224,7 @@ func (r *bookReader) reviewQuestion() {
 		return
 	}
 	var request *readingai.Prepared
+	var origins []readingtext.Fragment
 	edited := false
 	ep, err := readingservice.New(conf.Endpoint, conf.Local)
 	if err == nil {
@@ -227,6 +232,9 @@ func (r *bookReader) reviewQuestion() {
 		err = e
 		if e == nil {
 			switch {
+			case material.Scope.IsSearch():
+				origins = t.lookup.selected()
+				request, err = c.PrepareEvidence(material.Scope, t.mode, question, origins)
 			case t.allParts:
 				t.parts[t.source.Part] = t.source
 				fragments := make([]readingtext.Fragment, len(t.parts))
@@ -254,8 +262,9 @@ func (r *bookReader) reviewQuestion() {
 		return
 	}
 	t.preview = &questionPreview{
-		request: request, connection: conf, session: t.bound, material: material, access: t.access, edited: edited,
+		request: request, connection: conf, session: t.bound, material: material, access: t.access, edited: edited, boundary: t.lookup.hits.Boundary,
 	}
+	t.preview.origins = origins
 	if question != t.question {
 		t.preview.template = t.question
 	}
@@ -279,10 +288,18 @@ func (r *bookReader) sendQuestion() {
 		return
 	}
 	request := t.preview.request
+	limited, boundary, eval := t.preview.material.Scope == readingai.ReadSoFar, t.preview.boundary, r.evaluate
 	t.streaming, t.progress = "", ""
 	job := r.startTool()
 	r.a.run(func() {
 		if job.ctx.Err() != nil {
+			return
+		}
+		if limited && !readingtext.WithinReadBoundary(job.ctx, eval, boundary) {
+			job.post(true, func(t *readerTools) {
+				t.beginLookup()
+				t.message, t.bad = locales.ReadingLookupMoved(), true
+			})
 			return
 		}
 		_, key, err := access.credentials()

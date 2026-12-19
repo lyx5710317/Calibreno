@@ -51,7 +51,16 @@ func (r *bookReader) renderAssistantAnswer(c *ui.Context, turn assistantTurn) {
 
 func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, actions bool) {
 	_, height := c.Size()
-	if len(h.Sources) > 1 {
+	if h.Material.Scope.IsSearch() {
+		label := fmt.Sprintf("%s · %s %d", h.Material.label(), locales.ReadingScopeCount(), len(h.Sources))
+		if strings.TrimSpace(h.Question) != "" {
+			label += " · " + assistantMode(h.Mode)
+		}
+		widgets.Overline(c, label)
+		if h.Material.Partial {
+			serviceMessage(c, locales.ReadingPartialHits(), true)
+		}
+	} else if len(h.Sources) > 1 {
 		serviceMessage(c, locales.ReadingDigestHint(), false)
 	} else if height >= 600 {
 		source := h.Sources[0]
@@ -79,10 +88,15 @@ func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, 
 			}
 			widgets.ButtonSized(c, widgets.Secondary, icons.Copy, locales.ReadingCopy(), theme.ControlS).OnClick(func() { copyText(h.Answer) })
 		})
+		cited := false
 		for _, ref := range readingai.ResolveAnswer(h.Answer, h.Sources).References {
+			cited = cited || ref.Valid
 			if !ref.Valid {
 				serviceMessage(c, fmt.Sprintf("[%d] %s", ref.ID, locales.ReadingNoReference()), true)
 			}
+		}
+		if h.Material.Scope.IsSearch() && !cited {
+			serviceMessage(c, locales.ReadingNoEvidenceCitation(), true)
 		}
 	})
 	if actions {

@@ -60,6 +60,9 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 		} else {
 			ui.Text(c, b.item.Title).FontSize(16).FontWeight(600).Selectable()
 		}
+		if b.data.Partial {
+			serviceMessage(c, locales.ReadingPartialHits(), true)
+		}
 		r.noteSource(c, b, edit)
 		if edit {
 			labeled(c, locales.ReadingNoteBody(), func() {
@@ -123,6 +126,9 @@ func (r *bookReader) noteSource(c *ui.Context, b *bookNote, edit bool) {
 		text := src.Quote
 		if text == "" {
 			text = src.Text
+		}
+		if src.Section > 0 {
+			ui.Text(c, fmt.Sprintf("%s %d", locales.ReadingSection(), src.Section)).FontSize(12).TextColor(pal().TextSecondary)
 		}
 		if src.Chapter != "" {
 			ui.Text(c, src.Chapter).FontSize(12).TextColor(pal().TextSecondary).MaxLines(2)

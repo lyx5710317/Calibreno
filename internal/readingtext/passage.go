@@ -25,6 +25,7 @@ var (
 // Fragment also defines the on-disk field names used in saved citations.
 type Fragment struct {
 	Chapter, Locator, Text string
+	Section                int    `json:",omitempty"` // 1-based spine index, local only
 	Range                  string `json:",omitempty"` // original text range for optional local annotation
 	Quote                  string `json:",omitempty"` // original excerpt when Text was edited or summarized
 }

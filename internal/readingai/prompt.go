@@ -18,7 +18,11 @@ const (
 	ChapterPart Scope = "chapter_part"
 	Section     Scope = "section"
 	Digest      Scope = "digest"
+	ReadSoFar   Scope = "read_so_far"
+	WholeBook   Scope = "whole_book"
 )
+
+func (s Scope) IsSearch() bool { return s == ReadSoFar || s == WholeBook }
 
 // TemplateAccess is local to the reader. Neither this type nor the table
 // of contents, position key or locator is part of a provider request.

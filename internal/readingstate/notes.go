@@ -16,6 +16,7 @@ import (
 // NoteData belongs to the book, independent of any conversation or model.
 // Sources and Answer are evidence. Body and Thoughts are the reader's copy.
 type NoteData struct {
+	Sample, Partial    bool
 	NoteVersion        int
 	Created, Generated int64
 	Edited             bool

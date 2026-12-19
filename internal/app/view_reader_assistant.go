@@ -19,6 +19,12 @@ import (
 
 func assistantMode(mode readingai.Mode) string {
 	switch mode {
+	case readingai.Characters:
+		return locales.ReadingCharacters()
+	case readingai.Outline:
+		return locales.ReadingOutline()
+	case readingai.Report:
+		return locales.ReadingReport()
 	case readingai.Ask:
 		return locales.ReadingAsk()
 	case readingai.Summarize:
@@ -36,6 +42,16 @@ func assistantMode(mode readingai.Mode) string {
 func (m assistantMaterial) label() string {
 	var name string
 	switch m.Scope {
+	case readingai.ReadSoFar, readingai.WholeBook:
+		name = locales.ReadingThroughPage()
+		if m.Scope == readingai.WholeBook {
+			name = locales.ReadingAllBook()
+		}
+		if m.Sample {
+			name += " · " + locales.ReadingSampled()
+		} else {
+			name += " · " + locales.ReadingMatched()
+		}
 	case readingai.Page:
 		name = locales.ReadingPage()
 	case readingai.Selection:
@@ -62,6 +78,13 @@ func (m assistantMaterial) sizeLabel(count int) string {
 }
 
 func (t *readerTools) materialSize() int {
+	if t.material.Scope.IsSearch() {
+		size := 0
+		for _, src := range t.lookup.selected() {
+			size += utf8.RuneCountInString(src.Text)
+		}
+		return size
+	}
 	if len(t.digest) != 0 {
 		n := 0
 		for _, src := range t.digest {
@@ -95,7 +118,8 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 	}
 	busy := t.cancel != nil
 	locked := busy || t.preview != nil
-	ui.Row(c.Key("navigation")).Padding(theme.Space8, theme.Space16).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("navigation")).Padding(theme.Space8, theme.Space16).Gap(theme.Space6).AlignItems(ui.Center).Wrap().Children(func() {
+		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingLookup(), theme.ControlS).Disabled(locked || t.lookup.open).OnClick(t.beginLookup)
 		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingHistory(), theme.ControlS).Disabled(locked).OnClick(func() { r.browseAssistant(readingstate.Conversation) })
 		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingNotes(), theme.ControlS).Disabled(locked).OnClick(func() { r.showNotes() })
 		if len(t.thread.Turns) > 0 || t.source.Locator != "" || t.question != "" {
@@ -111,15 +135,29 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 	if busy && t.scroll.Y >= t.scroll.MaxY-1 {
 		t.scroll.Y = math.MaxFloat32
 	}
-	ui.Scroll(c.Key("conversation")).TrackScroll(&t.scroll).Grow(1).MinHeight(0).Padding(theme.Space12, theme.Space20).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
-		for i, turn := range t.thread.Turns {
-			ui.Column(c.Key(i)).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() { r.assistantAnswer(c, turn, i, !locked) })
+	// Keep the results pager at the top, independent of the conversation's
+	// scroll-to-bottom behavior. Collapsing the sources restores the thread.
+	evidence := t.material.Scope.IsSearch() && (t.expanded || t.preview != nil) && !busy
+	scrollKey := "conversation"
+	if evidence {
+		scrollKey = fmt.Sprintf("evidence/%t/%d/%d", t.preview != nil, t.lookup.index, t.reviewIndex)
+	}
+	scroll := ui.Scroll(c.Key(scrollKey)).Grow(1).MinHeight(0).Padding(theme.Space12, theme.Space20).Gap(theme.Space12).AlignItems(ui.Stretch)
+	if !evidence {
+		scroll.TrackScroll(&t.scroll)
+	}
+	scroll.Children(func() {
+		if !evidence {
+			for i, turn := range t.thread.Turns {
+				ui.Column(c.Key(i)).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() { r.assistantAnswer(c, turn, i, !locked) })
+			}
 		}
-		if t.preview != nil && len(t.thread.Turns) == 0 {
+		if t.preview != nil && (len(t.thread.Turns) == 0 || evidence) {
 			v := t.preview.request.Preview()
 			widgets.Overline(c, t.preview.material.label())
 			readerCard(c.Key("frozen"), func() {
 				readerPager(c.Key("frozen-parts"), locales.ReadingPart(), t.reviewIndex, len(v.Sources), func(i int) { t.reviewIndex = i })
+				r.reviewEvidence(c)
 				txt := ui.Text(c, v.Sources[t.reviewIndex].Text).Selectable().FontSize(13)
 				if !t.reviewDetails {
 					txt.MaxLines(6)
@@ -143,7 +181,11 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 		}
 		if len(t.thread.Turns) == 0 && t.source.Locator == "" {
 			ui.Text(c, r.book.Title).FontSize(15).FontWeight(600).MaxLines(2)
-			serviceMessage(c, locales.ReadingDraftHint(), false)
+			if t.lookup.open {
+				serviceMessage(c, locales.ReadingLookupIntro(), false)
+			} else {
+				serviceMessage(c, locales.ReadingDraftHint(), false)
+			}
 		}
 		if t.source.Locator != "" && t.expanded {
 			r.assistantSelection(c)
@@ -165,6 +207,8 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 			r.waitTool(c, r.stopAssistant)
 		case t.preview != nil:
 			r.assistantReview(c)
+		case t.lookup.open:
+			r.lookupForm(c)
 		default:
 			r.assistantComposer(c, conf)
 		}
@@ -177,7 +221,7 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 	if t.source.Locator != "" {
 		ui.Row(c.Key("attached")).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
 			title := t.activeMaterial().sizeLabel(t.materialSize())
-			if t.expanded {
+			if t.expanded || t.material.Scope.IsSearch() {
 				title += " · " + assistantMode(t.mode)
 			} else {
 				title += " · " + shortReadingTitle(t.source.Text)
@@ -196,14 +240,16 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 			widgets.IconButton(c.Key("detach"), icons.X, locales.ReadingDetach(), false).OnClick(t.clearMaterial)
 		})
 	}
-	ui.Row(c.Key("scope")).Gap(theme.Space4).AlignItems(ui.Center).Wrap().Children(func() {
-		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingSelection(), theme.ControlS).OnClick(func() { r.readPassage(false, 0) })
-		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingPage(), theme.ControlS).OnClick(r.readVisiblePage)
-		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingChapter(), theme.ControlS).OnClick(func() { r.readPassage(true, -1) })
-		widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingPrompts(), theme.ControlS).OnClick(func() { r.browseAssistant(readingstate.Prompt) })
-	})
+	if !t.material.Scope.IsSearch() {
+		ui.Row(c.Key("scope")).Gap(theme.Space4).AlignItems(ui.Center).Wrap().Children(func() {
+			widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingSelection(), theme.ControlS).OnClick(func() { r.readPassage(false, 0) })
+			widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingPage(), theme.ControlS).OnClick(r.readVisiblePage)
+			widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingChapter(), theme.ControlS).OnClick(func() { r.readPassage(true, -1) })
+			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingPrompts(), theme.ControlS).OnClick(func() { r.browseAssistant(readingstate.Prompt) })
+		})
+	}
 	label := locales.ReadingQuestion()
-	if len(t.thread.Turns) > 0 {
+	if len(t.thread.Turns) > 0 && !t.material.Scope.IsSearch() {
 		label = locales.ReadingFollowUp()
 	}
 	ui.Row(c).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
@@ -237,11 +283,15 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 	if height >= 600 {
 		serviceMessage(c, locales.ReadingReviewHint(), false)
 	}
-	widgets.Button(c, widgets.Primary, icons.Send, locales.ReadingPreview()).Disabled(strings.TrimSpace(t.source.Text) == "" || (!t.allParts && t.mode == readingai.Ask && strings.TrimSpace(t.question) == "")).OnClick(r.reviewQuestion)
+	widgets.Button(c, widgets.Primary, icons.Send, locales.ReadingPreview()).Disabled(strings.TrimSpace(t.source.Text) == "" || (t.material.Scope.IsSearch() && len(t.lookup.selected()) == 0) || (!t.allParts && t.mode == readingai.Ask && strings.TrimSpace(t.question) == "")).OnClick(r.reviewQuestion)
 }
 
 func (r *bookReader) assistantSelection(c *ui.Context) {
 	t := &r.tools
+	if t.material.Scope.IsSearch() {
+		r.evidenceCard(c)
+		return
+	}
 	if t.material.Scope == readingai.Section {
 		serviceMessage(c, locales.ReadingSectionHint(), false)
 	}
@@ -321,15 +371,21 @@ func (r *bookReader) assistantReview(c *ui.Context) {
 		ui.Text(c, t.preview.material.sizeLabel(count)).FontSize(13).FontWeight(600).TextColor(pal().TextAccent)
 		ui.Text(c, v.Endpoint+" · "+v.Model).FontSize(12).TextColor(pal().TextSecondary).Selectable()
 		ui.Text(c, fmt.Sprintf("%s · %s %d · %s %d · %s %d", assistantMode(v.Mode), locales.ReadingScopeCount(), len(v.Sources), locales.ReadingTurnCount(), len(v.History), locales.ReadingRequestCount(), v.Requests)).FontSize(13).FontWeight(600)
+		if t.preview.material.Partial {
+			serviceMessage(c, locales.ReadingPartialHits(), true)
+		}
+		if t.preview.material.Scope.IsSearch() {
+			serviceMessage(c, locales.ReadingExcerptsOnly(), false)
+		}
 		if t.preview.material.Scope == readingai.Section {
 			serviceMessage(c, locales.ReadingSectionHint(), false)
 		}
 		if v.Requests > 1 {
 			serviceMessage(c, locales.ReadingBatchHint(), false)
-		} else if len(t.thread.Turns) > 0 && len(v.History) == 0 {
+		} else if !t.preview.material.Scope.IsSearch() && len(t.thread.Turns) > 0 && len(v.History) == 0 {
 			serviceMessage(c, locales.ReadingScopeChanged(), false)
 		}
-		if len(t.thread.Turns) == 0 {
+		if len(t.thread.Turns) == 0 || t.preview.material.Scope.IsSearch() {
 			return
 		}
 		if v.Question != "" {

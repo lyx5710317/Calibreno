@@ -338,6 +338,10 @@ func (b *bookNote) label() string {
 		return locales.ReadingChapterSummary()
 	}
 	switch b.data.Scope {
+	case "read_so_far":
+		name = locales.ReadingThroughPage()
+	case "whole_book":
+		name = locales.ReadingAllBook()
 	case "selection":
 		name = locales.ReadingSelection()
 	case "page":
@@ -350,6 +354,9 @@ func (b *bookNote) label() string {
 		name = locales.ReadingChapterPart()
 	case "digest":
 		name = locales.ReadingDigest()
+	}
+	if b.data.Sample {
+		name += " · " + locales.ReadingSampled()
 	}
 	if b.data.Edited {
 		name += " · " + locales.ReadingEditedSource()

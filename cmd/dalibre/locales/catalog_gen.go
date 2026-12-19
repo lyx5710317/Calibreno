@@ -15517,6 +15517,276 @@ func (msgs Messages) ReadingMore() string {
 	return Catalog.Format(msgs.locale, "readingMore", nil)
 }
 
+// ReadingLookupIntro says "Find a person or theme and review the passages. Ask a question, explore relationships, or generate an outline or read…"
+// in the language the app shows.
+func ReadingLookupIntro() string { return In(i18n.Locale()).ReadingLookupIntro() }
+
+// ReadingLookupIntro says "Find a person or theme and review the passages. Ask a question, explore relationships, or generate an outline or read…"
+// in the language of msgs.
+func (msgs Messages) ReadingLookupIntro() string {
+	return Catalog.Format(msgs.locale, "readingLookupIntro", nil)
+}
+
+// ReadingLookup says "Search book"
+// in the language the app shows.
+func ReadingLookup() string { return In(i18n.Locale()).ReadingLookup() }
+
+// ReadingLookup says "Search book"
+// in the language of msgs.
+func (msgs Messages) ReadingLookup() string {
+	return Catalog.Format(msgs.locale, "readingLookup", nil)
+}
+
+// ReadingQuery says "Keywords or aliases"
+// in the language the app shows.
+func ReadingQuery() string { return In(i18n.Locale()).ReadingQuery() }
+
+// ReadingQuery says "Keywords or aliases"
+// in the language of msgs.
+func (msgs Messages) ReadingQuery() string {
+	return Catalog.Format(msgs.locale, "readingQuery", nil)
+}
+
+// ReadingQueryHint says "Separate names with commas"
+// in the language the app shows.
+func ReadingQueryHint() string { return In(i18n.Locale()).ReadingQueryHint() }
+
+// ReadingQueryHint says "Separate names with commas"
+// in the language of msgs.
+func (msgs Messages) ReadingQueryHint() string {
+	return Catalog.Format(msgs.locale, "readingQueryHint", nil)
+}
+
+// ReadingThroughPage says "Through this page"
+// in the language the app shows.
+func ReadingThroughPage() string { return In(i18n.Locale()).ReadingThroughPage() }
+
+// ReadingThroughPage says "Through this page"
+// in the language of msgs.
+func (msgs Messages) ReadingThroughPage() string {
+	return Catalog.Format(msgs.locale, "readingThroughPage", nil)
+}
+
+// ReadingAllBook says "Whole book"
+// in the language the app shows.
+func ReadingAllBook() string { return In(i18n.Locale()).ReadingAllBook() }
+
+// ReadingAllBook says "Whole book"
+// in the language of msgs.
+func (msgs Messages) ReadingAllBook() string {
+	return Catalog.Format(msgs.locale, "readingAllBook", nil)
+}
+
+// ReadingAllowUnread says "Include unread pages for this search"
+// in the language the app shows.
+func ReadingAllowUnread() string { return In(i18n.Locale()).ReadingAllowUnread() }
+
+// ReadingAllowUnread says "Include unread pages for this search"
+// in the language of msgs.
+func (msgs Messages) ReadingAllowUnread() string {
+	return Catalog.Format(msgs.locale, "readingAllowUnread", nil)
+}
+
+// ReadingLookupHint says "Search locally through this page. Leave blank to sample passages."
+// in the language the app shows.
+func ReadingLookupHint() string { return In(i18n.Locale()).ReadingLookupHint() }
+
+// ReadingLookupHint says "Search locally through this page. Leave blank to sample passages."
+// in the language of msgs.
+func (msgs Messages) ReadingLookupHint() string {
+	return Catalog.Format(msgs.locale, "readingLookupHint", nil)
+}
+
+// ReadingLookupWide says "Results may reveal later events. Only selected excerpts will be sent after review."
+// in the language the app shows.
+func ReadingLookupWide() string { return In(i18n.Locale()).ReadingLookupWide() }
+
+// ReadingLookupWide says "Results may reveal later events. Only selected excerpts will be sent after review."
+// in the language of msgs.
+func (msgs Messages) ReadingLookupWide() string {
+	return Catalog.Format(msgs.locale, "readingLookupWide", nil)
+}
+
+// ReadingFindHits says "Find passages"
+// in the language the app shows.
+func ReadingFindHits() string { return In(i18n.Locale()).ReadingFindHits() }
+
+// ReadingFindHits says "Find passages"
+// in the language of msgs.
+func (msgs Messages) ReadingFindHits() string {
+	return Catalog.Format(msgs.locale, "readingFindHits", nil)
+}
+
+// ReadingSample says "Sample passages"
+// in the language the app shows.
+func ReadingSample() string { return In(i18n.Locale()).ReadingSample() }
+
+// ReadingSample says "Sample passages"
+// in the language of msgs.
+func (msgs Messages) ReadingSample() string {
+	return Catalog.Format(msgs.locale, "readingSample", nil)
+}
+
+// ReadingLookupTerms says "Use up to 8 terms, at most 64 characters each."
+// in the language the app shows.
+func ReadingLookupTerms() string { return In(i18n.Locale()).ReadingLookupTerms() }
+
+// ReadingLookupTerms says "Use up to 8 terms, at most 64 characters each."
+// in the language of msgs.
+func (msgs Messages) ReadingLookupTerms() string {
+	return Catalog.Format(msgs.locale, "readingLookupTerms", nil)
+}
+
+// ReadingLookupUnavailable says "Cannot verify the text range. Return to a text page and try again."
+// in the language the app shows.
+func ReadingLookupUnavailable() string { return In(i18n.Locale()).ReadingLookupUnavailable() }
+
+// ReadingLookupUnavailable says "Cannot verify the text range. Return to a text page and try again."
+// in the language of msgs.
+func (msgs Messages) ReadingLookupUnavailable() string {
+	return Catalog.Format(msgs.locale, "readingLookupUnavailable", nil)
+}
+
+// ReadingLookupMoved says "Your position changed. Search again before sending."
+// in the language the app shows.
+func ReadingLookupMoved() string { return In(i18n.Locale()).ReadingLookupMoved() }
+
+// ReadingLookupMoved says "Your position changed. Search again before sending."
+// in the language of msgs.
+func (msgs Messages) ReadingLookupMoved() string {
+	return Catalog.Format(msgs.locale, "readingLookupMoved", nil)
+}
+
+// ReadingNoHits says "No evidence found in this range. Try other keywords or aliases."
+// in the language the app shows.
+func ReadingNoHits() string { return In(i18n.Locale()).ReadingNoHits() }
+
+// ReadingNoHits says "No evidence found in this range. Try other keywords or aliases."
+// in the language of msgs.
+func (msgs Messages) ReadingNoHits() string {
+	return Catalog.Format(msgs.locale, "readingNoHits", nil)
+}
+
+// ReadingPartialHits says "Some sections were unavailable. Results are incomplete."
+// in the language the app shows.
+func ReadingPartialHits() string { return In(i18n.Locale()).ReadingPartialHits() }
+
+// ReadingPartialHits says "Some sections were unavailable. Results are incomplete."
+// in the language of msgs.
+func (msgs Messages) ReadingPartialHits() string {
+	return Catalog.Format(msgs.locale, "readingPartialHits", nil)
+}
+
+// ReadingIncludeHit says "Include this excerpt"
+// in the language the app shows.
+func ReadingIncludeHit() string { return In(i18n.Locale()).ReadingIncludeHit() }
+
+// ReadingIncludeHit says "Include this excerpt"
+// in the language of msgs.
+func (msgs Messages) ReadingIncludeHit() string {
+	return Catalog.Format(msgs.locale, "readingIncludeHit", nil)
+}
+
+// ReadingSelectedHits says "Selected"
+// in the language the app shows.
+func ReadingSelectedHits() string { return In(i18n.Locale()).ReadingSelectedHits() }
+
+// ReadingSelectedHits says "Selected"
+// in the language of msgs.
+func (msgs Messages) ReadingSelectedHits() string {
+	return Catalog.Format(msgs.locale, "readingSelectedHits", nil)
+}
+
+// ReadingExcerptsOnly says "Selected excerpts only. No prior answers or notes."
+// in the language the app shows.
+func ReadingExcerptsOnly() string { return In(i18n.Locale()).ReadingExcerptsOnly() }
+
+// ReadingExcerptsOnly says "Selected excerpts only. No prior answers or notes."
+// in the language of msgs.
+func (msgs Messages) ReadingExcerptsOnly() string {
+	return Catalog.Format(msgs.locale, "readingExcerptsOnly", nil)
+}
+
+// ReadingCharacters says "Characters"
+// in the language the app shows.
+func ReadingCharacters() string { return In(i18n.Locale()).ReadingCharacters() }
+
+// ReadingCharacters says "Characters"
+// in the language of msgs.
+func (msgs Messages) ReadingCharacters() string {
+	return Catalog.Format(msgs.locale, "readingCharacters", nil)
+}
+
+// ReadingOutline says "Outline"
+// in the language the app shows.
+func ReadingOutline() string { return In(i18n.Locale()).ReadingOutline() }
+
+// ReadingOutline says "Outline"
+// in the language of msgs.
+func (msgs Messages) ReadingOutline() string {
+	return Catalog.Format(msgs.locale, "readingOutline", nil)
+}
+
+// ReadingReport says "Reading report"
+// in the language the app shows.
+func ReadingReport() string { return In(i18n.Locale()).ReadingReport() }
+
+// ReadingReport says "Reading report"
+// in the language of msgs.
+func (msgs Messages) ReadingReport() string {
+	return Catalog.Format(msgs.locale, "readingReport", nil)
+}
+
+// ReadingNoEvidenceCitation says "No valid references in the answer. Check it against the excerpts."
+// in the language the app shows.
+func ReadingNoEvidenceCitation() string { return In(i18n.Locale()).ReadingNoEvidenceCitation() }
+
+// ReadingNoEvidenceCitation says "No valid references in the answer. Check it against the excerpts."
+// in the language of msgs.
+func (msgs Messages) ReadingNoEvidenceCitation() string {
+	return Catalog.Format(msgs.locale, "readingNoEvidenceCitation", nil)
+}
+
+// ReadingFindAgain says "Search again"
+// in the language the app shows.
+func ReadingFindAgain() string { return In(i18n.Locale()).ReadingFindAgain() }
+
+// ReadingFindAgain says "Search again"
+// in the language of msgs.
+func (msgs Messages) ReadingFindAgain() string {
+	return Catalog.Format(msgs.locale, "readingFindAgain", nil)
+}
+
+// ReadingCheckHit says "Check passage"
+// in the language the app shows.
+func ReadingCheckHit() string { return In(i18n.Locale()).ReadingCheckHit() }
+
+// ReadingCheckHit says "Check passage"
+// in the language of msgs.
+func (msgs Messages) ReadingCheckHit() string {
+	return Catalog.Format(msgs.locale, "readingCheckHit", nil)
+}
+
+// ReadingSampled says "Sample"
+// in the language the app shows.
+func ReadingSampled() string { return In(i18n.Locale()).ReadingSampled() }
+
+// ReadingSampled says "Sample"
+// in the language of msgs.
+func (msgs Messages) ReadingSampled() string {
+	return Catalog.Format(msgs.locale, "readingSampled", nil)
+}
+
+// ReadingMatched says "Matches"
+// in the language the app shows.
+func ReadingMatched() string { return In(i18n.Locale()).ReadingMatched() }
+
+// ReadingMatched says "Matches"
+// in the language of msgs.
+func (msgs Messages) ReadingMatched() string {
+	return Catalog.Format(msgs.locale, "readingMatched", nil)
+}
+
 // ReadingDraftHint says "Write a question, then attach a selection, page or chapter."
 // in the language the app shows.
 func ReadingDraftHint() string { return In(i18n.Locale()).ReadingDraftHint() }

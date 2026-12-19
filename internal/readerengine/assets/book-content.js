@@ -4,11 +4,17 @@ const chapterPolicy = "default-src 'none'; style-src 'unsafe-inline' blob: data:
 
 const markupTypes = new Set(['application/xhtml+xml', 'text/html', 'image/svg+xml'])
 
-function cleanMarkup(markup, type) {
-    const doc = new DOMParser().parseFromString(markup, type)
+// The detached search document must have the same body child indices as
+// the mounted document or the CFI of a match can point at different text.
+export function cleanDocument(doc) {
     if (doc.querySelector('parsererror')) throw new Error('Invalid ebook markup')
     doc.querySelectorAll('script, iframe, frame, object, embed, base, meta[http-equiv]')
         .forEach(node => node.remove())
+    return doc
+}
+
+function cleanMarkup(markup, type) {
+    const doc = cleanDocument(new DOMParser().parseFromString(markup, type))
     if (type !== 'image/svg+xml') {
         let head = doc.querySelector('head')
         if (!head) {
