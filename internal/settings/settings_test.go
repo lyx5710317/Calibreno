@@ -111,3 +111,14 @@ func TestHideGridBookStatusRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadNullKindlesPreservesRecipients(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"email":{"kindles":[null,{"address":"reader@example.org"},null]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := Load(path).Email.Kindles
+	if len(got) != 1 || got[0] == nil || got[0].Address != "reader@example.org" {
+		t.Fatal("unexpected Kindle recipients", got)
+	}
+}

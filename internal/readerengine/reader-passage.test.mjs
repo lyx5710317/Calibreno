@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as CFI from './assets/foliate/epubcfi.js'
-import { passage, visiblePage } from './assets/reader-passage.js'
+import { passage, selectionSnapshot, visiblePage } from './assets/reader-passage.js'
 
 function fixture() {
     const nodes = ['摘录银', '行行长', '不展示', '𠀀这里是第二段'].map((data, i) => ({
@@ -175,4 +175,18 @@ test('a saved annotation resolves to the same text across inline elements with t
                 range.endContainer.data.slice(0, range.endOffset), original.text)
         }
     }
+})
+
+test('long selections freeze all excerpts before focus or the selection changes', () => {
+    const { view, selection, nodes } = fixture()
+    const first = selectionSnapshot(view, 2)
+    assert.deepEqual(first.map(p => p.text), ['银行', '行'])
+    assert.deepEqual(first.map(p => p.part), [0, 1])
+    assert.deepEqual(first.map(p => p.parts), [2, 2])
+    nodes[1].data = '另一段'
+    assert.equal(selectionSnapshot(view).text, '银另一')
+    selection.isCollapsed = true
+    assert.equal(selectionSnapshot(view), null)
+    assert.equal(first[1].text, '行')
+    assert.equal(first[1].range, '1/1/1/1/2')
 })

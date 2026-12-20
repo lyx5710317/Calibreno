@@ -3,7 +3,7 @@ import { Overlayer } from './foliate/overlayer.js'
 import { restrictBookContent } from './book-content.js'
 import { canScrollInside, createWheelPager } from './reader-wheel.js'
 import { findEvidence, withinReadBoundary } from './reader-search.js'
-import { passage, visiblePage } from './reader-passage.js'
+import { passage, selectionSnapshot, visiblePage } from './reader-passage.js'
 
 const view = document.createElement('foliate-view')
 document.body.append(view)
@@ -13,6 +13,7 @@ let error = ''
 let toc = []
 let position = null
 let pendingPosition = null
+let checkpointPosition
 let saving = null
 let saveTimer = null
 let finishing = null
@@ -248,7 +249,7 @@ function bindSelection(doc) {
             action.addEventListener('mousedown', e => e.preventDefault())
             action.addEventListener('click', event => {
                 if (!event.isTrusted || state !== 'ready' || reflowing || button !== selectionMenu) return
-                const selected = passage(view, false, 0)
+                const selected = selectionSnapshot(view)
                 pendingSelection = { id: ++selectionID, value: selected, note }
                 hide()
             })
@@ -367,6 +368,7 @@ function checkpoint() {
     if (finishing || state !== 'ready') return false
     return navigate(async () => {
         await flushPosition()
+        checkpointPosition = position
         return true
     })
 }
@@ -473,7 +475,11 @@ globalThis.calibrenoReader = Object.freeze({
     withinReadBoundary: locator => state === 'ready' && !reflowing && !finishing &&
         withinReadBoundary(view, locator),
     visiblePage: () => JSON.stringify(state === 'ready' && !reflowing ? visiblePage(view) : null),
-    passage: (chapter, part) => JSON.stringify(state === 'ready' && !reflowing ? passage(view, chapter, part, undefined, toc) : null),
+    passage: (chapter, part) => {
+        if (state !== 'ready' || reflowing) return null
+        return JSON.stringify(!chapter && part === 0 ? selectionSnapshot(view) :
+            passage(view, chapter, part, undefined, toc))
+    },
     locations: points => JSON.stringify(points.map(point => {
         if (!point) return null
         try {
@@ -484,6 +490,11 @@ globalThis.calibrenoReader = Object.freeze({
         } catch { return null }
     })),
     syncPosition: saved => navigate(async () => {
+        // A delayed cloud response must never jump over a newer local
+        // turn, including a turn still waiting for the debounce timer.
+        view.renderer?.flushWheelPosition?.()
+        if (position !== checkpointPosition || pendingPosition || saving) return false
+        checkpointPosition = undefined
         reflowing = true
         try {
             const target = await view.goTo(saved.locator)

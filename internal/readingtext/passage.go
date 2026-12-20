@@ -13,7 +13,7 @@ import (
 
 const (
 	MaxText     = 8000 // Unicode code points in one passage
-	MaxParts    = 32   // whole-section snapshot only
+	MaxParts    = 32   // maximum excerpts in one frozen snapshot
 	maxResponse = 2 << 20
 )
 
@@ -75,7 +75,8 @@ type Passage struct {
 type Evaluate func(context.Context, string) (any, error)
 
 // Read takes a single snapshot. A part of -1 requests the current section
-// in full. Individual pages of a longer selection remain accessible.
+// in full. Selection part zero captures all parts in one read so later
+// review never depends on the live selection.
 func Read(ctx context.Context, evaluate Evaluate, chapter bool, part int) ([]Passage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -83,7 +84,7 @@ func Read(ctx context.Context, evaluate Evaluate, chapter bool, part int) ([]Pas
 	if evaluate == nil || part < 0 && (!chapter || part != -1) {
 		return nil, ErrNoText
 	}
-	return read(ctx, evaluate, fmt.Sprintf("globalThis.calibrenoReader?.passage(%t,%d)", chapter, part), part)
+	return read(ctx, evaluate, fmt.Sprintf("globalThis.calibrenoReader?.passage(%t,%d)", chapter, part), part, !chapter && part == 0)
 }
 
 // ReadPage never falls back to the selected text or a whole section.
@@ -95,7 +96,7 @@ func ReadPage(ctx context.Context, evaluate Evaluate) ([]Passage, error) {
 	if evaluate == nil {
 		return nil, ErrNoText
 	}
-	parts, err := read(ctx, evaluate, "globalThis.calibrenoReader?.visiblePage()", 0)
+	parts, err := read(ctx, evaluate, "globalThis.calibrenoReader?.visiblePage()", 0, false)
 	if err == nil && parts[0].Parts != 1 {
 		return nil, ErrNoText
 	}
@@ -111,10 +112,10 @@ func TakeSelection(ctx context.Context, evaluate Evaluate, id uint64) ([]Passage
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return read(ctx, evaluate, fmt.Sprintf("globalThis.calibrenoReader?.takeSelection(%d)", id), 0)
+	return read(ctx, evaluate, fmt.Sprintf("globalThis.calibrenoReader?.takeSelection(%d)", id), 0, true)
 }
 
-func read(ctx context.Context, evaluate Evaluate, script string, part int) ([]Passage, error) {
+func read(ctx context.Context, evaluate Evaluate, script string, part int, selection bool) ([]Passage, error) {
 	v, err := evaluate(ctx, script)
 	if err != nil {
 		return nil, err
@@ -123,7 +124,14 @@ func read(ctx context.Context, evaluate Evaluate, script string, part int) ([]Pa
 		return nil, err
 	}
 	raw, _ := v.(string)
-	return decode(raw, part)
+	if selection && strings.HasPrefix(strings.TrimSpace(raw), "[") {
+		return decode(raw, -1)
+	}
+	parts, err := decode(raw, part)
+	if selection && err == nil && parts[0].Parts != 1 {
+		return nil, ErrNoText // an incomplete snapshot cannot be paged safely
+	}
+	return parts, err
 }
 
 func decode(raw string, part int) ([]Passage, error) {

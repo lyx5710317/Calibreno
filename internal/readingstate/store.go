@@ -71,7 +71,9 @@ func (s *Store) database() (*sql.DB, error) {
 		if err := file.Close(); err != nil {
 			return nil, err
 		}
-		query := url.Values{"_pragma": {"busy_timeout(5000)"}}
+		// All explicit transactions in this store write, including sync
+		// checkpoints. Acquire the writer slot before reading the schema.
+		query := url.Values{"_pragma": {"busy_timeout(10000)"}, "_txlock": {"immediate"}}
 		dsn = (&url.URL{Scheme: "file", Path: filepath.ToSlash(path), OmitHost: true, RawQuery: query.Encode()}).String()
 	}
 
@@ -80,7 +82,23 @@ func (s *Store) database() (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS reading_positions (
+	if err := initializeReadingStore(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("initialize reading positions: %w", err)
+	}
+	s.db = db
+	return db, nil
+}
+
+// Install the reader tables and index in one commit. Two windows opening
+// the same new file must never observe a partially installed schema.
+func initializeReadingStore(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(`CREATE TABLE IF NOT EXISTS reading_positions (
 		library TEXT NOT NULL,
 		book_id INTEGER NOT NULL,
 		format TEXT NOT NULL,
@@ -90,11 +108,9 @@ func (s *Store) database() (*sql.DB, error) {
 		PRIMARY KEY (library, book_id, format, fingerprint)
 	);` + assistantSchema)
 	if err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("initialize reading positions: %w", err)
+		return err
 	}
-	s.db = db
-	return db, nil
+	return tx.Commit()
 }
 
 // Close releases the database and is safe to call more than once.

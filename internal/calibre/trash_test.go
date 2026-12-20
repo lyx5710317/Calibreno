@@ -263,3 +263,52 @@ func TestTrashWriteFailureAndReadOnly(t *testing.T) {
 	mustTrash(t, l.PurgeTrash([]string{item.Key}))
 	trashList(t, l, 0)
 }
+
+func TestPurgeValidatesEntireSelectionBeforeDeleting(t *testing.T) {
+	l := newTestLibrary(t)
+	id := addLibraryScanBook(t, l, "Two files", "Author", writeTemp(t, "a.epub", "first"))
+	mustTrash(t, l.AddFormat(id, writeTemp(t, "b.pdf", "second")))
+	mustTrash(t, l.TrashFormat(id, "EPUB"))
+	first := trashList(t, l, 1)[0]
+	mustTrash(t, l.TrashFormat(id, "PDF"))
+	var second TrashItem
+	for _, item := range trashList(t, l, 2) {
+		if item.Format == "PDF" {
+			second = item
+		}
+	}
+	bad := filepath.Join(l.Root, trashBase, second.Key, "content")
+	mustTrash(t, os.WriteFile(bad, []byte("changed"), 0600))
+	if err := l.PurgeTrash([]string{first.Key, second.Key}); !errors.Is(err, ErrTrashInvalid) {
+		t.Fatal("expected stale entry", err)
+	}
+	trashList(t, l, 2)
+	mustTrash(t, l.RestoreTrash([]string{first.Key}))
+}
+
+func TestRestoreRollbackSeparatesBookAndFormat(t *testing.T) {
+	l := newTestLibrary(t)
+	id := addLibraryScanBook(t, l, "Split", "Author", writeTemp(t, "one.epub", "original"))
+	mustTrash(t, l.AddFormat(id, writeTemp(t, "two.pdf", "extra")))
+	mustTrash(t, l.TrashFormat(id, "PDF"))
+	format := trashList(t, l, 1)[0]
+	mustTrash(t, l.TrashBooks([]int64{id}))
+	var book TrashItem
+	for _, item := range trashList(t, l, 2) {
+		if item.Format == "" {
+			book = item
+		}
+	}
+	// A later failure must return the nested format before the folder.
+	if err := l.RestoreTrash([]string{book.Key, format.Key, newUUID()}); err == nil {
+		t.Fatal("accepted missing entry")
+	}
+	trashList(t, l, 2)
+	mustTrash(t, l.RestoreTrash([]string{book.Key, format.Key}))
+	trashList(t, l, 0)
+	got, err := l.Book(id)
+	mustTrash(t, err)
+	if len(got.Formats) != 2 {
+		t.Fatal("lost format", got.Formats)
+	}
+}

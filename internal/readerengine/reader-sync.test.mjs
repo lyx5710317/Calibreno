@@ -91,7 +91,7 @@ test('a genuine click freezes one selection before reflow and polling never expo
         remove() { button = null },
     })
     env.document.body.append = b => { button = b }
-    env.passage = () => { reads++; return { text: 'private selection' } }
+    env.selectionSnapshot = () => { reads++; return { text: 'private selection' } }
     api.snapshot(false, 'Ask AI')
     events.load({ detail: { doc } })
     handlers.selectionchange()
@@ -192,4 +192,21 @@ test('notes redraw on section change and only real clicks open a local mark', as
     assert.equal(JSON.parse(api.snapshot()).canReturn, false)
     assert.equal(await api.visitNote('broken'), false)
     assert.ok(JSON.parse(api.snapshot()).noteEvent.invalid)
+})
+
+test('a late cloud reply cannot undo a page turn after the checkpoint', async () => {
+    const { api, events, saved, view } = await reader()
+    await api.next()
+    await api.checkpoint()
+    let jumps = 0
+    view.goTo = () => { jumps++; return true }
+    events.relocate({ detail: { cfi: 'epubcfi(/6/10)', fraction: 0.9 } })
+    const cloud = { locator: 'epubcfi(/6/4)', fraction: 0.4 }
+    assert.equal(await api.syncPosition(cloud), false)
+    assert.equal(jumps, 0)
+    assert.equal(JSON.parse(api.snapshot()).progress, 0.9)
+    await api.checkpoint()
+    assert.equal(saved.at(-1).fraction, 0.9)
+    assert.equal(await api.syncPosition(cloud), true)
+    assert.equal(jumps, 1)
 })

@@ -174,14 +174,16 @@ func (r *bookReader) annotateSelection(id uint64) {
 	r.a.run(func() {
 		parts, err := readingtext.TakeSelection(job.ctx, eval, id)
 		job.post(true, func(t *readerTools) {
-			if err != nil || len(parts) != 1 {
+			if err != nil || len(parts) == 0 {
 				t.message, t.bad = locales.ReadingNoText(), true
+				if errors.Is(err, readingtext.ErrTooLong) {
+					t.message = locales.ReadingLimits()
+				}
 				return
 			}
-			p := parts[0]
-			n := readingstate.NoteData{NoteVersion: 1, Scope: "selection", Sources: []readingtext.Fragment{p.Fragment}, ChapterHref: p.Href}
-			if p.Parts > 1 {
-				n.Part, n.Parts = p.Part+1, p.Parts
+			n := readingstate.NoteData{NoteVersion: 1, Scope: "selection", ChapterHref: parts[0].Href}
+			for _, p := range parts {
+				n.Sources = append(n.Sources, p.Fragment)
 			}
 			r.newNote(n)
 		})

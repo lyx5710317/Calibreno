@@ -174,6 +174,9 @@ func (r *bookReader) fetchMaterial(scope readingai.Scope, summarize bool, read f
 			}
 			if errors.Is(err, readingtext.ErrTooLong) {
 				t.message, t.bad = locales.ReadingChapterLimit(), true
+				if scope == readingai.Selection {
+					t.message = locales.ReadingLimits()
+				}
 				return
 			}
 			if err != nil || len(parts) == 0 {
@@ -186,14 +189,14 @@ func (r *bookReader) fetchMaterial(scope readingai.Scope, summarize bool, read f
 			if scope == readingai.Chapter {
 				t.mode = readingai.Summarize
 			}
-			if !summarize && len(parts) == 1 && strings.TrimSpace(t.question) != "" {
+			if !summarize && (len(parts) == 1 || scope == readingai.Selection) && strings.TrimSpace(t.question) != "" {
 				t.mode = readingai.Ask
 			}
 			if summarize {
 				t.explicitMode, t.freshSummary = true, true
 			}
 			if len(parts) > 1 {
-				t.parts, t.allParts = parts, true
+				t.parts, t.allParts = parts, scope == readingai.Chapter
 			}
 			t.expanded, t.focusQuestion = true, true
 			t.shelf, t.entries, t.removing = "", nil, ""

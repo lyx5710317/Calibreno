@@ -562,7 +562,9 @@ func (l *Library) RestoreTrash(keys []string) (err error) {
 		if committed {
 			return
 		}
-		for _, v := range done {
+		// A restored format may be inside a directory restored earlier
+		// in this transaction. Return the file before moving its parent.
+		for _, v := range slices.Backward(done) {
 			e := moveTrash(root, v.target, v.m.payload())
 			if e == nil {
 				e = root.Remove(v.m.intent())
@@ -624,12 +626,31 @@ func (l *Library) PurgeTrash(keys []string) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range keys {
+	// A stale item must stop the whole confirmation before the first
+	// irreversible deletion. Also recheck each item at the point of use
+	// if other files were examined in between.
+	checked := func(key string) (*trashManifest, error) {
 		m, err := readTrash(root, key, library, "item.json")
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err := m.verify(root); err != nil {
+		return m, m.verify(root)
+	}
+	if len(keys) > 1 {
+		seen := make(map[string]bool, len(keys))
+		for _, key := range keys {
+			if seen[key] {
+				return ErrTrashInvalid
+			}
+			seen[key] = true
+			if _, err := checked(key); err != nil {
+				return err
+			}
+		}
+	}
+	for _, key := range keys {
+		m, err := checked(key)
+		if err != nil {
 			return err
 		}
 		if err := root.RemoveAll(m.payload()); err != nil {

@@ -61,12 +61,15 @@ func (c *Client) headers() http.Header {
 func (c *Client) Check(ctx context.Context) error {
 	found := false
 	err := c.endpoint.Do(ctx, http.MethodGet, []string{"models"}, c.headers(), nil, 2<<20, func(_ http.Header, r io.Reader) error {
-		var result struct{ Data []struct{ ID string } }
+		var result struct {
+			Data  []struct{ ID string }
+			Error *json.RawMessage
+		}
 		b, err := io.ReadAll(r)
 		if err != nil {
 			return err
 		}
-		if json.Unmarshal(b, &result) != nil || result.Data == nil {
+		if json.Unmarshal(b, &result) != nil || result.Error != nil || result.Data == nil {
 			return readingservice.ErrInvalid
 		}
 		for _, m := range result.Data {
@@ -259,15 +262,18 @@ func ResolveAnswer(text string, sources []Fragment) Answer {
 }
 
 func decode(b []byte, stream bool, emit func(string)) error {
+	type responseMessage struct {
+		Content json.RawMessage `json:"content"`
+	}
 	var frame struct {
-		Error   json.RawMessage `json:"error"`
+		Error   *json.RawMessage `json:"error"`
 		Choices []struct {
-			Delta   message `json:"delta"`
-			Message message `json:"message"`
-			Finish  string  `json:"finish_reason"`
+			Delta   responseMessage `json:"delta"`
+			Message responseMessage `json:"message"`
+			Finish  string          `json:"finish_reason"`
 		} `json:"choices"`
 	}
-	if !utf8.Valid(b) || json.Unmarshal(b, &frame) != nil || len(frame.Error) > 0 || frame.Choices == nil {
+	if !utf8.Valid(b) || json.Unmarshal(b, &frame) != nil || frame.Error != nil || frame.Choices == nil {
 		return readingservice.ErrInvalid
 	}
 	if stream && len(frame.Choices) == 0 {
@@ -280,11 +286,33 @@ func decode(b []byte, stream bool, emit func(string)) error {
 	if c.Finish != "" && c.Finish != "stop" {
 		return readingservice.ErrInvalid
 	}
+	content := c.Message.Content
 	if stream {
-		emit(c.Delta.Content)
-	} else {
-		emit(c.Message.Content)
+		content = c.Delta.Content
+		// Role, usage and finish frames can have no visible text.
+		if len(content) == 0 || bytes.Equal(content, []byte("null")) {
+			return nil
+		}
 	}
+	var text string
+	if len(content) != 0 && content[0] == '"' && json.Unmarshal(content, &text) == nil {
+		emit(text)
+		return nil
+	}
+	// Some compatible providers return an array of typed content parts.
+	// Validate the full frame before publishing any of it.
+	var parts []struct{ Type, Text string }
+	if json.Unmarshal(content, &parts) != nil || parts == nil {
+		return readingservice.ErrInvalid
+	}
+	var joined strings.Builder
+	for _, part := range parts {
+		if part.Type != "text" {
+			return readingservice.ErrInvalid
+		}
+		joined.WriteString(part.Text)
+	}
+	emit(joined.String())
 	return nil
 }
 
@@ -292,11 +320,16 @@ func events(ctx context.Context, r io.Reader, emit func(string)) error {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 4096), 4<<20)
 	var data bytes.Buffer
+	first := true
 	for scanner.Scan() {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		line := scanner.Text()
+		if first {
+			line = strings.TrimPrefix(line, "\uFEFF")
+			first = false
+		}
 		if strings.HasPrefix(line, "data:") {
 			data.WriteString(strings.TrimPrefix(line[5:], " "))
 			data.WriteByte('\n')
@@ -315,6 +348,10 @@ func events(ctx context.Context, r io.Reader, emit func(string)) error {
 	}
 	if err := scanner.Err(); err != nil {
 		return err
+	}
+	// The final marker can be the last line without a trailing blank line.
+	if bytes.Equal(bytes.TrimSpace(data.Bytes()), []byte("[DONE]")) {
+		return nil
 	}
 	return readingservice.ErrInvalid // truncated stream
 }

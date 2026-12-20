@@ -159,3 +159,38 @@ func TestLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestProviderContentAndCompletionMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		name, body    string
+		stream, valid bool
+	}{
+		{"text parts", `{"error":null,"choices":[{"message":{"content":[{"type":"text","text":"测试"},{"type":"text","text":" [1]"}]}}]}`, false, true},
+		{"plain text", `{"error":null,"choices":[{"message":{"content":"测试 [1]"}}]}`, false, true},
+		{"error with choices", `{"error":{"code":500},"choices":[{"message":{"content":"ignored"}}]}`, false, false},
+		{"mixed parts", `{"choices":[{"message":{"content":[{"type":"text","text":"partial"},{"type":"image"}]}}]}`, false, false},
+		{"marker at EOF", "\uFEFFdata: " + `{"error":null,"choices":[{"delta":{"content":[{"type":"text","text":"测试 [1]"}]}}]}` + "\r\n\r\ndata: [DONE]", true, true},
+		{"incomplete marker", "data: " + `{"choices":[{"delta":{"content":"partial"}}]}` + "\n\ndata: [DON", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := mock(t, func(w http.ResponseWriter, r *http.Request) {
+				if tc.stream {
+					w.Header().Set("Content-Type", "text/event-stream")
+				}
+				io.WriteString(w, tc.body)
+			})
+			req, err := c.Prepare(Explain, "", []Fragment{{Text: "测试", Locator: "loc"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := req.Send(t.Context(), func(string) {})
+			if tc.valid {
+				if err != nil || got.Text != "测试 [1]" {
+					t.Fatal("lost valid reply", got, err)
+				}
+			} else if !errors.Is(err, readingservice.ErrInvalid) || got.Text != "" {
+				t.Fatal("accepted invalid reply", got, err)
+			}
+		})
+	}
+}

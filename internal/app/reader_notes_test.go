@@ -345,3 +345,44 @@ func TestNoteUpgradeAndRestore(t *testing.T) {
 		t.Fatal("restored file unreadable by legacy decoder")
 	}
 }
+
+func TestLongSelectionFrozenForQuestionsAndNotes(t *testing.T) {
+	r, v := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unconfirmed network request") })
+	const snapshot = `[{"text":"上段","locator":"epubcfi(/6/2)","part":0,"parts":2},{"text":"下段","locator":"epubcfi(/6/4)","part":1,"parts":2}]`
+	var reads int
+	r.evaluate = func(_ context.Context, command string) (any, error) {
+		reads++
+		if !strings.Contains(command, "takeSelection(") {
+			t.Fatal("paged by reading a later selection", command)
+		}
+		return snapshot, nil
+	}
+	r.askSelection(1)
+	v.Frame()
+	if r.tools.allParts || len(r.tools.parts) != 2 || v.HasText(locales.ReadingSummaryAll()) {
+		t.Fatal("selection treated as full chapter")
+	}
+	r.tools.source.Text = "编辑上段"
+	clickBatch(t, v, locales.ReadingNextPart())
+	if reads != 1 || r.tools.source.Text != "下段" {
+		t.Fatal("lost frozen selection")
+	}
+	r.reviewQuestion()
+	if r.tools.preview == nil {
+		t.Fatal(r.tools.message)
+	}
+	request := r.tools.preview.request.Preview()
+	if request.Requests != 1 || len(request.Sources) != 1 || request.Sources[0].Text != "下段" {
+		t.Fatal("unreviewed material in request", request)
+	}
+	r.tools.preview = nil
+	v.Frame()
+	clickBatch(t, v, locales.ReadingPrevPart())
+	if r.tools.source.Text != "编辑上段" {
+		t.Fatal("lost user edit")
+	}
+	r.annotateSelection(2)
+	if reads != 2 || r.notes.draft == nil || len(r.notes.draft.data.Sources) != 2 {
+		t.Fatal("truncated local note")
+	}
+}

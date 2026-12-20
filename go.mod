@@ -39,3 +39,5 @@ require (
 )
 
 tool github.com/egoist/mygo/cmd/mygo
+
+ignore ./build

@@ -421,6 +421,7 @@ func Load(path string) *Settings {
 	}
 	maps.DeleteFunc(s.Plugins, func(_ string, state *PluginState) bool { return state == nil })
 	s.OPDS.Catalogs = slices.DeleteFunc(s.OPDS.Catalogs, func(c *Catalog) bool { return c == nil })
+	s.Email.Kindles = slices.DeleteFunc(s.Email.Kindles, func(k *Kindle) bool { return k == nil })
 	return s
 }
 

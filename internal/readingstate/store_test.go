@@ -1,6 +1,7 @@
 package readingstate
 
 import (
+	"database/sql"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -50,6 +51,32 @@ func TestStoreRestoresExactRevision(t *testing.T) {
 	got, found, err = reopened.Load(newRevision)
 	if err != nil || !found || got != newPosition {
 		t.Fatalf("replacement position = %+v, found = %t, err = %v", got, found, err)
+	}
+}
+
+func TestReadingSchemaRollbackAndRetry(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	// The last schema statement cannot create its index.
+	if _, err := db.Exec("CREATE TABLE assistant_recent (id TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if initializeReadingStore(db) == nil {
+		t.Fatal("accepted conflicting schema")
+	}
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_schema WHERE name IN ('reading_positions','assistant_items')").Scan(&count); err != nil || count != 0 {
+		t.Fatal("partial schema survived rollback", count, err)
+	}
+	if _, err := db.Exec("DROP TABLE assistant_recent"); err != nil {
+		t.Fatal(err)
+	}
+	if err := initializeReadingStore(db); err != nil {
+		t.Fatal(err)
 	}
 }
 

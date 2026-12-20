@@ -295,16 +295,12 @@ func (r *bookReader) assistantSelection(c *ui.Context) {
 	if t.material.Scope == readingai.Section {
 		serviceMessage(c, locales.ReadingSectionHint(), false)
 	}
-	if t.source.Parts > 1 {
+	if len(t.parts) > 1 {
 		readerPager(c.Key("part"), locales.ReadingPart(), t.source.Part, t.source.Parts, func(index int) {
-			if len(t.parts) > 0 {
-				t.parts[t.source.Part] = t.source
-				t.source = t.parts[index]
-			} else {
-				r.readPassage(false, index)
-			}
+			t.parts[t.source.Part] = t.source
+			t.source = t.parts[index]
 		})
-		if len(t.parts) > 0 {
+		if t.material.Scope != readingai.Selection {
 			ui.Checkbox(c, &t.allParts, locales.ReadingSummaryAll())
 		}
 		if !t.allParts {

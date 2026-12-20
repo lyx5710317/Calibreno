@@ -160,3 +160,33 @@ func TestReleaseNotes(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestUpdateChannelInvalidatesOffersAndPendingChecks(t *testing.T) {
+	a := newTestApp(t)
+	f := &fakeUpdater{release: newRelease(nil)}
+	a.au.updater = f
+	a.settings.AppUpdates.Manual = true
+	a.settings.AppUpdates.Beta = true
+	a.checkAppUpdate(true)
+	if !f.beta || a.au.release == nil {
+		t.Fatal("missing beta offer")
+	}
+	a.setBetaUpdates(false)
+	if a.au.release != nil || a.au.status != auIdle || !a.settings.AppUpdates.Checked.IsZero() || f.checks != 1 {
+		t.Fatal("stale beta offer or unexpected background check")
+	}
+	var finish func()
+	a.post = func(fn func()) { finish = fn }
+	a.checkAppUpdate(true)
+	a.setBetaUpdates(true)
+	a.setBetaUpdates(false)
+	finish()
+	if a.au.release != nil || a.au.dialog || a.au.status != auIdle || f.checks != 2 {
+		t.Fatal("an obsolete channel check repopulated the offer")
+	}
+	a.au.status = auDownloading
+	a.setBetaUpdates(true)
+	if a.settings.AppUpdates.Beta || a.au.status != auDownloading {
+		t.Fatal("changed channel while installing")
+	}
+}

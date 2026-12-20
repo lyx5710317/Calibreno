@@ -66,6 +66,7 @@ type appUpdateState struct {
 	version  string     // the running version
 	relaunch func()     // restarts Dalibre into the update
 
+	channel     uint64 // invalidates a check when the user changes release channels
 	status      appUpdateStatus
 	release     *appRelease
 	err         string
@@ -84,6 +85,23 @@ func (a *App) CheckForUpdates() {
 	})
 }
 
+// Keep a check in flight until the updater returns. The underlying updater
+// has a shared channel setting and must never run two checks at once.
+func (a *App) setBetaUpdates(beta bool) {
+	u, prefs := &a.au, &a.settings.AppUpdates
+	if beta == prefs.Beta || u.status == auDownloading || u.status == auReady {
+		return
+	}
+	prefs.Beta, prefs.Checked = beta, time.Time{}
+	u.channel++
+	u.release, u.dialog, u.err = nil, false, ""
+	a.saveSettings()
+	if u.status != auChecking {
+		u.status = auIdle
+		a.checkAppUpdate(false)
+	}
+}
+
 // checkAppUpdate asks for a newer version of Dalibre: when manual, now,
 // saying when it fails; else when automatic checks are on and the last
 // was an hour ago, quietly.
@@ -97,12 +115,17 @@ func (a *App) checkAppUpdate(manual bool) {
 	}
 	prev := u.status
 	u.status, u.err = auChecking, ""
-	up, beta := u.updater, a.settings.AppUpdates.Beta
+	up, beta, channel := u.updater, a.settings.AppUpdates.Beta, u.channel
 	a.run(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		r, err := up.Check(ctx, beta)
 		a.post(func() {
+			if u.channel != channel {
+				u.status = auIdle
+				a.checkAppUpdate(false)
+				return
+			}
 			if err != nil {
 				if !manual {
 					u.status = prev
@@ -117,7 +140,7 @@ func (a *App) checkAppUpdate(manual bool) {
 			}
 			a.settings.AppUpdates.Checked = time.Now()
 			a.saveSettings()
-			u.release = r
+			u.release, u.dialog = r, false
 			if r == nil {
 				u.status = auIdle
 				return
@@ -135,7 +158,7 @@ func (a *App) checkAppUpdate(manual bool) {
 func (a *App) installAppUpdate() {
 	u := &a.au
 	r := u.release
-	if r == nil || u.status == auDownloading || u.status == auReady {
+	if r == nil || (u.status != auAvailable && u.status != auInstallFailed) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())

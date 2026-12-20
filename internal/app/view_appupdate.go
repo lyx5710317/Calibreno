@@ -55,11 +55,8 @@ func (a *App) updatesGroup(c *ui.Context) {
 	ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
 		heading(c, locales.AppUpdatesBeta(), "")
 		on := s.Beta
-		ui.Switch(c, &on).Label(locales.AppUpdatesBeta())
-		if on != s.Beta {
-			s.Beta = on
-			a.saveSettings()
-		}
+		ui.Switch(c, &on).Label(locales.AppUpdatesBeta()).Disabled(u.status == auDownloading || u.status == auReady)
+		a.setBetaUpdates(on)
 	})
 }
 

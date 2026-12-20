@@ -316,7 +316,7 @@ func (d *Device) localFile(lpath string) (string, func()) {
 
 // Send copies the files to the reader where calibre would put them, and
 // records them in metadata.calibre with their metadata and a thumbnail of
-// their cover. A book already at that place is replaced.
+// their cover. Only a matching book UUID permits a replacement.
 func (d *Device) Send(ctx context.Context, uploads []device.Upload, progress func(done int)) ([]device.Book, error) {
 	return d.SendTracked(ctx, uploads, progress, nil, nil)
 }
@@ -402,27 +402,38 @@ func (e *SendError) Unwrap() error { return e.Err }
 // freePath is lp, or, when another book (by uuid) is there or was sent
 // there in this batch, lp numbered as "Title - Author (2).azw3", so that
 // sending a book never replaces a different one.
-func (d *Device) freePath(lp, uuid string, batch map[string]device.Book) string {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	available := func(p string) (string, bool) {
-		if b, ok := batch[strings.ToLower(p)]; ok {
-			return b.LPath, b.UUID == uuid
-		}
-		at := slices.IndexFunc(d.entries, func(e entry) bool { return strings.EqualFold(e.str("lpath"), p) })
-		if at < 0 {
-			return p, true
-		}
-		return d.entries[at].str("lpath"), d.entries[at].str("uuid") == uuid
-	}
-	if name, ok := available(lp); ok {
-		return name
-	}
+func (d *Device) freePath(ctx context.Context, lp, uuid string, batch map[string]device.Book) (string, error) {
+	// Called under work, which also serializes Refresh and Delete. Avoid
+	// holding the snapshot mutex while querying a slow mounted volume.
 	ext := path.Ext(lp)
 	base := strings.TrimSuffix(lp, ext)
-	for n := 2; ; n++ {
-		if name, ok := available(fmt.Sprintf("%s (%d)%s", base, n, ext)); ok {
-			return name
+	for n := 1; ; n++ {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		p := lp
+		if n > 1 {
+			p = fmt.Sprintf("%s (%d)%s", base, n, ext)
+		}
+		if b, ok := batch[strings.ToLower(p)]; ok {
+			if b.UUID == uuid {
+				return b.LPath, nil
+			}
+			continue
+		}
+		at := slices.IndexFunc(d.entries, func(e entry) bool { return strings.EqualFold(e.str("lpath"), p) })
+		if at >= 0 {
+			if d.entries[at].str("uuid") == uuid {
+				return d.entries[at].str("lpath"), nil
+			}
+			continue
+		}
+		// The reader may have received files outside Calibreno since
+		// the last scan. An unknown file is always a different book.
+		if _, err := fs.Stat(d.st, p); errors.Is(err, fs.ErrNotExist) {
+			return p, nil
+		} else if err != nil {
+			return "", err
 		}
 	}
 }
@@ -446,14 +457,18 @@ func (d *Device) sendOne(ctx context.Context, up device.Upload, prefix int, batc
 		b.TitleSort = calibre.TitleSort(b.Title)
 	}
 	b.LPath = uploadPath(d.cfg.Template, d.cfg.EbookDir, d.cfg.SubDirs, b, ext, prefix)
-	if up.Book.UUID != "" {
-		b.LPath = d.freePath(b.LPath, b.UUID, batch)
-	}
 	src, err := os.Open(up.File)
 	if err != nil {
 		return b, err
 	}
 	defer src.Close()
+	before, err := src.Stat()
+	if err != nil {
+		return b, err
+	}
+	if !before.Mode().IsRegular() || before.Size() == 0 {
+		return b, fs.ErrInvalid
+	}
 	// Written beside the book and moved over it once whole, so a copy that
 	// fails leaves the book that was there. The dot keeps scans off it.
 	part := path.Join(path.Dir(b.LPath), ".calibreno-"+newUUID()+".part")
@@ -466,7 +481,20 @@ func (d *Device) sendOne(ctx context.Context, up device.Upload, prefix int, batc
 		err = cerr
 	}
 	if err == nil {
-		err = d.st.Rename(part, b.LPath)
+		b.LPath, err = d.freePath(ctx, b.LPath, b.UUID, batch)
+	}
+	if err == nil {
+		after, statErr := os.Stat(up.File)
+		switch {
+		case statErr != nil:
+			err = statErr
+		case !os.SameFile(before, after) || n != before.Size() || n != after.Size() || !before.ModTime().Equal(after.ModTime()):
+			err = fmt.Errorf("%s changed during transfer", up.File)
+		case ctx.Err() != nil:
+			err = ctx.Err()
+		default:
+			err = d.st.Rename(part, b.LPath)
+		}
 	}
 	if err != nil {
 		d.st.Remove(part)

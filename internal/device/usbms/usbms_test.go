@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -336,5 +337,112 @@ func TestConcurrentSendsKeepDifferentBooks(t *testing.T) {
 		if err != nil || string(data) != book.UUID {
 			t.Fatalf("wrong contents for %s: %q, %v", book.UUID, data, err)
 		}
+	}
+}
+
+func TestSendPreservesUnindexedAndAnonymousBooks(t *testing.T) {
+	v, root := newVolume(t)
+	d, err := Open(t.Context(), v, testConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A book was copied onto the mounted volume after the last scan.
+	first := "documents/B, A/Same - A B.txt"
+	file := filepath.Join(root, filepath.FromSlash(first))
+	if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("unindexed"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var uploads []device.Upload
+	for i, id := range []string{"known", "", ""} {
+		src := filepath.Join(t.TempDir(), "book.txt")
+		if err := os.WriteFile(src, []byte(fmt.Sprint(i)), 0644); err != nil {
+			t.Fatal(err)
+		}
+		uploads = append(uploads, device.Upload{File: src, Book: device.Book{
+			UUID: id, Title: "Same", Authors: []string{"A B"}, AuthorSort: "B, A",
+		}})
+	}
+	sent, err := d.Send(t.Context(), uploads, nil)
+	if err != nil || len(sent) != 3 {
+		t.Fatal(sent, err)
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != "unindexed" {
+		t.Fatal("overwrote unindexed file", string(b), err)
+	}
+	for i, b := range sent {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(b.LPath)))
+		if err != nil || string(data) != fmt.Sprint(i) {
+			t.Fatal("lost a book from this batch", b.LPath, string(data), err)
+		}
+	}
+}
+
+type afterCopyStorage struct {
+	device.Storage
+	after func()
+}
+
+type afterCopyFile struct {
+	io.WriteCloser
+	after func()
+}
+
+func (f afterCopyFile) Close() error {
+	err := f.WriteCloser.Close()
+	f.after()
+	return err
+}
+
+func (s afterCopyStorage) Create(name string) (io.WriteCloser, error) {
+	f, err := s.Storage.Create(name)
+	if err == nil && strings.HasSuffix(name, ".part") {
+		return afterCopyFile{f, s.after}, nil
+	}
+	return f, err
+}
+
+func TestSendChecksBeforeReplacingBook(t *testing.T) {
+	v, root := newVolume(t)
+	d, err := Open(t.Context(), v, testConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), "book.txt")
+	if err := os.WriteFile(src, []byte("old"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	up := []device.Upload{{File: src, Book: device.Book{UUID: "known", Title: "Same"}}}
+	sent, err := d.Send(t.Context(), up, nil)
+	if err != nil || len(sent) != 1 {
+		t.Fatal(sent, err)
+	}
+	dst := filepath.Join(root, filepath.FromSlash(sent[0].LPath))
+	for _, mode := range []string{"cancel", "changed"} {
+		t.Run(mode, func(t *testing.T) {
+			if err := os.WriteFile(src, []byte("new"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			d.st = afterCopyStorage{v, func() {
+				if mode == "cancel" {
+					cancel()
+				} else if err := os.Truncate(src, 1); err != nil {
+					t.Fatal(err)
+				}
+			}}
+			if sent, err := d.Send(ctx, up, nil); err == nil || len(sent) != 0 {
+				t.Fatal("published invalid replacement", sent, err)
+			}
+			if data, err := os.ReadFile(dst); err != nil || string(data) != "old" {
+				t.Fatal("lost original book", string(data), err)
+			}
+			if parts, _ := filepath.Glob(filepath.Join(filepath.Dir(dst), "*.part")); len(parts) > 0 {
+				t.Fatal("left temporary files", parts)
+			}
+		})
 	}
 }

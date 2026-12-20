@@ -5,10 +5,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { readings } from "../src/chinese-pinyin/annotate.js";
 
+const plugin = fileURLToPath(new URL("../plugins/chinese-pinyin", import.meta.url));
 const cli = process.env.DALIBRE_PLUGIN || "dalibre-plugin";
 const ruby = (c, sound) => '<ruby data-calibreno-pinyin="1">' + c + "<rt>" + sound + "</rt></ruby>";
 const opaque = '<ruby>银<rt>yín</rt></ruby><code>中文</code><pre>中文</pre><nav>中文</nav>' +
@@ -47,7 +49,7 @@ function fixture(t, docs = [first, second], lang = "zh-CN", extras = {}) {
   writeFileSync(input, bytes);
   function run(answers = {}, path = input, error = null) {
     const out = mkdtempSync(join(dir, "out-"));
-    const args = ["run", "plugins/chinese-pinyin", "annotate", path, "-o", out, "--json"];
+    const args = ["run", plugin, "annotate", path, "-o", out, "--json"];
     for (const [key, value] of Object.entries({ mode: "full", scope: "all", ...answers })) {
       args.push("--answer", key + "=" + (Array.isArray(value) ? JSON.stringify(value) : value));
     }
