@@ -133,3 +133,12 @@ Calibre 数据库结构来自 Calibre，适用 GPL-3.0。Inter 和 Geist Mono �
 发布安装包时，同步提供用于构建安装包的公开 Git 标签和完整对应源码，并在 GitHub Release 中提供源码下载入口与构建说明。项目源码继续以 GPL-3.0-or-later 公开。
 
 标签发布流程将安装包上传到本仓库的 GitHub Release 草稿。Calibreno 的自动更新需要另行配置本仓库的更新源与签名密钥。
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=lyx5710317%2FCalibreno&amp;type=date&amp;legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=lyx5710317/Calibreno&amp;type=date&amp;theme=dark&amp;legend=top-left">
+    <img alt="Calibreno 的 GitHub Star 增长趋势" src="https://api.star-history.com/chart?repos=lyx5710317/Calibreno&amp;type=date&amp;legend=top-left" width="100%">
+  </picture>
+</a>
