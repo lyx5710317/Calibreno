@@ -2,6 +2,7 @@ package app
 
 import (
 	"hash/fnv"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,16 @@ type coverKey struct {
 // from its thumbnail in the background.
 const coverKeep = 3 * time.Second
 
+// The disk cache already limits large decodes. Bound file opens, cache
+// hits, device thumbnails and callbacks before dispatching workers too.
+const coverWorkers = 4
+
+type coverRequest struct {
+	key  coverKey
+	use  *coverUse
+	load func() *ui.Bitmap
+}
+
 // coverUse is when a cover was last asked for: the build and the time.
 type coverUse struct {
 	gen  int
@@ -43,6 +54,8 @@ type coverCache struct {
 	thumbs  *thumbs.Cache
 	bitmaps map[coverKey]*cachedCover
 	loading map[coverKey]*coverUse
+	active  int
+	waiting []coverRequest
 	// gen counts the window's builds; sweeping says a later build is
 	// asked for, to sweep again.
 	gen      int
@@ -51,12 +64,23 @@ type coverCache struct {
 
 func newCoverCache() *coverCache {
 	tc, _ := thumbs.New()
-	return &coverCache{thumbs: tc, bitmaps: map[coverKey]*cachedCover{}, loading: map[coverKey]*coverUse{}}
+	return &coverCache{thumbs: tc}
 }
 
 // sweep starts a build of the window: it drops the covers no build drew
 // for coverKeep, and reports whether others it didn't draw remain.
 func (cc *coverCache) sweep(now time.Time) (undrawn bool) {
+	// Queue entries not requested in the last frame have scrolled away.
+	cc.waiting = slices.DeleteFunc(cc.waiting, func(r coverRequest) bool {
+		if cc.loading[r.key] != r.use {
+			return true
+		}
+		if r.use.gen != cc.gen {
+			delete(cc.loading, r.key)
+			return true
+		}
+		return false
+	})
 	for k, e := range cc.bitmaps {
 		switch {
 		case e.gen == cc.gen:
@@ -75,8 +99,15 @@ func (cc *coverCache) sweep(now time.Time) (undrawn bool) {
 // it didn't draw remain, has the window build again once they are due, so
 // they go even when nothing else changes.
 func (a *App) sweepCovers() {
-	cc := a.covers
-	if !cc.sweep(time.Now()) || cc.sweeping {
+	now := time.Now()
+	a.covers.beginFrame(a, now)
+	if a.dev != nil && a.dev.view != nil {
+		a.dev.view.covers.beginFrame(a, now)
+	}
+}
+
+func (cc *coverCache) beginFrame(a *App, now time.Time) {
+	if !cc.sweep(now) || cc.sweeping {
 		return
 	}
 	cc.sweeping = true
@@ -99,6 +130,8 @@ func (cc *coverCache) forget(id int64) {
 func (cc *coverCache) reset() {
 	clear(cc.bitmaps)
 	clear(cc.loading)
+	cc.waiting = nil
+	// Active jobs still own their slots until their callbacks run.
 }
 
 // cover returns the book's cover at about height pixels, or nil while it
@@ -109,33 +142,66 @@ func (a *App) cover(b *calibre.Book, height int) *ui.Bitmap {
 	}
 	cc := a.covers
 	k := coverKey{b.ID, b.LastModified.UnixNano(), height}
+	if bmp, found := cc.lookup(k); found {
+		return bmp
+	}
+	src, cache := a.lib.CoverPath(b), cc.thumbs
+	cc.enqueue(a, k, func() *ui.Bitmap {
+		if img, err := cache.Load(src, height); err == nil {
+			return ui.NewBitmap(img)
+		}
+		return nil
+	})
+	return nil
+}
+
+func (cc *coverCache) lookup(k coverKey) (*ui.Bitmap, bool) {
 	if e := cc.bitmaps[k]; e != nil {
 		e.gen = cc.gen
-		return e.bmp
+		return e.bmp, true
 	}
 	if u := cc.loading[k]; u != nil {
 		*u = coverUse{cc.gen, time.Now()}
-		return nil
+		return nil, true
+	}
+	return nil, false
+}
+
+func (cc *coverCache) enqueue(a *App, k coverKey, load func() *ui.Bitmap) {
+	if cc.loading == nil {
+		cc.loading = make(map[coverKey]*coverUse)
+		cc.bitmaps = make(map[coverKey]*cachedCover)
 	}
 	use := &coverUse{cc.gen, time.Now()}
 	cc.loading[k] = use
-	src := a.lib.CoverPath(b)
-	a.run(func() {
-		var bmp *ui.Bitmap
-		if img, err := cc.thumbs.Load(src, height); err == nil {
-			bmp = ui.NewBitmap(img)
+	cc.waiting = append(cc.waiting, coverRequest{k, use, load})
+	cc.dispatch(a)
+}
+
+// Only the UI thread modifies the queue. Newer rows take priority over
+// earlier requests during a fling. The load closure owns its inputs.
+func (cc *coverCache) dispatch(a *App) {
+	for cc.active < coverWorkers && len(cc.waiting) != 0 {
+		i := len(cc.waiting) - 1
+		r := cc.waiting[i]
+		cc.waiting[i] = coverRequest{}
+		cc.waiting = cc.waiting[:i]
+		if cc.loading[r.key] != r.use {
+			continue
 		}
-		a.post(func() {
-			if cc.loading[k] != use {
-				return
-			}
-			delete(cc.loading, k)
-			// Kept as last asked for: one a fling scrolled past while it
-			// loaded goes with the next sweep.
-			cc.bitmaps[k] = &cachedCover{bmp, *use}
+		cc.active++
+		a.run(func() {
+			bmp := r.load()
+			a.post(func() {
+				cc.active--
+				if cc.loading[r.key] == r.use {
+					delete(cc.loading, r.key)
+					cc.bitmaps[r.key] = &cachedCover{bmp, *r.use}
+				}
+				cc.dispatch(a)
+			})
 		})
-	})
-	return nil
+	}
 }
 
 // tone is a generated cover's colors: background and ink.

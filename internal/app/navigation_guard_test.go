@@ -147,13 +147,13 @@ func TestBatchDetailsDistinguishPendingAndFailedFromEmpty(t *testing.T) {
 	a.batch.active = &batch.Batch{Items: []batch.Item{{ID: "item", State: batch.Added, Book: batch.Ref(a.byID[id])}}}
 	a.openBatchMetadata()
 	a.batch.filter = "isbn"
-	a.detailsReq[id] = nil
+	a.batch.presence = &batchPresence{active: a.batch.active}
 	view := ui.NewTester(a.View, 1280, 840)
 	view.Frame()
 	if view.HasText(locales.BatchNoPending()) || view.HasText(locales.CommonRetry()) {
 		t.Fatal("pending details appeared empty or failed")
 	}
-	a.detailsReq[id] = calibre.ErrBookChanged
+	a.batch.presence.err = calibre.ErrBookChanged
 	view.Frame()
 	if view.HasText(locales.BatchNoPending()) || !view.HasText(locales.CommonRetry()) {
 		t.Fatal("failed details appeared empty")
@@ -162,6 +162,52 @@ func TestBatchDetailsDistinguishPendingAndFailedFromEmpty(t *testing.T) {
 	view.Frame()
 	if !view.HasText("Dune") || view.HasText(locales.CommonRetry()) {
 		t.Fatal("retried item did not reappear in missing ISBN filter")
+	}
+}
+
+func TestBatchSwitchCancelsPendingPresence(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	v := batchView{active: &batch.Batch{}, history: make([]batch.Summary, 2), presence: &batchPresence{cancel: cancel}}
+	next := &batch.Batch{}
+	v.switchBatch(next, batchMetadata)
+	if ctx.Err() == nil || v.presence != nil || v.active != next || v.mode != batchMetadata || len(v.history) != 2 {
+		t.Fatal("switching batches did not release the old query and retain history")
+	}
+}
+
+func TestBatchPresenceSharedAndInvalidatedOnReload(t *testing.T) {
+	a := newTestApp(t)
+	book := a.byID[bookID(t, a, "Dune")]
+	item := batch.Item{ID: "item", State: batch.Added, Book: batch.Ref(book)}
+	a.batch.active = &batch.Batch{Items: []batch.Item{item}}
+	a.batch.filter = "isbn"
+	var jobs []func()
+	a.run = func(work func()) { jobs = append(jobs, work) }
+	a.showBatchMetadataItem(&item)
+	first := a.batch.presence
+	a.batch.filter = "description"
+	a.showBatchMetadataItem(&item)
+	if len(jobs) != 1 || len(a.detailsReq) != 0 {
+		t.Fatal("filters did not share a single presence query")
+	}
+	a.reload(nil)
+	jobs[1]()
+	a.showBatchMetadataItem(&item)
+	if a.batch.presence == first || len(jobs) != 3 {
+		t.Fatal("old batch data survived a reload")
+	}
+	jobs[0]()
+	if a.batch.presence.err != nil || a.batch.presence.books != nil {
+		t.Fatal("a stale read updated the new snapshot")
+	}
+	jobs[2]()
+	if !a.showBatchMetadataItem(&item) || len(a.details) != 0 {
+		t.Fatal("filter failed or fetched full metadata")
+	}
+	item.Book.UUID = "another-book"
+	if a.showBatchMetadataItem(&item) {
+		t.Fatal("a reused book ID matched the wrong batch")
 	}
 }
 

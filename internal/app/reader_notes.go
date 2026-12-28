@@ -19,6 +19,7 @@ import (
 const sectionNotes settingsSection = -1
 
 type readerNotes struct {
+	cancelIndex      context.CancelFunc
 	revision         uint64
 	items            []readingstate.NoteIndex
 	byID             map[string]readingstate.Item
@@ -46,14 +47,21 @@ func (r *bookReader) refreshNotes() {
 	if r.session == nil || store == nil {
 		return
 	}
+	if r.notes.cancelIndex != nil {
+		r.notes.cancelIndex()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r.notes.cancelIndex = cancel
 	r.notes.revision++
 	version := r.notes.revision
 	r.a.run(func() {
-		rows, err := store.NoteIndex(context.Background(), key)
+		defer cancel()
+		rows, err := store.NoteIndex(ctx, key)
 		r.a.post(func() {
 			if r.closed || r.closing || r.notes.revision != version || r.positionKey() != key {
 				return
 			}
+			r.notes.cancelIndex = nil
 			if err != nil {
 				if r.tools.panel == sectionNotes {
 					r.tools.message, r.tools.bad = locales.ReadingStorageError(), true

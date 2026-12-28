@@ -34,6 +34,7 @@ type batchView struct {
 	confirmReplace bool
 
 	selected                  map[string]bool
+	presence                  *batchPresence
 	filter                    string
 	language, publisher, tags string
 	source                    string
@@ -48,6 +49,11 @@ type batchComparison struct {
 	hasFormat   bool
 	digest      string
 	err         error
+}
+
+func (v *batchView) switchBatch(b *batch.Batch, mode batchPage) {
+	v.clearPresence()
+	*v = batchView{active: b, history: v.history, mode: mode}
 }
 
 func (a *App) beginBatchWork(label string) bool {
@@ -67,6 +73,7 @@ func (a *App) endBatchWork() {
 func (a *App) showBatchWork(lib *calibre.Library, b *batch.Batch, err error) {
 	a.endBatchWork()
 	if a.lib == lib && b != nil {
+		a.batch.clearPresence()
 		a.batch.active = b
 		a.refreshBatchHistory()
 		a.reload(nil)
@@ -107,6 +114,7 @@ func (a *App) openBatches() {
 	a.batch.mode = batchOverview
 	a.closeResults()
 	if a.batch.active != nil && a.batch.active.RecordOnly {
+		a.batch.clearPresence()
 		a.batch.active = nil
 	}
 	if a.batch.active != nil || a.batch.loading || a.batch.work {
@@ -171,11 +179,10 @@ func (a *App) selectBatchView(id string, mode batchPage) {
 			if err != nil {
 				a.toastError(err)
 			} else {
-				history := a.batch.history
 				if b.RecordOnly {
 					mode = batchResult
 				}
-				a.batch = batchView{active: b, history: history, mode: mode}
+				a.batch.switchBatch(b, mode)
 				a.refreshBatchHistory()
 				a.reload(nil)
 			}

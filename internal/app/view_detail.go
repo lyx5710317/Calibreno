@@ -22,8 +22,28 @@ import (
 // it on and something is selected to show in it. With nothing selected
 // it is away, not an empty panel.
 func (a *App) detailShown() bool {
+	// The toolbar only needs a yes/no answer for title-bar spacing. Avoid
+	// building a second full selection before rendering the detail panel.
+	if !a.detailPanelEnabled() {
+		return false
+	}
+	if a.page == pageLibrary && a.lib != nil && !a.loading && a.chosen.Len() > 1 {
+		return hasVisibleSelection(a.visible(), &a.chosen)
+	}
+	if v := a.deviceView(); v != nil && v.chosen.Len() > 1 {
+		return hasVisibleSelection(v.visible(), &v.chosen)
+	}
 	_, show := a.detailSelection()
 	return show
+}
+
+func hasVisibleSelection(books []*calibre.Book, chosen *ui.Selection[int64]) bool {
+	for _, b := range books {
+		if chosen.Has(b.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) detailSelection() ([]int64, bool) {

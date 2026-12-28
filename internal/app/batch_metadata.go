@@ -190,6 +190,51 @@ func appendUniqueTags(existing, values []string) []string {
 	return out
 }
 
+type batchPresence struct {
+	active *batch.Batch
+	books  map[int64]calibre.MetadataPresence
+	err    error
+	cancel context.CancelFunc
+}
+
+func (b *batchView) clearPresence() {
+	if p := b.presence; p != nil && p.cancel != nil {
+		p.cancel()
+	}
+	b.presence = nil
+}
+
+// Both filters share one read per batch and library snapshot. Snapshot the
+// IDs on the UI thread so a background worker never touches mutable items.
+func (a *App) batchPresence() *batchPresence {
+	b := &a.batch
+	if p := b.presence; p != nil && p.active == b.active {
+		return p
+	}
+	b.clearPresence()
+	lib := a.lib
+	ctx, cancel := context.WithCancel(context.Background())
+	p := &batchPresence{active: b.active, cancel: cancel}
+	b.presence = p
+	ids := make([]int64, 0, len(b.active.Items))
+	for _, item := range b.active.Items {
+		if item.State == batch.Added {
+			ids = append(ids, item.Book.ID)
+		}
+	}
+	a.run(func() {
+		defer cancel()
+		books, err := lib.MetadataPresenceByID(ctx, ids)
+		a.post(func() {
+			if a.lib != lib || b.presence != p || b.active != p.active {
+				return
+			}
+			p.books, p.err, p.cancel = books, err, nil
+		})
+	})
+	return p
+}
+
 func (a *App) openBatchMetadata() {
 	if a.batch.active == nil || a.batch.work || a.batch.loading {
 		return

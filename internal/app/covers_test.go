@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"dalibre/internal/calibre"
+	"dalibre/internal/device"
 )
 
 // A cover stays decoded while builds draw it and for coverKeep after,
@@ -135,4 +138,61 @@ func testCoverJPEG(t *testing.T, w, h int) []byte {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
+}
+
+func TestCoverWorkersSkipStaleRowsAndReset(t *testing.T) {
+	a := newTestApp(t)
+	var jobs []func()
+	a.run = func(fn func()) { jobs = append(jobs, fn) }
+	cc := a.covers
+	ran := 0
+	load := func() *ui.Bitmap { ran++; return nil }
+	for i := range 200 {
+		cc.enqueue(a, coverKey{id: int64(i)}, load)
+	}
+	if len(jobs) != coverWorkers || cc.active != coverWorkers {
+		t.Fatalf("started %d jobs for 200 requests", len(jobs))
+	}
+	now := time.Now()
+	cc.sweep(now)
+	newest := coverKey{id: 199}
+	if _, found := cc.lookup(newest); !found {
+		t.Fatal("lost queued cover")
+	}
+	cc.sweep(now)
+	if len(cc.waiting) != 1 || cc.waiting[0].key != newest {
+		t.Fatalf("retained %d queued rows after scrolling", len(cc.waiting))
+	}
+	jobs[0]()
+	if len(jobs) != coverWorkers+1 {
+		t.Fatal("no work dispatched when a slot became available")
+	}
+	cc.reset()
+	for _, job := range jobs[1:] {
+		job()
+	}
+	if ran != coverWorkers+1 || cc.active != 0 || len(cc.bitmaps)+len(cc.loading) != 0 {
+		t.Fatal("old jobs outlived a cache reset")
+	}
+}
+
+func TestDeviceCoverEvictionAndFailedDecode(t *testing.T) {
+	a := newTestApp(t)
+	b := a.books[0]
+	v := &deviceView{items: map[int64]device.Book{b.ID: {Thumbnail: testCoverJPEG(t, 60, 90)}}}
+	a.deviceCover(v, b, 90)
+	if a.deviceCover(v, b, 90) == nil || len(v.covers.loading) != 0 {
+		t.Fatal("completed device thumbnail still loading")
+	}
+	now := time.Now()
+	v.covers.sweep(now)
+	v.covers.sweep(now.Add(coverKeep))
+	if len(v.covers.bitmaps) != 0 {
+		t.Fatal("unused device thumbnail retained")
+	}
+	v.items[b.ID] = device.Book{Thumbnail: []byte("bad")}
+	a.deviceCover(v, b, 90)
+	if len(v.covers.loading) != 0 || len(v.covers.bitmaps) != 1 {
+		t.Fatal("invalid thumbnail must not be retried every frame")
+	}
 }

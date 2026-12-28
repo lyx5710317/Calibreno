@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
@@ -32,7 +33,12 @@ func (p filterPicker) multiple() bool {
 }
 
 func (a *App) filterPickers() []filterPicker {
-	return []filterPicker{
+	locale := i18n.Locale()
+	if a.pickers != nil && a.pickerLocale == locale {
+		return a.pickers
+	}
+	a.pickerLocale = locale
+	a.pickers = []filterPicker{
 		{catalog.ByAuthor, locales.CommonAuthor(), locales.FiltersSearchAuthors(), locales.FiltersSearchAuthorsLabel(), icons.User, a.counts.Authors, nil},
 		{catalog.BySeries, locales.CommonSeries(), locales.FiltersSearchSeries(), locales.FiltersSearchSeriesLabel(), icons.Layers, a.counts.Series, nil},
 		{catalog.ByTag, locales.CommonTag(), locales.FiltersSearchTags(), locales.FiltersSearchTagsLabel(), icons.Tag, a.counts.TagBranches, nil},
@@ -41,6 +47,7 @@ func (a *App) filterPickers() []filterPicker {
 		a.bookTypePicker(),
 		a.bookStatusFilterPicker(),
 	}
+	return a.pickers
 }
 
 func (a *App) bookStatusFilterPicker() filterPicker {

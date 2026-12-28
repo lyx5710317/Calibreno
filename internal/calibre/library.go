@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -323,13 +324,12 @@ func (l *Library) loadBooks(id int64) ([]*Book, error) {
 		{`SELECT l.book, g.lang_code FROM books_languages_link l JOIN languages g ON g.id = l.lang_code` + w + ` ORDER BY l.item_order`,
 			func(b *Book, v string) { b.Languages = append(b.Languages, v) }},
 		{`SELECT l.book, CAST(r.rating AS TEXT) FROM books_ratings_link l JOIN ratings r ON r.id = l.rating` + w,
-			func(b *Book, v string) { fmt.Sscan(v, &b.Rating) }},
+			func(b *Book, v string) { b.Rating, _ = strconv.Atoi(v) }},
 		{`SELECT l.book, upper(l.format) || ':' || l.uncompressed_size FROM data l` + w + ` ORDER BY l.format`,
 			func(b *Book, v string) {
 				f, size, _ := strings.Cut(v, ":")
 				b.Formats = append(b.Formats, f)
-				var n int64
-				fmt.Sscan(size, &n)
+				n, _ := strconv.ParseInt(size, 10, 64)
 				if n > b.Size {
 					b.Size = n
 				}

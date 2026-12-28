@@ -431,7 +431,6 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 	s.running = true
 	s.workGen++
 	s.cancelWorkspaceLoad()
-	job := s.workGen
 	if s.loadPage != nil {
 		s.loadPage()
 		s.loadPage = nil
@@ -442,14 +441,7 @@ func (a *App) startConversion(s *conversionSession, target, output string, pages
 	s.cancelJob, s.jobDone = cancel, done
 	a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.ConversionBusy(), 0, 0, cancel
 	engine, home := a.conversionEngine, a.conversionHome
-	progress := &conversionProgress{onPage: func(done, total int) {
-		task.conversionProgress(done, total)
-		a.post(func() {
-			if a.conversion == s && s.running && s.workGen == job {
-				a.busyDone, a.busyTotal = done, total
-			}
-		})
-	}}
+	progress := a.conversionReporter(s, task, nil)
 	a.run(func() {
 		defer cancel()
 		var pdfFile string
@@ -655,6 +647,24 @@ func (a *App) loadConversionPDFPage(s *conversionSession, page int) {
 type conversionProgress struct {
 	line   []byte
 	onPage func(done, total int)
+}
+
+func (a *App) conversionReporter(s *conversionSession, task *activityRun, report func(int, int)) *conversionProgress {
+	job := s.workGen
+	var uiUpdates progressThrottle
+	return &conversionProgress{onPage: func(done, total int) {
+		task.conversionProgress(done, total)
+		if report != nil {
+			report(done, total)
+		}
+		if uiUpdates.due(time.Now(), done, total) {
+			a.post(func() {
+				if a.conversion == s && s.running && s.workGen == job {
+					a.busyDone, a.busyTotal = done, total
+				}
+			})
+		}
+	}}
 }
 
 func (p *conversionProgress) Write(data []byte) (int, error) {

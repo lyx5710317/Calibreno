@@ -91,17 +91,7 @@ func (h mcpHost) ConvertBook(ctx context.Context, req mcp.ConversionRequest, rep
 		a.conversion = s
 		a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.ConversionBusy(), 0, 0, cancel
 		engine, home := a.conversionEngine, a.conversionHome
-		progress := &conversionProgress{onPage: func(done, total int) {
-			task.conversionProgress(done, total)
-			if report != nil {
-				report(done, total)
-			}
-			a.post(func() {
-				if a.conversion == s && s.running {
-					a.busyDone, a.busyTotal = done, total
-				}
-			})
-		}}
+		progress := a.conversionReporter(s, task, report)
 		a.run(func() {
 			defer cancel()
 			out, err := convertLibraryBook(jobCtx, engine, home, s, req, options, task, progress)

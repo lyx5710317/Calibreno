@@ -88,12 +88,13 @@ type App struct {
 	reloading              *libraryReload
 	counts                 catalog.Counts
 	bookTypes              []calibre.BookType
-	version                int // bumps when books change, to recompute shown
+	version                int // identifies the snapshot used by reports and async details
 	booksTime              time.Time
 
-	query    catalog.Query
-	shown    []*calibre.Book
-	shownKey shownKey
+	query        catalog.Query
+	listCache    catalog.View
+	pickers      []filterPicker
+	pickerLocale string
 	// curID is the book the detail panel shows. cur is its row in shown,
 	// which the grid and table move; curAt and curList are what cur was last
 	// set to and for which rows, so a move is told from a stale index.
@@ -274,18 +275,9 @@ type toastMsg struct {
 	onClose  func()
 }
 
-type shownKey struct {
-	q       catalog.Query
-	version int
-}
-
 type libraryReload struct {
 	lib    *calibre.Library
 	queued []func() // Non-nil when a fresh read is needed, even without callbacks.
-}
-
-func (k shownKey) equal(other shownKey) bool {
-	return k.version == other.version && k.q.Equal(other.q)
 }
 
 // New returns the app with the settings at settingsPath ("" keeps them
@@ -489,6 +481,7 @@ func (a *App) openLibrary(root string) {
 	a.resetLibraryHealth()
 	a.healthOpen, a.jobsOpen = false, false
 	a.batchRecovery = batchRecoveryView{}
+	a.batch.clearPresence()
 	a.taskHistoryView = taskHistoryView{}
 	// A link can switch libraries even while the confirmation dialog is open.
 	a.deleteIDs, a.deleteOpen = nil, false
@@ -513,6 +506,7 @@ func (a *App) startLibraryOpen() {
 	}
 	a.libraryOpenWaiting = false
 	root, gen := a.loadingRoot, a.loadGen
+	order := catalog.Query{Sort: a.query.Sort, Descending: a.query.Descending}
 	a.run(func() {
 		if _, err := os.Stat(root); err != nil {
 			a.post(func() {
@@ -532,17 +526,13 @@ func (a *App) startLibraryOpen() {
 		}
 		lib, err := a.open(root)
 		var recoveryErr error
-		var books []*calibre.Book
-		var bookTypes []calibre.BookType
-		var ids map[string]int64
+		var snapshot librarySnapshot
 		var uuid, batchKey string
 		if err == nil {
 			recoveryErr = lib.RecoverTrash()
-			books, err = lib.Books()
+			snapshot, err = readSnapshot(lib, order)
 		}
 		if err == nil {
-			ids, _ = lib.Identifiers()
-			bookTypes, _ = lib.BookTypes()
 			uuid = lib.UUID()
 			batchKey = batch.LibraryKey(lib)
 		}
@@ -590,10 +580,8 @@ func (a *App) startLibraryOpen() {
 				a.page = pageLibrary
 			}
 			a.libShared.Store(lib)
-			a.idIndex = ids
 			a.curID, a.cur, a.curAt, a.curList = 0, -1, -1, nil
 			a.chosen = ui.Selection[int64]{}
-			a.shown = nil
 			a.covers.reset()
 			a.grid, a.table, a.tableLayout = ui.GridState{}, ui.ListState{}, ui.TableLayout{}
 			a.query.Filter, a.query.Search, a.query.Shelf = catalog.Filter{}, "", catalog.AllBooks
@@ -604,8 +592,7 @@ func (a *App) startLibraryOpen() {
 			a.edit, a.editOpen, a.fetch.open = editState{}, false, false
 			a.weRead.duplicate, a.weRead.resend, a.weRead.manual = nil, weReadRequest{}, weReadRequest{}
 			a.act.results, a.act.review = nil, nil
-			a.bookTypes = bookTypes
-			a.setBooks(books)
+			a.setBooks(snapshot)
 			a.settings.Opened(root, uuid)
 			a.saveSettings()
 			if a.win != nil {
@@ -645,15 +632,41 @@ func (a *App) createLibrary(root string) {
 	})
 }
 
-func (a *App) setBooks(books []*calibre.Book) {
-	a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]error{}
-	a.books = books
-	a.byID = make(map[int64]*calibre.Book, len(books))
-	for _, b := range books {
-		a.byID[b.ID] = b
+type librarySnapshot struct {
+	books     []*calibre.Book
+	byID      map[int64]*calibre.Book
+	ids       map[string]int64
+	bookTypes []calibre.BookType
+	at        time.Time
+	counts    catalog.Counts
+	list      catalog.View
+}
+
+// Build the sidebar and initial ordering on the same worker as the DB read.
+// A newer query can still filter or reorder these rows on the next frame.
+func readSnapshot(lib *calibre.Library, order catalog.Query) (librarySnapshot, error) {
+	books, err := lib.Books()
+	if err != nil {
+		return librarySnapshot{}, err
 	}
-	a.booksTime = time.Now()
-	a.counts = catalog.Tally(books, a.booksTime)
+	s := librarySnapshot{books: books, at: time.Now(), byID: make(map[int64]*calibre.Book, len(books))}
+	for _, book := range books {
+		s.byID[book.ID] = book
+	}
+	s.ids, _ = lib.Identifiers()
+	s.bookTypes, _ = lib.BookTypes()
+	s.counts = catalog.Tally(books, s.at)
+	s.list.Apply(books, order, s.at)
+	return s, nil
+}
+
+func (a *App) setBooks(s librarySnapshot) {
+	a.listCache = s.list
+	a.pickers = nil
+	a.batch.clearPresence()
+	a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]error{}
+	a.books, a.byID, a.booksTime = s.books, s.byID, s.at
+	a.idIndex, a.bookTypes, a.counts = s.ids, s.bookTypes, s.counts
 	// Books edited while a reader is connected reach it.
 	a.syncDevice()
 	if a.dev != nil {
@@ -689,10 +702,9 @@ func (a *App) readLibrary(lib *calibre.Library, completed []func()) {
 	acceptStatuses := a.statusChanges.afterSnapshot()
 	r := &libraryReload{lib: lib}
 	a.reloading = r
+	order := catalog.Query{Sort: a.query.Sort, Descending: a.query.Descending}
 	a.run(func() {
-		books, err := lib.Books()
-		ids, _ := lib.Identifiers()
-		bookTypes, _ := lib.BookTypes()
+		snapshot, err := readSnapshot(lib, order)
 		a.post(func() {
 			if lib != a.lib || a.reloading != r {
 				return
@@ -700,9 +712,7 @@ func (a *App) readLibrary(lib *calibre.Library, completed []func()) {
 			if err != nil {
 				a.toastError(err)
 			} else {
-				a.idIndex = ids
-				a.bookTypes = bookTypes
-				a.setBooks(books)
+				a.setBooks(snapshot)
 				acceptRatings()
 				acceptStatuses()
 				for _, after := range completed {
@@ -732,12 +742,7 @@ func (a *App) visible() []*calibre.Book {
 		r.build(a.byID, a.version)
 		return r.shown
 	}
-	k := shownKey{a.query, a.version}
-	if !k.equal(a.shownKey) || a.shown == nil {
-		a.shown = catalog.Apply(a.books, a.query, a.booksTime)
-		a.shownKey = k
-	}
-	return a.shown
+	return a.listCache.Apply(a.books, a.query, a.booksTime)
 }
 
 // current is the book the detail panel shows: the last one chosen.
@@ -808,10 +813,13 @@ func (a *App) selectedIDs() []int64 {
 
 func visibleSelection(shown []*calibre.Book, chosen *ui.Selection[int64], current int64) []int64 {
 	if n := chosen.Len(); n > 0 && (n != 1 || !chosen.Has(current)) {
-		var ids []int64
+		ids := make([]int64, 0, min(n, len(shown)))
 		for _, b := range shown {
 			if chosen.Has(b.ID) {
 				ids = append(ids, b.ID)
+				if len(ids) == n {
+					break
+				}
 			}
 		}
 		if len(ids) != n {

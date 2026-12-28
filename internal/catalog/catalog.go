@@ -97,29 +97,115 @@ const RecentDays = 30
 
 // Apply returns the books the query selects, ordered.
 func Apply(books []*calibre.Book, q Query, now time.Time) []*calibre.Book {
+	out := filterBooks(books, q, now, nil)
+	sortBooks(out, q)
+	return out
+}
+
+// View caches one immutable library snapshot. Replace it when the books or
+// reference time change. Results are read-only and keep the original tie order.
+type View struct {
+	query          Query
+	ordered, shown []*calibre.Book
+	search         []string
+	searchBytes    int
+}
+
+// Keep the optional text cache bounded even when a library has very long tags.
+const maxSearchBytes = 8 << 20
+
+func (v *View) Apply(books []*calibre.Book, q Query, now time.Time) []*calibre.Book {
+	if v.shown != nil && v.query.Equal(q) {
+		return v.shown
+	}
+	if v.ordered == nil || v.query.Sort != q.Sort || v.query.Descending != q.Descending {
+		v.ordered = append(make([]*calibre.Book, 0, len(books)), books...)
+		sortBooks(v.ordered, q)
+		v.search, v.searchBytes = nil, 0
+	}
+	v.query = q
+	v.query.Facets = slices.Clone(q.Facets)
+	if q.Shelf == AllBooks && q.Filter.Kind == NoFilter && len(q.Facets) == 0 && strings.TrimSpace(q.Search) == "" {
+		v.shown = v.ordered
+	} else {
+		v.shown = filterBooks(v.ordered, q, now, v)
+	}
+	return v.shown
+}
+
+func filterBooks(books []*calibre.Book, q Query, now time.Time, view *View) []*calibre.Book {
 	terms := strings.Fields(strings.ToLower(q.Search))
+	if view != nil && len(terms) > 0 && view.search == nil {
+		view.search = make([]string, min(len(books), maxSearchBytes/32))
+		view.searchBytes = len(view.search) * 16
+	}
 	facets := newFacetMatcher(q.Facets, q.MatchAnyTag)
 	out := make([]*calibre.Book, 0, len(books))
-	for _, b := range books {
+	for i, b := range books {
 		if q.Shelf == RecentlyAdded && now.Sub(b.Timestamp) > RecentDays*24*time.Hour {
 			continue
 		}
-		if !matchFilter(b, q.Filter) || !facets.matches(b) || !matchSearch(b, terms) {
+		if !matchFilter(b, q.Filter) || !facets.matches(b) || !view.matchSearch(i, b, terms) {
 			continue
 		}
 		out = append(out, b)
 	}
-	slices.SortStableFunc(out, func(a, b *calibre.Book) int {
-		c := compare(a, b, q.Sort)
+	return out
+}
+
+// Compute case-folded fields once per book, never inside the sort comparator.
+func sortBooks(out []*calibre.Book, q Query) {
+	if len(out) < 2 {
+		return
+	}
+	type row struct {
+		book         *calibre.Book
+		title, field string
+	}
+	rows := make([]row, len(out))
+	for i, b := range out {
+		rows[i] = row{book: b, title: strings.ToLower(b.Sort)}
+		switch q.Sort {
+		case SortAuthor:
+			rows[i].field = strings.ToLower(b.AuthorSort)
+		case SortSeries:
+			rows[i].field = strings.ToLower(b.Series)
+		}
+	}
+	slices.SortStableFunc(rows, func(a, b row) int {
+		var c int
+		switch q.Sort {
+		case SortTitle:
+			// The common tie-breaker below is already the title.
+		case SortAuthor:
+			c = cmp.Compare(a.field, b.field)
+		case SortSeries:
+			c = cmp.Compare(a.field, b.field)
+			if c == 0 {
+				c = cmp.Compare(a.book.SeriesIndex, b.book.SeriesIndex)
+			}
+		case SortRating:
+			c = cmp.Compare(a.book.Rating, b.book.Rating)
+		case SortPublished:
+			c = a.book.Pubdate.Compare(b.book.Pubdate)
+		case SortSize:
+			c = cmp.Compare(a.book.Size, b.book.Size)
+		case SortModified:
+			c = a.book.LastModified.Compare(b.book.LastModified)
+		default:
+			c = a.book.Timestamp.Compare(b.book.Timestamp)
+		}
 		if c == 0 {
-			c = cmp.Compare(strings.ToLower(a.Sort), strings.ToLower(b.Sort))
+			c = cmp.Compare(a.title, b.title)
 		}
 		if q.Descending {
 			return -c
 		}
 		return c
 	})
-	return out
+	for i, row := range rows {
+		out[i] = row.book
+	}
 }
 
 func containsFold(list []string, v string) bool {
@@ -153,43 +239,30 @@ func matchFilter(b *calibre.Book, f Filter) bool {
 
 // matchSearch requires every term in the metadata or the phonetic keys
 // for title, authors and series.
-func matchSearch(b *calibre.Book, terms []string) bool {
+func (v *View) matchSearch(i int, b *calibre.Book, terms []string) bool {
 	if len(terms) == 0 {
 		return true
 	}
-	hay := strings.ToLower(strings.Join([]string{
-		b.Title, strings.Join(b.Authors, " "), b.Series, strings.Join(b.Tags, " "), b.Publisher, strings.Join(b.Formats, " "),
-	}, "\x00"))
+	var hay string
+	cache := v != nil && i < len(v.search)
+	if cache {
+		hay = v.search[i]
+	}
+	if hay == "" {
+		hay = strings.ToLower(strings.Join([]string{
+			b.Title, strings.Join(b.Authors, " "), b.Series, strings.Join(b.Tags, " "), b.Publisher, strings.Join(b.Formats, " "),
+		}, "\x00"))
+		if cache && len(hay) <= maxSearchBytes-v.searchBytes {
+			v.search[i] = hay
+			v.searchBytes += len(hay)
+		}
+	}
 	for _, t := range terms {
 		if !strings.Contains(hay, t) && !matchesPinyin(b, t) {
 			return false
 		}
 	}
 	return true
-}
-
-func compare(a, b *calibre.Book, k SortKey) int {
-	switch k {
-	case SortTitle:
-		return cmp.Compare(strings.ToLower(a.Sort), strings.ToLower(b.Sort))
-	case SortAuthor:
-		return cmp.Compare(strings.ToLower(a.AuthorSort), strings.ToLower(b.AuthorSort))
-	case SortSeries:
-		if c := cmp.Compare(strings.ToLower(a.Series), strings.ToLower(b.Series)); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.SeriesIndex, b.SeriesIndex)
-	case SortRating:
-		return cmp.Compare(a.Rating, b.Rating)
-	case SortPublished:
-		return a.Pubdate.Compare(b.Pubdate)
-	case SortSize:
-		return cmp.Compare(a.Size, b.Size)
-	case SortModified:
-		return a.LastModified.Compare(b.LastModified)
-	default:
-		return a.Timestamp.Compare(b.Timestamp)
-	}
 }
 
 // Count is a value and how many books have it.

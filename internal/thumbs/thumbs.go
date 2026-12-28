@@ -10,6 +10,7 @@ import (
 	_ "image/gif"
 	"image/jpeg"
 	_ "image/png"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -75,6 +76,15 @@ func decode(src string, size int) (image.Image, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return Decode(f, size)
+}
+
+// Decode applies the same pixel and thumbnail limits to files and device
+// covers. The caller owns the reader.
+func Decode(f io.ReadSeeker, size int) (image.Image, error) {
+	if size <= 0 {
+		return nil, fmt.Errorf("invalid thumbnail size %d", size)
+	}
 	cfg, _, err := image.DecodeConfig(f)
 	if err != nil {
 		return nil, err

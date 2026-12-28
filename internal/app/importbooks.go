@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/batch"
@@ -67,7 +68,7 @@ func (a *App) drainImports() {
 			if a.lib == lib {
 				a.page = pageBatch
 				if b != nil {
-					a.batch = batchView{active: b, history: a.batch.history}
+					a.batch.switchBatch(b, batchOverview)
 				}
 				a.refreshBatchHistory()
 				a.reload(nil)
@@ -132,9 +133,8 @@ func (a *App) runImport(b *batch.Batch, lib *calibre.Library, hooks, after []*pl
 		return err
 	}
 	ctx := context.Background()
-	total := b.Summary().Files
-	a.post(func() { a.busyTotal = total })
-	doneCount := 0
+	// Count only work in this run, including a retry of a single file.
+	pending := make([]*batch.Item, 0)
 	for n := range b.Items {
 		item := &b.Items[n]
 		if (only == "" && item.State != batch.Waiting) || (only != "" && item.ID != only) {
@@ -143,6 +143,18 @@ func (a *App) runImport(b *batch.Batch, lib *calibre.Library, hooks, after []*pl
 		if item.State == batch.Review || item.State == batch.Added || item.State == batch.Replaced || item.State == batch.Supplement {
 			continue
 		}
+		pending = append(pending, item)
+	}
+	total := len(pending)
+	var uiUpdates progressThrottle
+	update := func(done int) {
+		if uiUpdates.due(time.Now(), done, total) {
+			a.post(func() { a.busyDone, a.busyTotal = done, total })
+		}
+	}
+	for n, item := range pending {
+		// All previous items have finished, including failures and duplicates.
+		update(n)
 		path := item.Path
 		if source := b.Handoff; source != nil {
 			var cleanup func()
@@ -200,10 +212,8 @@ func (a *App) runImport(b *batch.Batch, lib *calibre.Library, hooks, after []*pl
 				afterAdd(ctx, lib, after, book.ID, item.Format, true)
 			}
 		}
-		doneCount++
-		done := doneCount
-		a.post(func() { a.busyDone = done })
 	}
+	update(total)
 	return nil
 }
 

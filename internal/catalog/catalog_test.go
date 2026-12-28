@@ -29,6 +29,49 @@ func ids(bs []*calibre.Book) []int64 {
 	return out
 }
 
+func TestViewReusesOrderWithoutChangingMatches(t *testing.T) {
+	list := books()
+	extra := *list[0]
+	extra.ID, extra.Title = 4, "重庆往事"
+	list = append(list, &extra)
+	var view View
+	for _, order := range SortKeys {
+		for _, desc := range []bool{false, true} {
+			for _, q := range []Query{
+				{}, {Search: "chongqing"}, {Search: "frank pdf"},
+				{Facets: []Filter{{ByTag, "sf"}}}, {Shelf: RecentlyAdded},
+				{Filter: Filter{ByFormat, "EPUB"}}, {Search: "nothing here"},
+			} {
+				q.Sort, q.Descending = order.Key, desc
+				got, want := ids(view.Apply(list, q, now)), ids(Apply(list, q, now))
+				if !slices.Equal(got, want) {
+					t.Fatalf("%+v: got %v, want %v", q, got, want)
+				}
+			}
+		}
+	}
+	q := Query{Facets: []Filter{{ByTag, "SF"}}}
+	view.Apply(list, q, now)
+	q.Facets[0].Value = "No matches"
+	if len(view.Apply(list, q, now)) != 0 {
+		t.Fatal("editing a facet in place reused stale results")
+	}
+	if !slices.Equal(ids(list), []int64{1, 2, 3, 4}) {
+		t.Fatal("sorting changed the source snapshot")
+	}
+}
+
+func TestViewSearchBudgetDoesNotDropResults(t *testing.T) {
+	var v View
+	list := books()
+	v.Apply(list, Query{}, now)
+	v.search = make([]string, len(list))
+	v.searchBytes = maxSearchBytes
+	if got := ids(v.Apply(list, Query{Search: "Herbert"}, now)); !slices.Equal(got, []int64{3}) || v.searchBytes != maxSearchBytes {
+		t.Fatalf("cache limit changed matches %v or exceeded its budget", got)
+	}
+}
+
 func TestApply(t *testing.T) {
 	cases := []struct {
 		q    Query

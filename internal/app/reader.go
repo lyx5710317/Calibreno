@@ -272,6 +272,9 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annot
 	tick := time.NewTicker(350 * time.Millisecond)
 	defer tick.Stop()
 	var last readerViewState
+	var lastCompact string
+	full := fmt.Sprintf("globalThis.calibrenoReader?.snapshot(true,%s,%s)", askLabel, annotateLabel)
+	compact := fmt.Sprintf("globalThis.calibrenoReader?.snapshot(false,%s,%s)", askLabel, annotateLabel)
 	started := time.Now()
 	lastResponse := started
 	for {
@@ -280,12 +283,26 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annot
 		}
 		includeTOC := last.Status != readerReady
 		var state readerViewState
-		js := fmt.Sprintf("globalThis.calibrenoReader?.snapshot(%t,%s,%s)", includeTOC, askLabel, annotateLabel)
+		js := compact
+		if includeTOC {
+			js = full
+		}
 		evalCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		raw, err := page.EvalContext(evalCtx, js)
 		cancel()
 		if jsonString, ok := raw.(string); err == nil && ok {
-			err = json.Unmarshal([]byte(jsonString), &state)
+			if !includeTOC && lastCompact != "" && jsonString == lastCompact {
+				// A successful unchanged poll is still a heartbeat. Continue
+				// to the command select below, without decoding it again.
+				lastResponse = time.Now()
+			} else {
+				err = json.Unmarshal([]byte(jsonString), &state)
+				if !includeTOC && err == nil && state.Status == readerReady {
+					lastCompact = jsonString
+				} else {
+					lastCompact = ""
+				}
+			}
 		}
 		if err == nil && state.Status != "" {
 			lastResponse = time.Now()
@@ -480,17 +497,33 @@ func (r *bookReader) releaseResources() {
 func (r *bookReader) stopWatching() {
 	r.closeTools()
 	r.parked = nil
+	if r.notes.cancelIndex != nil {
+		r.notes.cancelIndex()
+	}
 	r.notes = readerNotes{}
 	if r.cancel != nil {
 		r.cancel()
 		r.cancel = nil
+	}
+	// Queued underlines can contain every saved locator. The watcher may
+	// still be exiting, so drain its buffers without closing the channels.
+	for {
+		select {
+		case <-r.commands:
+		case <-r.markUpdates:
+		default:
+			return
+		}
 	}
 }
 
 func (r *bookReader) onClosed() {
 	r.closed = true
 	r.releaseResources()
-	delete(r.a.readers.windows, r.key)
+	r.state.TOC = nil
+	if r.a.readers.windows[r.key] == r {
+		delete(r.a.readers.windows, r.key)
+	}
 }
 
 func (r *bookReader) canFlush() bool {

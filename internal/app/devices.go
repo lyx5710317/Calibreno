@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"image"
 	"io"
 	"os"
 	"path"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"golang.org/x/image/draw"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
@@ -23,6 +21,7 @@ import (
 	"dalibre/internal/device/kindle"
 	"dalibre/internal/device/mtp"
 	"dalibre/internal/taskhistory"
+	"dalibre/internal/thumbs"
 )
 
 // Readers plugged in (USB mass storage and read-only Windows MTP,
@@ -124,20 +123,18 @@ type deviceView struct {
 	dev  device.Device
 	info device.Info
 
-	books   []*calibre.Book
-	byID    map[int64]*calibre.Book
-	items   map[int64]device.Book
-	ids     map[string]int64 // by LPath, kept across reads so the selection holds
-	nextID  int64
-	counts  catalog.Counts
-	version int
-	at      time.Time
+	books  []*calibre.Book
+	byID   map[int64]*calibre.Book
+	items  map[int64]device.Book
+	ids    map[string]int64 // by LPath, kept across reads so the selection holds
+	nextID int64
+	counts catalog.Counts
+	at     time.Time
 	// inLib maps the reader's books to the library's, by id.
 	inLib map[int64]int64
 
 	query     catalog.Query
-	shown     []*calibre.Book
-	shownKey  shownKey
+	listCache catalog.View
 	grid      ui.GridState
 	table     ui.ListState
 	tableSort ui.SortOrder
@@ -147,8 +144,7 @@ type deviceView struct {
 	cur         int
 	curID       int64
 
-	covers  map[coverKey]*ui.Bitmap
-	loading map[coverKey]bool
+	covers coverCache
 
 	free, total int64
 }
@@ -232,6 +228,7 @@ func (a *App) devicesChanged() {
 			a.loadDeviceBooks(v)
 			return
 		}
+		v.covers.reset()
 		ds.view = nil
 		if a.page == pageDevice {
 			a.page = pageLibrary
@@ -318,8 +315,10 @@ func (a *App) openDevice(d device.Device) {
 	}
 	a.closeResults()
 	if v := a.dev.view; v == nil || v.dev != d {
-		v = &deviceView{dev: d, info: d.Info(), ids: map[string]int64{}, cur: -1,
-			covers: map[coverKey]*ui.Bitmap{}, loading: map[coverKey]bool{}}
+		if v != nil {
+			v.covers.reset()
+		}
+		v = &deviceView{dev: d, info: d.Info(), ids: map[string]int64{}, cur: -1}
 		v.query.Sort, v.query.Descending = a.query.Sort, a.query.Descending
 		a.dev.view = v
 		a.loadDeviceBooks(v)
@@ -360,6 +359,7 @@ func (a *App) refreshPortable(v *deviceView) {
 
 // loadDeviceBooks takes the reader's books as it last read them.
 func (a *App) loadDeviceBooks(v *deviceView) {
+	v.covers.reset()
 	v.info = v.dev.Info()
 	items := v.dev.Books()
 	v.books = make([]*calibre.Book, 0, len(items))
@@ -379,7 +379,7 @@ func (a *App) loadDeviceBooks(v *deviceView) {
 	}
 	v.at = time.Now()
 	v.counts = catalog.Tally(v.books, v.at)
-	v.version++
+	v.listCache = catalog.View{}
 	for id := range v.chosen.All() {
 		if v.byID[id] == nil {
 			v.chosen.Remove(id)
@@ -468,12 +468,7 @@ func (idx *libIndex) match(uuid, title string, authors []string) (int64, bool) {
 
 // visible are the reader's books the page's query selects.
 func (v *deviceView) visible() []*calibre.Book {
-	k := shownKey{v.query, v.version}
-	if !k.equal(v.shownKey) || v.shown == nil {
-		v.shown = catalog.Apply(v.books, v.query, v.at)
-		v.shownKey = k
-	}
-	return v.shown
+	return v.listCache.Apply(v.books, v.query, v.at)
 }
 
 func (v *deviceView) clearSelection() {
@@ -500,29 +495,15 @@ func (a *App) deviceCover(v *deviceView, b *calibre.Book, height int) *ui.Bitmap
 		return nil
 	}
 	k := coverKey{b.ID, it.LastModified.UnixNano() ^ it.Size, height}
-	if bmp := v.covers[k]; bmp != nil {
+	if bmp, found := v.covers.lookup(k); found {
 		return bmp
 	}
-	if v.loading[k] {
-		return nil
-	}
-	v.loading[k] = true
 	data := it.Thumbnail
-	a.run(func() {
-		var bmp *ui.Bitmap
-		if img, _, err := image.Decode(bytes.NewReader(data)); err == nil {
-			if r := img.Bounds(); r.Dy() > height && height > 0 {
-				small := image.NewRGBA(image.Rect(0, 0, max(1, r.Dx()*height/r.Dy()), height))
-				draw.CatmullRom.Scale(small, small.Bounds(), img, r, draw.Src, nil)
-				img = small
-			}
-			bmp = ui.NewBitmap(img)
+	v.covers.enqueue(a, k, func() *ui.Bitmap {
+		if img, err := thumbs.Decode(bytes.NewReader(data), height); err == nil {
+			return ui.NewBitmap(img)
 		}
-		a.post(func() {
-			if bmp != nil {
-				v.covers[k] = bmp
-			}
-		})
+		return nil
 	})
 	return nil
 }
@@ -1121,6 +1102,7 @@ func (a *App) ejectReader(d device.Device) {
 			}
 			a.dev.list, a.dev.on = w.Devices(), nil
 			if v := a.dev.view; v != nil && v.dev == d {
+				v.covers.reset()
 				a.dev.view = nil
 				if a.page == pageDevice {
 					a.page = pageLibrary

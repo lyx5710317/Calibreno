@@ -78,39 +78,29 @@ func (a *App) batchMetadataView(c *ui.Context) {
 				}
 			}
 		})
+		if b.filter == "isbn" || b.filter == "description" {
+			p := a.batchPresence()
+			if p.err != nil {
+				serviceMessage(c, presentError(p.err), true)
+				if widgets.ButtonSized(c, widgets.Secondary, icons.Refresh, locales.CommonRetry(), theme.ControlS).Clicked() {
+					b.clearPresence()
+				}
+				return
+			}
+			if p.books == nil {
+				ui.Spinner(c).Size(14, 14).Label(locales.CommonLoading())
+				return
+			}
+		}
 		var visible []*batch.Item
-		var pending bool
-		var failed []int64
 		for i := range b.active.Items {
 			item := &b.active.Items[i]
-			if item.State != batch.Added {
-				continue
-			}
-			if a.showBatchMetadataItem(item) {
+			if item.State == batch.Added && a.showBatchMetadataItem(item) {
 				visible = append(visible, item)
-			} else if b.filter == "isbn" || b.filter == "description" {
-				if err, requested := a.detailsReq[item.Book.ID]; err != nil {
-					failed = append(failed, item.Book.ID)
-				} else if requested {
-					pending = true
-				}
-			}
-		}
-		if pending {
-			ui.Spinner(c).Size(14, 14).Label(locales.CommonLoading())
-		}
-		if len(failed) > 0 {
-			serviceMessage(c, presentError(a.detailsReq[failed[0]]), true)
-			if widgets.ButtonSized(c, widgets.Secondary, icons.Refresh, locales.CommonRetry(), theme.ControlS).Clicked() {
-				for _, id := range failed {
-					delete(a.detailsReq, id)
-				}
 			}
 		}
 		if len(visible) == 0 {
-			if !pending && len(failed) == 0 {
-				ui.Text(c, locales.BatchNoPending()).FontSize(13).TextColor(pal().TextSecondary)
-			}
+			ui.Text(c, locales.BatchNoPending()).FontSize(13).TextColor(pal().TextSecondary)
 			return
 		}
 		all := true
@@ -170,8 +160,9 @@ func (a *App) showBatchMetadataItem(item *batch.Item) bool {
 		if b == nil {
 			return false
 		}
-		d := a.detailsOf(b)
-		return d != nil && (a.batch.filter == "isbn" && d.Identifiers["isbn"] == "" || a.batch.filter == "description" && d.Comments == "")
+		p, ok := a.batchPresence().books[b.ID]
+		return ok && p.UUID == b.UUID && (item.Book.UUID == "" || item.Book.UUID == b.UUID) &&
+			(a.batch.filter == "isbn" && !p.ISBN || a.batch.filter == "description" && !p.Description)
 	default:
 		return item.NeedsMetadata()
 	}

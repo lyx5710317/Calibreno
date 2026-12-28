@@ -14,6 +14,36 @@ import (
 	"dalibre/internal/catalog"
 )
 
+func TestFilterLabelsAndSearchFollowLocaleAndReload(t *testing.T) {
+	tag := "en"
+	i18n.SetLocaleFunc(func() string { return tag })
+	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+	a := newTestApp(t)
+	english := a.filterPickers()[0].name
+	tag = "zh-Hans"
+	if fresh := a.filterPickers()[0].name; fresh == english || fresh != locales.CommonAuthor() {
+		t.Fatal("picker retained its previous language")
+	}
+	a.query.Search = "Dune"
+	if len(a.visible()) != 1 {
+		t.Fatal("fixture not visible")
+	}
+	book := a.byID[bookID(t, a, "Dune")]
+	metadata := book.Metadata(a.detailsOf(book))
+	metadata.Title = "New title"
+	if err := a.lib.UpdateMetadata(book.ID, metadata); err != nil {
+		t.Fatal(err)
+	}
+	a.reload(nil)
+	if len(a.visible()) != 0 {
+		t.Fatal("search kept the previous snapshot")
+	}
+	a.query.Search = "new title"
+	if len(a.visible()) != 1 {
+		t.Fatal("new title missing after reload")
+	}
+}
+
 func TestMultipleLibraryFiltersAndTagBranches(t *testing.T) {
 	a := newTestApp(t)
 	tags := map[string][]string{
