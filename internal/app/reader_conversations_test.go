@@ -270,6 +270,72 @@ func TestAssistantFailedAndLateAnswers(t *testing.T) {
 	}
 }
 
+func TestAssistantFailedFollowUpRequiresFreshReview(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		want   func() string
+	}{
+		{"unauthorized", http.StatusUnauthorized, locales.ReadingErrorAuth},
+		{"forbidden", http.StatusForbidden, locales.ReadingErrorAuth},
+		{"rate limit", http.StatusTooManyRequests, locales.ReadingErrorBusy},
+		{"unavailable", http.StatusServiceUnavailable, locales.ReadingErrorNetwork},
+		{"incomplete answer", http.StatusOK, locales.ReadingErrorData},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			r, _ := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
+				if calls.Add(1) == 2 {
+					if tc.status != http.StatusOK {
+						http.Error(w, "private provider details", tc.status)
+						return
+					}
+					w.Header().Set("Content-Type", "text/event-stream")
+					io.WriteString(w, "data: "+`{"choices":[{"delta":{"content":"partial"}}]}`+"\n\n")
+					io.WriteString(w, "data: "+`{"choices":[{"delta":{},"finish_reason":"length"}]}`+"\n\ndata: [DONE]\n\n")
+					return
+				}
+				io.WriteString(w, `{"choices":[{"message":{"content":"complete [1]"}}]}`)
+			})
+			r.readPassage(false, 0)
+			r.reviewQuestion()
+			r.sendQuestion()
+			saved := r.tools.item
+			if saved.ID == "" {
+				t.Fatal("missing first turn")
+			}
+			const draft = "请再解释一次"
+			source := r.tools.source.Fragment
+			r.tools.question = draft
+			r.reviewQuestion()
+			r.sendQuestion()
+			if !r.tools.bad || r.tools.message != tc.want() || r.tools.preview != nil || r.tools.streaming != "" {
+				t.Fatal("unexpected failure state", r.tools.message)
+			}
+			if r.tools.question != draft || r.tools.source.Fragment != source || len(r.tools.thread.Turns) != 1 {
+				t.Fatal("failed follow-up lost the draft or changed the conversation")
+			}
+			items, err := r.a.readers.store.ListItems(t.Context(), r.positionKey(), readingstate.Conversation)
+			if err != nil || len(items) != 1 || items[0] != saved {
+				t.Fatal("failure changed the saved conversation", err)
+			}
+			r.sendQuestion()
+			r.reviewQuestion()
+			if calls.Load() != 2 || r.tools.preview == nil {
+				t.Fatal("request retried without confirmation")
+			}
+			v := r.tools.preview.request.Preview()
+			if v.Question != draft || len(v.History) != 1 || v.History[0].Answer != "complete [1]" {
+				t.Fatal("incorrect retry context")
+			}
+			r.sendQuestion()
+			if calls.Load() != 3 || r.tools.bad || len(r.tools.thread.Turns) != 2 || r.tools.item.ID != saved.ID || r.tools.item.Updated <= saved.Updated {
+				t.Fatal("retry did not continue the saved thread")
+			}
+		})
+	}
+}
+
 func TestAssistantThreeTurnsChangeSelection(t *testing.T) {
 	var calls atomic.Int32
 	r, v := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
