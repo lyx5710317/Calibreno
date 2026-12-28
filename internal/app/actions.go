@@ -165,16 +165,12 @@ func libraryPager(lib *calibre.Library, books []*calibre.Book, index map[string]
 // the library.
 func (a *App) runAction(p *plugin.Plugin, act *plugin.Action, ids []int64) {
 	lib := a.lib
-	if lib == nil || a.busy != "" {
+	if !a.libraryReady() {
 		return
 	}
 	var books []*calibre.Book
 	if act.Scope == plugin.ScopeBooks {
-		for _, id := range ids {
-			if b := a.byID[id]; b != nil {
-				books = append(books, b)
-			}
-		}
+		books = a.booksForAction(ids)
 		if len(books) == 0 {
 			return
 		}

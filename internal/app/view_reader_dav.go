@@ -16,7 +16,13 @@ func (r *bookReader) syncPanel(c *ui.Context, conf settings.ReadingService) {
 	t := &r.tools
 	serviceSummary(c, conf.Endpoint, conf.Space)
 	if t.cancel != nil {
-		r.waitTool(c, r.stopTool)
+		r.waitTool(c, r.stopSync)
+		return
+	}
+	if reason := r.syncUnavailable(); reason != "" {
+		if reason != t.message {
+			serviceMessage(c, reason, true)
+		}
 		return
 	}
 	p := t.plan

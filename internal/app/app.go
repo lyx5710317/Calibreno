@@ -115,7 +115,7 @@ type App struct {
 	savingSettings bool
 
 	details    map[int64]*calibre.Details
-	detailsReq map[int64]bool
+	detailsReq map[int64]error // present while loading or awaiting an explicit retry
 	covers     *coverCache
 
 	// dialogs
@@ -253,7 +253,7 @@ type App struct {
 	reviewCopies  duplicateDialog
 	toasts        []toastMsg
 	// ex is the Export to folder dialog.
-	ex               exportState
+	ex               *exportState
 	cloud            *cloudState
 	conversion       *conversionSession
 	conversionHome   string
@@ -300,7 +300,7 @@ func New(settingsPath string) *App {
 		curAt:            -1,
 		byID:             map[int64]*calibre.Book{},
 		details:          map[int64]*calibre.Details{},
-		detailsReq:       map[int64]bool{},
+		detailsReq:       map[int64]error{},
 		sectionsOn:       map[string]bool{"formats": true},
 		covers:           newCoverCache(),
 		settings:         settings.Load(settingsPath),
@@ -492,6 +492,14 @@ func (a *App) openLibrary(root string) {
 	a.taskHistoryView = taskHistoryView{}
 	// A link can switch libraries even while the confirmation dialog is open.
 	a.deleteIDs, a.deleteOpen = nil, false
+	a.ex = nil
+	if s := a.conversion; s != nil && s.lib != nil {
+		s.cancelWorkspaceLoad()
+		if s.loadPage != nil {
+			s.loadPage()
+		}
+		a.conversion = nil
+	}
 	a.loadGen++
 	a.loading, a.loadingRoot, a.loadErr, a.loadErrDetail = true, root, nil, nil
 	a.libraryOpenWaiting = true
@@ -583,7 +591,6 @@ func (a *App) startLibraryOpen() {
 			}
 			a.libShared.Store(lib)
 			a.idIndex = ids
-			a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]bool{}
 			a.curID, a.cur, a.curAt, a.curList = 0, -1, -1, nil
 			a.chosen = ui.Selection[int64]{}
 			a.shown = nil
@@ -639,6 +646,7 @@ func (a *App) createLibrary(root string) {
 }
 
 func (a *App) setBooks(books []*calibre.Book) {
+	a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]error{}
 	a.books = books
 	a.byID = make(map[int64]*calibre.Book, len(books))
 	for _, b := range books {
@@ -692,7 +700,6 @@ func (a *App) readLibrary(lib *calibre.Library, completed []func()) {
 			if err != nil {
 				a.toastError(err)
 			} else {
-				a.details, a.detailsReq = map[int64]*calibre.Details{}, map[int64]bool{}
 				a.idIndex = ids
 				a.bookTypes = bookTypes
 				a.setBooks(books)
@@ -735,10 +742,10 @@ func (a *App) visible() []*calibre.Book {
 
 // current is the book the detail panel shows: the last one chosen.
 func (a *App) current() *calibre.Book {
-	if a.page != pageLibrary || a.lib == nil {
+	ids := a.selectedIDs()
+	if len(ids) == 0 || !slices.Contains(ids, a.curID) {
 		return nil
 	}
-	a.adoptCur()
 	return a.byID[a.curID]
 }
 
@@ -758,35 +765,87 @@ func (a *App) adoptCur() {
 // query, the order or an edit moved it.
 func (a *App) syncCur(shown []*calibre.Book) {
 	a.adoptCur()
-	if a.curID == 0 {
-		a.cur = -1
-	} else if a.cur < 0 || a.cur >= len(shown) || shown[a.cur].ID != a.curID {
-		a.cur = slices.IndexFunc(shown, func(b *calibre.Book) bool { return b.ID == a.curID })
-	}
+	a.cur, a.curID = visibleCursor(shown, a.cur, a.curID)
 	a.curAt, a.curList = a.cur, shown
+}
+
+// Revalidate before actions as well as drawing. A reload can move a book
+// out of a filter between the last frame and the next keyboard shortcut.
+func visibleCursor(shown []*calibre.Book, row int, id int64) (int, int64) {
+	if id != 0 {
+		if row < 0 || row >= len(shown) || shown[row].ID != id {
+			row = slices.IndexFunc(shown, func(b *calibre.Book) bool { return b.ID == id })
+		}
+		if row >= 0 {
+			return row, id
+		}
+	}
+	return -1, 0
 }
 
 // selectedIDs are the books chosen, or the current one.
 func (a *App) selectedIDs() []int64 {
-	if a.page != pageLibrary || a.lib == nil {
+	if a.page != pageLibrary || a.lib == nil || a.loading {
 		return nil
 	}
-	current := a.current()
-	if n := a.chosen.Len(); n > 0 && (n != 1 || current == nil || !a.chosen.Has(current.ID)) {
+	a.adoptCur()
+	if a.curID == 0 && a.chosen.Len() == 0 {
+		return nil
+	}
+	shown := a.visible()
+	a.syncCur(shown)
+	ids := visibleSelection(shown, &a.chosen, a.curID)
+	if len(ids) == 1 && a.curID != ids[0] {
+		// The last focused book may have left the filter. Keep edit
+		// shortcuts on the one book still shown in the detail panel.
+		a.curID = ids[0]
+		a.syncCur(shown)
+	} else if len(ids) == 0 {
+		a.clearLibrarySelection()
+	}
+	return ids
+}
+
+func visibleSelection(shown []*calibre.Book, chosen *ui.Selection[int64], current int64) []int64 {
+	if n := chosen.Len(); n > 0 && (n != 1 || !chosen.Has(current)) {
 		var ids []int64
-		for _, b := range a.visible() {
-			if a.chosen.Has(b.ID) {
+		for _, b := range shown {
+			if chosen.Has(b.ID) {
 				ids = append(ids, b.ID)
 			}
 		}
-		if len(ids) != 0 {
-			return ids
+		if len(ids) != n {
+			chosen.Clear()
+			for _, id := range ids {
+				chosen.Add(id)
+			}
 		}
+		return ids
 	}
-	if current != nil {
-		return []int64{current.ID}
+	if current != 0 {
+		return []int64{current}
 	}
 	return nil
+}
+
+// Resolve an explicit list (including retries from task history) in its
+// original order. Never send a book twice or silently skip a missing book.
+func (a *App) booksForAction(ids []int64) []*calibre.Book {
+	books := make([]*calibre.Book, 0, len(ids))
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		b := a.byID[id]
+		if b == nil {
+			a.toastError(calibre.ErrBookChanged)
+			return nil
+		}
+		seen[id] = true
+		books = append(books, b)
+	}
+	return books
 }
 
 // detailsOf returns the book's comments and files, loading them once.
@@ -794,19 +853,25 @@ func (a *App) detailsOf(b *calibre.Book) *calibre.Details {
 	if d := a.details[b.ID]; d != nil {
 		return d
 	}
-	if a.lib != nil && !a.detailsReq[b.ID] {
-		a.detailsReq[b.ID] = true
+	if _, requested := a.detailsReq[b.ID]; a.lib != nil && !requested {
+		a.detailsReq[b.ID] = nil
 		lib, version := a.lib, a.version
 		a.run(func() {
 			d, err := lib.Details(b)
 			a.post(func() {
-				if err == nil && lib == a.lib && version == a.version {
-					a.details[b.ID] = d
+				if lib != a.lib || version != a.version {
+					return
 				}
+				if err != nil {
+					a.detailsReq[b.ID] = err
+					return
+				}
+				delete(a.detailsReq, b.ID)
+				a.details[b.ID] = d
 			})
 		})
 	}
-	return nil
+	return a.details[b.ID]
 }
 
 func ebookFilter() []mygo.FileFilter {
@@ -816,13 +881,27 @@ func ebookFilter() []mygo.FileFilter {
 	}
 }
 
+func (a *App) libraryReady() bool {
+	return a.lib != nil && !a.loading && a.busy == ""
+}
+
+func (a *App) canChooseFiles() bool {
+	return a.busy == "" && !a.loading && !a.anyDialog()
+}
+
+func (a *App) canChooseImport() bool {
+	return a.lib != nil && a.canChooseFiles()
+}
+
 // chooseBooks asks for files and adds them.
 func (a *App) chooseBooks() {
 	a.chooseImport(false)
 }
 
 func (a *App) chooseImport(folders bool) {
-	a.chooseImportAt(folders, "")
+	if a.canChooseImport() {
+		a.chooseImportAt(folders, "")
+	}
 }
 
 func (a *App) chooseImportAt(folders bool, defaultPath string) {

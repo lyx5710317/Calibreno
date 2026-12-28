@@ -19,7 +19,8 @@ import (
 // exporting takes of them, and the user's answers.
 type exportState struct {
 	open          bool
-	ids           []int64
+	lib           *calibre.Library
+	count         int
 	books         []export.Book // nil while they are read
 	formats       []string      // the formats the books have
 	on            []bool        // by formats
@@ -41,7 +42,11 @@ func (a *App) policies() []string {
 // with the answers the user gave last time.
 func (a *App) openExport(ids []int64) {
 	lib := a.lib
-	if lib == nil || a.busy != "" || len(ids) == 0 {
+	if !a.libraryReady() || len(ids) == 0 {
+		return
+	}
+	books := a.booksForAction(ids)
+	if len(books) == 0 {
 		return
 	}
 	s := a.settings.Export
@@ -50,21 +55,22 @@ func (a *App) openExport(ids []int64) {
 		tmpl = export.DefaultTemplate
 	}
 	ps := a.policies()
-	a.ex = exportState{open: true, ids: ids, folder: s.Folder, template: tmpl,
+	ex := &exportState{open: true, lib: lib, count: len(books), folder: s.Folder, template: tmpl,
 		policy: ps[min(max(s.Policy, 0), len(ps)-1)], ascii: s.ASCII, extras: s.Extras}
-	var books []*calibre.Book
-	for _, id := range ids {
-		if b := a.byID[id]; b != nil {
-			books = append(books, b)
-		}
-	}
+	a.ex = ex
 	a.run(func() {
 		out := make([]export.Book, 0, len(books))
 		var formats []string
 		for _, b := range books {
 			d, err := lib.Details(b)
 			if err != nil {
-				continue
+				a.post(func() {
+					if a.ex == ex && ex.open && a.lib == lib {
+						a.ex = nil
+						a.toastError(err)
+					}
+				})
+				return
 			}
 			eb := export.Book{Book: b, Details: d, OPF: func() []byte { return lib.OPF(b, d) }}
 			if b.HasCover {
@@ -79,13 +85,13 @@ func (a *App) openExport(ids []int64) {
 		}
 		slices.Sort(formats)
 		a.post(func() {
-			if !a.ex.open || !slices.Equal(a.ex.ids, ids) {
+			if a.ex != ex || !ex.open || a.lib != lib {
 				return
 			}
-			a.ex.books, a.ex.formats = out, formats
-			a.ex.on = make([]bool, len(formats))
+			ex.books, ex.formats = out, formats
+			ex.on = make([]bool, len(formats))
 			for i, f := range formats {
-				a.ex.on[i] = !slices.Contains(s.Unchecked, f)
+				ex.on[i] = !slices.Contains(s.Unchecked, f)
 			}
 		})
 	})
@@ -106,7 +112,7 @@ func (ex *exportState) options(policies []string) export.Options {
 // preview plans the export for the dialog, again only when an answer
 // changed.
 func (a *App) exportPreview() ([]export.Item, []string) {
-	ex := &a.ex
+	ex := a.ex
 	o := ex.options(a.policies())
 	key := fmt.Sprintf("%s\x00%+v", ex.folder, o)
 	if key != ex.planFor {
@@ -117,12 +123,22 @@ func (a *App) exportPreview() ([]export.Item, []string) {
 }
 
 func (a *App) chooseExportFolder() {
+	ex := a.ex
+	if ex == nil || !ex.open || ex.lib != a.lib {
+		return
+	}
 	a.run(func() {
 		dirs, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: locales.ExportChooseFolder(), Directory: true, CreateDirectories: true})
-		if err != nil || len(dirs) == 0 {
-			return
-		}
-		a.post(func() { a.ex.folder = dirs[0] })
+		a.post(func() {
+			if a.ex != ex || !ex.open || a.lib != ex.lib {
+				return
+			}
+			if err != nil {
+				a.toastError(err)
+			} else if len(dirs) != 0 {
+				ex.folder = dirs[0]
+			}
+		})
 	})
 }
 
@@ -130,10 +146,13 @@ func (a *App) chooseExportFolder() {
 // sidebar's busy row, which can stop it.
 func (a *App) startExport() {
 	ex := a.ex
-	if a.busy != "" || ex.folder == "" || strings.TrimSpace(ex.template) == "" {
+	if ex == nil || !ex.open || ex.lib != a.lib || !a.libraryReady() || ex.books == nil || strings.TrimSpace(ex.folder) == "" || strings.TrimSpace(ex.template) == "" {
 		return
 	}
 	o := ex.options(a.policies())
+	if len(o.Formats) == 0 {
+		return
+	}
 	a.settings.Export = settings.Export{Folder: ex.folder, Template: ex.template, Policy: int(o.Policy), ASCII: ex.ascii, Extras: ex.extras}
 	for i, f := range ex.formats {
 		if !ex.on[i] {
@@ -141,7 +160,7 @@ func (a *App) startExport() {
 		}
 	}
 	a.saveSettings()
-	a.ex = exportState{}
+	a.ex = nil
 	ctx, cancel := context.WithCancel(context.Background())
 	a.busy, a.busyDone, a.busyTotal, a.busyStop = locales.ExportBusy(), 0, 0, cancel
 	a.run(func() {

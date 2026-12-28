@@ -40,6 +40,9 @@ func (a *App) beginConversionActivity(s *conversionSession, from, to, origin str
 		if err != nil {
 			return nil, err
 		}
+		if s.expectedUUID != "" && b.UUID != s.expectedUUID {
+			return nil, calibre.ErrBookChanged
+		}
 		item.BookID, item.BookUUID, item.Title = b.ID, b.UUID, b.Title
 		s.expectedUUID = b.UUID
 		activity.Key = transferTargetID(b.UUID, strconv.FormatInt(b.ID, 10))

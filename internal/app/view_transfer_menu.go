@@ -14,7 +14,7 @@ import (
 // readingTransferMenu keeps all four destinations visible before setup.
 func (a *App) readingTransferMenu(m *ui.Menu, ids []int64) {
 	m.Submenu(locales.TransferMenu(), func(m *ui.Menu) {
-		busy := a.busy != "" || a.loading
+		busy := !a.libraryReady()
 		m.Submenu(locales.TransferKindle(), func(m *ui.Menu) {
 			hasUSB := false
 			for _, d := range a.devices() {
@@ -22,7 +22,7 @@ func (a *App) readingTransferMenu(m *ui.Menu, ids []int64) {
 					continue
 				}
 				hasUSB = true
-				if m.Item(locales.TransferKindleUSBTo(d.Info().Name)).Disabled(busy || a.dev.busy != "").Chosen() {
+				if m.Item(locales.TransferKindleUSBTo(d.Info().Name)).Disabled(!a.usbReady()).Chosen() {
 					a.sendToReader(d, ids)
 				}
 			}
@@ -65,7 +65,7 @@ func (a *App) readingFormatTransferMenu(m *ui.Menu, b *calibre.Book, format stri
 		return
 	}
 	m.Submenu(locales.TransferMenu(), func(m *ui.Menu) {
-		busy := a.busy != "" || a.loading
+		busy := !a.libraryReady()
 		if boox && m.Item(locales.TransferBOOX()).Disabled(busy && a.settings.BOOXAddress != "").Chosen() {
 			a.sendBooksToBOOX([]int64{b.ID}, format)
 		}

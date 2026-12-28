@@ -159,7 +159,7 @@ func (a *App) sendBooksToBOOXAttempt(ids []int64, preferred, previous string) {
 		a.openTransferSettings(transferBOOX)
 		return
 	}
-	if lib == nil || a.busy != "" || a.loading {
+	if !a.libraryReady() {
 		return
 	}
 	address, err := boox.NormalizeAddress(a.settings.BOOXAddress)
@@ -169,12 +169,7 @@ func (a *App) sendBooksToBOOXAttempt(ids []int64, preferred, previous string) {
 		a.setBOOXStatus(locales.BooxInvalidAddress(), true)
 		return
 	}
-	var books []*calibre.Book
-	for _, id := range ids {
-		if b := a.byID[id]; b != nil {
-			books = append(books, b)
-		}
-	}
+	books := a.booksForAction(ids)
 	if len(books) == 0 {
 		return
 	}

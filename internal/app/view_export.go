@@ -18,8 +18,8 @@ const previewRows = 6
 // exportDialog is the Export to folder dialog, as in Figma (25 · Export
 // to folder).
 func (a *App) exportDialog(c *ui.Context) {
-	ex := &a.ex
-	if !ex.open {
+	ex := a.ex
+	if ex == nil || !ex.open {
 		return
 	}
 	loading := ex.books == nil
@@ -39,7 +39,7 @@ func (a *App) exportDialog(c *ui.Context) {
 	}
 	widgets.DialogFrame(c, &ex.open, 600, func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space2).Children(func() {
-			ui.Text(c, locales.ExportTitle(len(ex.ids))).FontSize(16).FontWeight(600).SingleLine()
+			ui.Text(c, locales.ExportTitle(ex.count)).FontSize(16).FontWeight(600).SingleLine()
 			ui.Text(c, locales.ExportSubtitle()).FontSize(12).TextColor(pal().TextTertiary).SingleLine()
 		})
 	}, func() {
@@ -88,13 +88,13 @@ func (a *App) exportDialog(c *ui.Context) {
 		if widgets.Button(c, widgets.Secondary, nil, locales.CommonCancel()).Clicked() {
 			ex.open = false
 		}
-		ok := files > 0 && ex.folder != "" && strings.TrimSpace(ex.template) != "" && a.busy == ""
+		ok := files > 0 && strings.TrimSpace(ex.folder) != "" && strings.TrimSpace(ex.template) != "" && a.libraryReady()
 		if widgets.Button(c, widgets.Primary, icons.Download, locales.ExportSubmit(files)).Disabled(!ok).Clicked() {
 			a.startExport()
 		}
 	})
-	if !a.ex.open {
-		a.ex = exportState{}
+	if !ex.open && a.ex == ex {
+		a.ex = nil
 	}
 }
 

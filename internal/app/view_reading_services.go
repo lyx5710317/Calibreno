@@ -75,15 +75,14 @@ func (a *App) readingServicePane(c *ui.Context, kind settingsSection) {
 					serviceMessage(c, locales.AiFromReader(), false)
 				}
 			} else {
-				unavailable := a.lib == nil || a.busy != "" || a.loading || a.batch.loading
 				ids := a.selectedIDs()
 				serviceMessage(c, locales.CloudGuide(), false)
 				if len(ids) != 0 {
 					serviceMessage(c, locales.CloudSelection(a.lib.Root, len(ids)), false)
 				}
 				ui.Row(c).Gap(theme.Space8).Wrap().Children(func() {
-					widgets.Button(c, widgets.Primary, icons.Upload, locales.CloudBackup()).Disabled(unavailable || len(ids) == 0).OnClick(func() { a.openCloud(ids, false) })
-					widgets.Button(c, widgets.Secondary, icons.Download, locales.CloudRestore()).Disabled(unavailable).OnClick(func() { a.openCloud(nil, true) })
+					widgets.Button(c, widgets.Primary, icons.Upload, locales.CloudBackup()).Disabled(!a.canOpenCloud(ids, false)).OnClick(func() { a.openCloud(ids, false) })
+					widgets.Button(c, widgets.Secondary, icons.Download, locales.CloudRestore()).Disabled(!a.canOpenCloud(nil, true)).OnClick(func() { a.openCloud(nil, true) })
 				})
 				widgets.Hairline(c)
 			}

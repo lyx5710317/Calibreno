@@ -23,7 +23,7 @@ func TestExportToFolder(t *testing.T) {
 			t.Fatalf("menu %q: %v", tt.Menu(), err)
 		}
 		tt.Frame()
-		if !a.ex.open {
+		if a.ex == nil || !a.ex.open {
 			t.Fatal("dialog not open")
 		}
 		a.ex.folder = dir
@@ -43,8 +43,8 @@ func TestExportToFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if a.ex.open || a.busy != "" {
-			t.Fatalf("after export: open %v, busy %q", a.ex.open, a.busy)
+		if a.ex != nil || a.busy != "" {
+			t.Fatalf("after export: open %v, busy %q", a.ex != nil, a.busy)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "Herbert, Frank", "Dune", want)); err != nil {
 			t.Errorf("round %d: %v", round, err)

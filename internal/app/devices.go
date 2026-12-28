@@ -476,19 +476,18 @@ func (v *deviceView) visible() []*calibre.Book {
 	return v.shown
 }
 
-// current is the book the page's detail shows.
-func (v *deviceView) current() *calibre.Book { return v.byID[v.curID] }
+func (v *deviceView) clearSelection() {
+	v.cur, v.curID = -1, 0
+	v.chosen.Clear()
+}
 
 // selectedIDs are the books chosen, or the current one.
 func (v *deviceView) selectedIDs() []int64 {
-	var ids []int64
-	for _, b := range v.visible() {
-		if v.chosen.Has(b.ID) {
-			ids = append(ids, b.ID)
-		}
-	}
-	if len(ids) == 0 && v.current() != nil {
-		ids = []int64{v.curID}
+	shown := v.visible()
+	v.cur, v.curID = visibleCursor(shown, v.cur, v.curID)
+	ids := visibleSelection(shown, &v.chosen, v.curID)
+	if len(ids) == 0 {
+		v.clearSelection()
 	}
 	return ids
 }
@@ -581,6 +580,10 @@ func (a *App) ShutdownUSBTransfer() {
 	}
 }
 
+func (a *App) usbReady() bool {
+	return a.libraryReady() && a.dev != nil && a.dev.busy == ""
+}
+
 // sendToReader sends the library's books of ids to d, with their metadata
 // and cover. For a Kindle that takes none of a book's formats, an EPUB
 // can be converted to a temporary AZW3 for this transfer.
@@ -590,18 +593,13 @@ func (a *App) sendToReader(d device.Device, ids []int64) {
 
 func (a *App) sendToReaderAttempt(d device.Device, ids []int64, previous string) {
 	lib := a.lib
-	if lib == nil || d == nil || a.dev == nil || a.dev.busy != "" || a.busy != "" || a.loading {
+	if d == nil || !a.usbReady() {
 		return
 	}
 	if d = sameReader(a.dev.list, d); d == nil || d.Info().ReadOnly {
 		return
 	}
-	var books []*calibre.Book
-	for _, id := range ids {
-		if b := a.byID[id]; b != nil {
-			books = append(books, b)
-		}
-	}
+	books := a.booksForAction(ids)
 	if len(books) == 0 {
 		return
 	}
@@ -765,7 +763,7 @@ func readerUpload(lib *calibre.Library, b *calibre.Book, format string) (device.
 // sendFilesToReader sends files dropped on a reader's page, with the
 // metadata they carry.
 func (a *App) sendFilesToReader(d device.Device, paths []string) {
-	if d == nil || a.dev == nil || a.dev.busy != "" || a.busy != "" || a.loading {
+	if d == nil || !a.usbReady() {
 		return
 	}
 	if d = sameReader(a.dev.list, d); d == nil {
@@ -898,7 +896,7 @@ func (a *App) readerBooksOf(d device.Device, ids []int64) []string {
 // askRemoveFrom asks before removing the reader's books at lpaths; title
 // is the one book's, "" for many.
 func (a *App) askRemoveFrom(d device.Device, lpaths []string, title string) {
-	if a.dev == nil || !device.CanRemove(d, lpaths) {
+	if !a.usbReady() || !device.CanRemove(d, lpaths) {
 		return
 	}
 	if len(lpaths) > 1 {

@@ -90,22 +90,29 @@ func (a *App) conversionMenuItem(m *ui.Menu, b *calibre.Book, source string) {
 	if len(sources) == 0 || source != "" && !slices.Contains(sources, source) {
 		return
 	}
-	if m.Item(locales.ConversionTitle()).Icon(icons.Menu(icons.Replace)).Disabled(a.busy != "").Chosen() {
+	if m.Item(locales.ConversionTitle()).Icon(icons.Menu(icons.Replace)).Disabled(!a.libraryReady()).Chosen() {
 		a.openBookConversion(b, source)
 	}
 }
 
 func (a *App) openBookConversion(b *calibre.Book, preferred string) {
-	if a.busy != "" || a.lib == nil || a.loading {
+	if !a.libraryReady() || b == nil {
 		return
 	}
+	current := a.byID[b.ID]
+	if current == nil || current.UUID != b.UUID {
+		a.toastError(calibre.ErrBookChanged)
+		return
+	}
+	b = current
 	routes := a.refreshConversionRoutes()
 	sources := conversionSources(b.Formats, routes)
 	if len(sources) == 0 || preferred != "" && !slices.Contains(sources, preferred) {
+		a.toastError(errors.New(locales.ConversionUnsupported()))
 		return
 	}
 	s := &conversionSession{
-		routes: routes, lib: a.lib, book: b.ID,
+		routes: routes, lib: a.lib, book: b.ID, expectedUUID: b.UUID,
 		form: conversionDialogState{open: true, title: b.Title, sources: sources, formats: slices.Clone(b.Formats),
 			source: max(0, slices.Index(sources, preferred)), isBook: true, pages: "1"},
 	}
@@ -113,10 +120,15 @@ func (a *App) openBookConversion(b *calibre.Book, preferred string) {
 }
 
 func (a *App) chooseLocalConversion() {
-	extensions := a.refreshConversionRoutes().Sources()
-	if len(extensions) == 0 || a.busy != "" || a.anyDialog() {
+	if !a.canChooseFiles() {
 		return
 	}
+	extensions := a.refreshConversionRoutes().Sources()
+	if len(extensions) == 0 {
+		a.toastError(errors.New(locales.ConversionUnsupported()))
+		return
+	}
+	generation := a.loadGen
 	for i, format := range extensions {
 		extensions[i] = strings.ToLower(format)
 	}
@@ -127,9 +139,12 @@ func (a *App) chooseLocalConversion() {
 	a.run(func() {
 		files, err := mygo.Dialog.Open(options)
 		a.post(func() {
+			if a.loadGen != generation || a.loading || a.anyDialog() {
+				return
+			}
 			if err != nil {
 				a.toastError(err)
-			} else if len(files) > 0 && a.busy == "" && !a.anyDialog() {
+			} else if len(files) > 0 && a.busy == "" {
 				a.openLocalConversion(files[0])
 			}
 		})

@@ -57,7 +57,6 @@
   "dialogsRemoveBooksTitle": "Retirer {count, plural, one {# livre} many {# livres} other {# livres}} ?",
   "dialogsRemoveBookTitle": "Retirer « {title} » ?",
   "dialogsRemoveBody": "Les fichiers du livre sont déplacés dans la Corbeille, et le livre quitte la bibliothèque calibre.",
-  "detailSelectBook": "Sélectionnez un livre pour voir ses détails",
   "detailBooksSelected": "{count, plural, one {# livre sélectionné} many {# livres sélectionnés} other {# livres sélectionnés}}",
   "detailMore": "Plus",
   "detailMenuEditMetadata": "Modifier les métadonnées…",

@@ -69,21 +69,48 @@ func (a *App) batchMetadataView(c *ui.Context) {
 			if ui.Select(c, &current, options).Width(210).Label(locales.BatchFilter()).Disabled(b.work).Changed() {
 				for i, label := range options {
 					if current == label {
-						b.filter = keys[i]
+						if b.filter != keys[i] {
+							b.filter = keys[i]
+							clear(b.selected)
+						}
 						break
 					}
 				}
 			}
 		})
 		var visible []*batch.Item
+		var pending bool
+		var failed []int64
 		for i := range b.active.Items {
 			item := &b.active.Items[i]
-			if item.State == batch.Added && a.showBatchMetadataItem(item) {
+			if item.State != batch.Added {
+				continue
+			}
+			if a.showBatchMetadataItem(item) {
 				visible = append(visible, item)
+			} else if b.filter == "isbn" || b.filter == "description" {
+				if err, requested := a.detailsReq[item.Book.ID]; err != nil {
+					failed = append(failed, item.Book.ID)
+				} else if requested {
+					pending = true
+				}
+			}
+		}
+		if pending {
+			ui.Spinner(c).Size(14, 14).Label(locales.CommonLoading())
+		}
+		if len(failed) > 0 {
+			serviceMessage(c, presentError(a.detailsReq[failed[0]]), true)
+			if widgets.ButtonSized(c, widgets.Secondary, icons.Refresh, locales.CommonRetry(), theme.ControlS).Clicked() {
+				for _, id := range failed {
+					delete(a.detailsReq, id)
+				}
 			}
 		}
 		if len(visible) == 0 {
-			ui.Text(c, locales.BatchNoPending()).FontSize(13).TextColor(pal().TextSecondary)
+			if !pending && len(failed) == 0 {
+				ui.Text(c, locales.BatchNoPending()).FontSize(13).TextColor(pal().TextSecondary)
+			}
 			return
 		}
 		all := true

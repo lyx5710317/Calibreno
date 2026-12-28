@@ -139,10 +139,10 @@ func (a *App) welcomeContent(c *ui.Context) {
 			a.openCreateSheet()
 		}
 	})
-	if a.conversionEnabled() && darkButton(c, icons.Replace, locales.ConversionLocal(), false).Clicked() {
-		a.chooseLocalConversion()
-	}
 	if a.conversionEnabled() {
+		if darkButton(c, icons.Replace, locales.ConversionLocal(), false).Disabled(!a.canChooseFiles()).Clicked() {
+			a.chooseLocalConversion()
+		}
 		a.jobsButton(c.Key("local-task-history"))
 	}
 

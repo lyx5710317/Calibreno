@@ -45,8 +45,13 @@ type cloudState struct {
 	preview   *bookbackup.Preview
 }
 
+func (a *App) canOpenCloud(ids []int64, restore bool) bool {
+	return a.libraryReady() && a.cloud == nil && !a.batch.loading &&
+		(restore || a.page == pageLibrary && len(ids) > 0)
+}
+
 func (a *App) openCloud(ids []int64, restore bool) {
-	if !restore && (a.page != pageLibrary || len(ids) == 0) {
+	if !a.canOpenCloud(ids, restore) {
 		return
 	}
 	conf := a.connection(sectionDAV)
@@ -54,10 +59,9 @@ func (a *App) openCloud(ids []int64, restore bool) {
 		a.openSettings(sectionDAV)
 		return
 	}
-	if a.lib == nil || a.cloud != nil || a.busy != "" || a.loading || a.batch.loading {
-		return
+	if a.settingsOpen {
+		a.closeSettings()
 	}
-	a.settingsOpen = false
 	a.cloud = &cloudState{lib: a.lib, config: conf, open: true, restore: restore, encrypted: true, ids: slices.Clone(ids)}
 	if restore {
 		a.runCloud(cloudList)

@@ -35,11 +35,11 @@ func (a *App) batchToolbar(c *ui.Context) {
 			}
 		}
 		if b.mode == batchOverview {
-			if widgets.Button(c, widgets.Secondary, icons.Folder, locales.BatchAddFolders()).Clicked() {
+			if widgets.Button(c, widgets.Secondary, icons.Folder, locales.BatchAddFolders()).Disabled(!a.canChooseImport()).Clicked() {
 				a.chooseImport(true)
 			}
 		}
-		if widgets.Button(c, widgets.Primary, icons.Plus, locales.BatchAddFiles()).Clicked() {
+		if widgets.Button(c, widgets.Primary, icons.Plus, locales.BatchAddFiles()).Disabled(!a.canChooseImport()).Clicked() {
 			a.chooseBooks()
 		}
 	})

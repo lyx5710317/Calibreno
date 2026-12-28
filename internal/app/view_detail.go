@@ -22,20 +22,27 @@ import (
 // it on and something is selected to show in it. With nothing selected
 // it is away, not an empty panel.
 func (a *App) detailShown() bool {
-	if !a.detailPanelEnabled() || a.page == pageBatch {
-		return false
-	}
-	if v := a.deviceView(); v != nil {
-		return len(v.selectedIDs()) > 0
-	}
-	if a.page != pageLibrary {
-		return a.gb.selected != nil && a.pluginByID(a.gb.selected.source) != nil
-	}
-	return a.lib != nil && len(a.selectedIDs()) > 0
+	_, show := a.detailSelection()
+	return show
 }
 
-func (a *App) detailPanel(c *ui.Context) {
-	a.detailPanelOf(c, a.page, a.current(), a.selectedIDs())
+func (a *App) detailSelection() ([]int64, bool) {
+	if !a.detailPanelEnabled() || a.page == pageBatch {
+		return nil, false
+	}
+	if a.page == pageDevice {
+		v := a.deviceView()
+		if v == nil {
+			return nil, false
+		}
+		ids := v.selectedIDs()
+		return ids, len(ids) > 0
+	}
+	if a.page != pageLibrary {
+		return nil, a.gb.selected != nil && a.pluginByID(a.gb.selected.source) != nil
+	}
+	ids := a.selectedIDs()
+	return ids, len(ids) > 0
 }
 
 func (a *App) detailPanelEnabled() bool {
@@ -56,7 +63,7 @@ func (a *App) detailToggleButton(c *ui.Context, label string) {
 	}
 }
 
-func (a *App) detailPanelOf(c *ui.Context, pg page, b *calibre.Book, ids []int64) {
+func (a *App) detailPanel(c *ui.Context, ids []int64) {
 	bar := c.TitleBar()
 	ui.Column(c).Width(theme.DetailWidth).Shrink(0).Background(pal().Surface).BorderWidth(0, 0, 0, 1).BorderColor(pal().BorderSubtle).
 		AlignItems(ui.Stretch).Children(func() {
@@ -64,24 +71,15 @@ func (a *App) detailPanelOf(c *ui.Context, pg page, b *calibre.Book, ids []int64
 			// Room for the caption buttons over the panel, to drag by.
 			ui.Box(c).Height(bar.Height).DragWindow()
 		}
-		if v := a.deviceView(); pg == pageDevice && v != nil {
-			a.deviceDetail(c, v)
-			return
-		}
-		if pg != pageLibrary {
-			a.resultDetail(c)
-			return
-		}
 		switch {
+		case a.page == pageDevice:
+			a.deviceDetail(c, a.deviceView(), ids)
+		case a.page != pageLibrary:
+			a.resultDetail(c)
 		case len(ids) > 1:
 			a.multiDetail(c, ids)
-		case b != nil:
-			ui.Scroll(c).Grow(1).Padding(theme.Space24).Gap(theme.Space24).AlignItems(ui.Stretch).Children(func() { a.bookDetail(c, b) })
 		default:
-			ui.Column(c).Grow(1).Center().Gap(theme.Space8).Padding(theme.Space32).Children(func() {
-				ui.Icon(c, icons.BookOpen).FontSize(28).TextColor(pal().IconMuted)
-				ui.Text(c, locales.DetailSelectBook()).TextColor(pal().TextTertiary).TextAlign(ui.Center)
-			})
+			ui.Scroll(c).Grow(1).Padding(theme.Space24).Gap(theme.Space24).AlignItems(ui.Stretch).Children(func() { a.bookDetail(c, a.byID[ids[0]]) })
 		}
 	})
 }
@@ -100,7 +98,7 @@ func (a *App) multiDetail(c *ui.Context, ids []int64) {
 		ui.Text(c, locales.DetailBooksSelected(len(ids))).FontWeight(600).FontSize(18)
 		ui.Column(c).Gap(theme.Space8).Width(220).AlignItems(ui.Stretch).Children(func() {
 			a.selectionActions(c, ids)
-			if widgets.Button(c, widgets.Secondary, icons.Download, locales.ExportMenu()).Disabled(a.busy != "").Clicked() {
+			if widgets.Button(c, widgets.Secondary, icons.Download, locales.ExportMenu()).Disabled(!a.libraryReady()).Clicked() {
 				a.openExport(ids)
 			}
 			if widgets.Button(c, widgets.Secondary, icons.Trash, locales.CommonRemoveFromLibrary()).Clicked() {
@@ -136,10 +134,7 @@ func (a *App) bookDetail(c *ui.Context, b *calibre.Book) {
 						a.addFormat(b.ID)
 					}
 					a.conversionMenuItem(m, b, "")
-					a.readingTransferMenu(m, []int64{b.ID})
-					if m.Item(locales.ExportMenu()).Icon(icons.Menu(icons.Download)).Disabled(a.busy != "").Chosen() {
-						a.openExport([]int64{b.ID})
-					}
+					a.bookFileActions(m, []int64{b.ID})
 					a.shareMenu(m, b)
 					if m.Item(locales.CommonShowInFolder()).Icon(icons.Menu(icons.Folder)).Chosen() {
 						a.revealBook(b)
@@ -272,6 +267,14 @@ func (a *App) bookDetail(c *ui.Context, b *calibre.Book) {
 	ui.Column(c).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
 		widgets.Overline(c, locales.DetailOverlineFormats()).Margin(0, 0, theme.Space6, 0)
 		if d == nil {
+			if err := a.detailsReq[b.ID]; err != nil {
+				serviceMessage(c, presentError(err), true)
+				if widgets.ButtonSized(c, widgets.Secondary, icons.Refresh, locales.CommonRetry(), theme.ControlS).Clicked() {
+					delete(a.detailsReq, b.ID)
+				}
+			} else {
+				ui.Spinner(c).Size(14, 14).Label(locales.CommonLoading())
+			}
 			return
 		}
 		if len(d.Files) == 0 {

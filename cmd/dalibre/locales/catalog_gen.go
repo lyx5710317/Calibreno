@@ -2561,16 +2561,6 @@ func (msgs Messages) DialogsRemoveBody() string {
 	return Catalog.Format(msgs.locale, "dialogsRemoveBody", nil)
 }
 
-// DetailSelectBook says "Select a book to see its details"
-// in the language the app shows.
-func DetailSelectBook() string { return In(i18n.Locale()).DetailSelectBook() }
-
-// DetailSelectBook says "Select a book to see its details"
-// in the language of msgs.
-func (msgs Messages) DetailSelectBook() string {
-	return Catalog.Format(msgs.locale, "detailSelectBook", nil)
-}
-
 // DetailBooksSelected says "{count, plural, one {# book selected} other {# books selected}}"
 // in the language the app shows.
 func DetailBooksSelected(count int) string { return In(i18n.Locale()).DetailBooksSelected(count) }
@@ -15177,16 +15167,6 @@ func (msgs Messages) ReadingEndpoint() string {
 	return Catalog.Format(msgs.locale, "readingEndpoint", nil)
 }
 
-// ReadingModel says "Model"
-// in the language the app shows.
-func ReadingModel() string { return In(i18n.Locale()).ReadingModel() }
-
-// ReadingModel says "Model"
-// in the language of msgs.
-func (msgs Messages) ReadingModel() string {
-	return Catalog.Format(msgs.locale, "readingModel", nil)
-}
-
 // ReadingAppPassword says "App password"
 // in the language the app shows.
 func ReadingAppPassword() string { return In(i18n.Locale()).ReadingAppPassword() }
@@ -17087,14 +17067,24 @@ func (msgs Messages) ReadingClosePanel() string {
 	return Catalog.Format(msgs.locale, "readingClosePanel", nil)
 }
 
-// ReadingOperation says "Task"
+// ReadingSyncNotReady says "Wait for the book to open before syncing. If it won't open, reopen it."
 // in the language the app shows.
-func ReadingOperation() string { return In(i18n.Locale()).ReadingOperation() }
+func ReadingSyncNotReady() string { return In(i18n.Locale()).ReadingSyncNotReady() }
 
-// ReadingOperation says "Task"
+// ReadingSyncNotReady says "Wait for the book to open before syncing. If it won't open, reopen it."
 // in the language of msgs.
-func (msgs Messages) ReadingOperation() string {
-	return Catalog.Format(msgs.locale, "readingOperation", nil)
+func (msgs Messages) ReadingSyncNotReady() string {
+	return Catalog.Format(msgs.locale, "readingSyncNotReady", nil)
+}
+
+// ReadingSyncStopped says "Sync stopped. Sync again to compare positions."
+// in the language the app shows.
+func ReadingSyncStopped() string { return In(i18n.Locale()).ReadingSyncStopped() }
+
+// ReadingSyncStopped says "Sync stopped. Sync again to compare positions."
+// in the language of msgs.
+func (msgs Messages) ReadingSyncStopped() string {
+	return Catalog.Format(msgs.locale, "readingSyncStopped", nil)
 }
 
 // ReadingSection says "Book section"

@@ -162,7 +162,7 @@ func (a *App) emailSecuritySelect(c *ui.Context) {
 func (a *App) emailMenuItems(m *ui.Menu, ids []int64) bool {
 	ks := a.emailKindles()
 	for _, k := range ks {
-		if m.Item(locales.EmailTo(kindleName(*k))).Disabled(a.busy != "" || a.loading).Chosen() {
+		if m.Item(locales.EmailTo(kindleName(*k))).Disabled(!a.libraryReady()).Chosen() {
 			a.emailBooks(*k, ids)
 		}
 	}

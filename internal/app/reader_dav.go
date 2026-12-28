@@ -61,17 +61,32 @@ const (
 	syncRemote
 )
 
+func (r *bookReader) syncUnavailable() string {
+	if r.session == nil || r.evaluate == nil || r.state.Status != readerReady || r.closed || r.closing {
+		return locales.ReadingSyncNotReady()
+	}
+	if r.book == nil || r.book.UUID == "" {
+		return locales.ReadingNoBookID()
+	}
+	return ""
+}
+
+func (r *bookReader) stopSync() {
+	r.stopTool()
+	r.tools.message, r.tools.bad = locales.ReadingSyncStopped(), false
+}
+
 func (r *bookReader) syncPosition(choice syncChoice) {
 	t := &r.tools
-	if t.cancel != nil || t.panel != sectionDAV || r.session == nil || r.evaluate == nil {
+	if t.cancel != nil || t.panel != sectionDAV {
+		return
+	}
+	if message := r.syncUnavailable(); message != "" {
+		t.message, t.bad = message, true
 		return
 	}
 	access := r.a.access(sectionDAV)
 	if !access.config.Enabled || choice != syncCompare && t.plan == nil {
-		return
-	}
-	if r.book.UUID == "" {
-		t.message, t.bad = locales.ReadingNoBookID(), true
 		return
 	}
 	ep, err := readingservice.New(access.config.Endpoint, access.config.Local)

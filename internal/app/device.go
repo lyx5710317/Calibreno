@@ -242,15 +242,10 @@ func (a *App) sendToDevice(dev *smartdevice.Device, ids []int64) {
 
 func (a *App) sendToDeviceAttempt(dev *smartdevice.Device, ids []int64, previous string) {
 	st, lib := a.device, a.lib
-	if dev == nil || a.connectedDevice() != dev || lib == nil || st.sending > 0 || a.busy != "" || a.loading {
+	if dev == nil || a.connectedDevice() != dev || !a.libraryReady() || st.sending > 0 {
 		return
 	}
-	var books []*calibre.Book
-	for _, id := range ids {
-		if b := a.byID[id]; b != nil {
-			books = append(books, b)
-		}
-	}
+	books := a.booksForAction(ids)
 	if len(books) == 0 {
 		return
 	}

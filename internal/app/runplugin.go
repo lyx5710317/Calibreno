@@ -27,8 +27,8 @@ import (
 const maxMenuActions = 2
 
 // pluginActions adds the file type plugins' actions to the book menu, to
-// run on books ids, and reports whether there were any.
-func (a *App) pluginActions(m *ui.Menu, ids []int64) bool {
+// run on books ids.
+func (a *App) pluginActions(m *ui.Menu, ids []int64) {
 	ps := a.fileTypePlugins()
 	results, others := a.bookActions()
 	// What the plugin whose results show does with them comes first.
@@ -52,7 +52,6 @@ func (a *App) pluginActions(m *ui.Menu, ids []int64) bool {
 	default:
 		m.Submenu(locales.BooksMenuPlugins(), add).Icon(icons.Menu(icons.Puzzle))
 	}
-	return len(results)+len(ps)+len(others) > 0
 }
 
 // actionItem is a plugin's action in a menu, to run on books ids: greyed
@@ -107,14 +106,12 @@ type runOutcome struct {
 // after the other, and writes what it makes into the library.
 func (a *App) runPlugin(p *plugin.Plugin, ids []int64) {
 	lib := a.lib
-	if lib == nil || a.busy != "" {
+	if !a.libraryReady() {
 		return
 	}
-	var books []*calibre.Book
-	for _, id := range ids {
-		if b := a.byID[id]; b != nil {
-			books = append(books, b)
-		}
+	books := a.booksForAction(ids)
+	if len(books) == 0 {
+		return
 	}
 	title := pluginDisplayActionTitle(p.Manifest)
 	a.busy, a.busyDone, a.busyTotal = title, 0, len(books)

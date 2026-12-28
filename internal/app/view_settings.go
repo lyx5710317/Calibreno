@@ -101,6 +101,9 @@ func (a *App) openSettings(s settingsSection) {
 	if a.section.group() == sectionAI && s.group() != sectionAI {
 		a.clearAIInputs()
 	}
+	if a.section == sectionDAV && s != sectionDAV {
+		a.clearDAVInputs()
+	}
 	a.settingsOpen, a.section = true, s
 	if s == sectionAIMemory {
 		a.reloadAIMemory()
@@ -164,15 +167,24 @@ func (a *App) settingsDialog(c *ui.Context) {
 		}
 	})
 	if !a.settingsOpen {
-		a.diagnostics.stop()
-		a.clearAIInputs()
-		a.readers.ai.cancelEdit()
-		if !a.connection(sectionDAV).Enabled {
-			a.readers.dav.resetTest()
-			a.readers.dav.password = ""
-		}
+		a.closeSettings()
 	}
 	a.catalogSheet(c)
+}
+
+func (a *App) closeSettings() {
+	a.settingsOpen = false
+	a.diagnostics.stop()
+	a.clearAIInputs()
+	a.readers.ai.cancelEdit()
+	a.clearDAVInputs()
+}
+
+func (a *App) clearDAVInputs() {
+	if !a.connection(sectionDAV).Enabled {
+		a.readers.dav.resetTest()
+		a.readers.dav.password = ""
+	}
 }
 
 func (a *App) clearAIInputs() {

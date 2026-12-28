@@ -199,11 +199,15 @@ func (u *appUpdateState) progressText() string {
 	return locales.AppUpdatesProgress(mb(u.done), mb(u.total))
 }
 
+func (u *appUpdateState) dialogVisible() bool {
+	return u.dialog && u.release != nil && u.status >= auAvailable
+}
+
 // appUpdateDialog offers a version that a background check found.
 func (a *App) appUpdateDialog(c *ui.Context) {
 	u := &a.au
 	r := u.release
-	if !u.dialog || r == nil || u.status < auAvailable {
+	if !u.dialogVisible() {
 		return
 	}
 	open := true

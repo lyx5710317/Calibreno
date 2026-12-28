@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -81,8 +80,8 @@ func (a *App) deviceSwitcherItems(m *ui.Menu) {
 func (a *App) deviceNav(c *ui.Context, v *deviceView) {
 	ui.Column(c).Gap(theme.Space2).AlignItems(ui.Stretch).Children(func() {
 		a.navItem(c, "device:all", icons.Library, locales.MainNavAllBooks(), v.counts.All, v.query.Filter.Kind == catalog.NoFilter, nil, func() {
-			v.query.Filter, v.curID = catalog.Filter{}, 0
-			v.chosen.Clear()
+			v.query.Filter = catalog.Filter{}
+			v.clearSelection()
 		})
 	})
 	if len(v.counts.Formats) == 0 {
@@ -112,8 +111,8 @@ func (a *App) deviceNav(c *ui.Context, v *deviceView) {
 			fg := pal().Format(value).FG
 			f := catalog.Filter{Kind: catalog.ByFormat, Value: value}
 			a.navItem(c, key+":"+value, icons.File, value, it.N, v.query.Filter == f, &fg, func() {
-				v.query.Filter, v.curID = f, 0
-				v.chosen.Clear()
+				v.query.Filter = f
+				v.clearSelection()
 			})
 		}
 	})
@@ -140,7 +139,7 @@ func (a *App) deviceToolbar(c *ui.Context, v *deviceView) {
 			ui.Text(c, title).FontWeight(600).FontSize(22).LetterSpacing(-0.4).SingleLine().Shrink(1)
 			ui.Text(c, groupDigits(len(v.visible()))).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
 		})
-		a.queryControls(c, &v.query, func() {}, func() { v.curID = 0 })
+		a.queryControls(c, &v.query, func() {}, v.clearSelection)
 		a.detailToggleButton(c, locales.MainDetailsTooltip())
 		ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
 		busy := a.dev.busy != "" || a.busy != ""
@@ -174,6 +173,7 @@ func (a *App) deviceShelf(v *deviceView) shelf {
 func (a *App) deviceContent(c *ui.Context, v *deviceView) {
 	shown := v.visible()
 	if len(shown) == 0 {
+		v.clearSelection()
 		ui.Column(c).Grow(1).Center().Gap(theme.Space12).Padding(theme.Space48).Children(func() {
 			ui.Box(c).Size(56, 56).Radius(theme.RadiusFull).Background(pal().Subtle).Center().Children(func() {
 				ui.Icon(c, icons.Tablet).FontSize(24).TextColor(pal().IconMuted)
@@ -191,7 +191,7 @@ func (a *App) deviceContent(c *ui.Context, v *deviceView) {
 		return
 	}
 	// The row the grid or list moved to is the book the detail shows.
-	v.cur = slices.IndexFunc(shown, func(b *calibre.Book) bool { return b.ID == v.curID })
+	v.cur, v.curID = visibleCursor(shown, v.cur, v.curID)
 	a.bookView(c, a.deviceShelf(v), shown)
 	if v.cur >= 0 && v.cur < len(shown) {
 		v.curID = shown[v.cur].ID
@@ -301,8 +301,7 @@ func (a *App) deviceDialogs(c *ui.Context) {
 	}
 	if ui.AlertDialog(c, &r.open, title, note, locales.CommonCancel(), locales.CommonRemove()) == 1 {
 		if v := a.dev.view; v != nil && v.dev == r.dev {
-			v.chosen.Clear()
-			v.curID = 0
+			v.clearSelection()
 		}
 		a.removeFromReader(r.dev, r.lpaths)
 	}
@@ -310,9 +309,8 @@ func (a *App) deviceDialogs(c *ui.Context) {
 
 // deviceDetail is the detail panel of a reader's page: the book chosen,
 // or the books chosen.
-func (a *App) deviceDetail(c *ui.Context, v *deviceView) {
-	ids := v.selectedIDs()
-	busy := a.dev.busy != "" || a.busy != ""
+func (a *App) deviceDetail(c *ui.Context, v *deviceView, ids []int64) {
+	busy := !a.usbReady()
 	if len(ids) > 1 {
 		ui.Column(c).Grow(1).Center().Gap(theme.Space16).Padding(theme.Space32).Children(func() {
 			ui.Box(c).Size(140, 120).Children(func() {
@@ -344,7 +342,7 @@ func (a *App) deviceDetail(c *ui.Context, v *deviceView) {
 		})
 		return
 	}
-	b := v.current()
+	b := v.byID[ids[0]]
 	if b == nil {
 		return
 	}
@@ -458,22 +456,19 @@ func (a *App) deviceDetail(c *ui.Context, v *deviceView) {
 
 // readerMenuItems keeps removal and other USB reader drivers' sends in
 // the library menu. Kindle sends are in the Transfer submenu.
-func (a *App) readerMenuItems(m *ui.Menu, ids []int64) bool {
-	busy := a.dev != nil && a.dev.busy != "" || a.busy != ""
-	added := false
+func (a *App) readerMenuItems(m *ui.Menu, ids []int64) {
+	busy := !a.usbReady()
 	for _, d := range a.devices() {
 		info := d.Info()
 		if info.ReadOnly {
 			continue
 		}
 		if info.Kind != "kindle" {
-			added = true
 			if m.Item(locales.WirelessSendTo(info.Name)).Icon(icons.Menu(icons.Tablet)).Disabled(busy).Chosen() {
 				a.sendToReader(d, ids)
 			}
 		}
 		if on := a.readerBooksOf(d, ids); device.CanRemove(d, on) {
-			added = true
 			if m.Item(locales.WirelessRemoveFrom(info.Name)).Icon(icons.Menu(icons.Trash)).Disabled(busy).Chosen() {
 				title := ""
 				if b := a.byID[ids[0]]; len(ids) == 1 && b != nil {
@@ -483,7 +478,6 @@ func (a *App) readerMenuItems(m *ui.Menu, ids []int64) bool {
 			}
 		}
 	}
-	return added
 }
 
 // deviceDropOverlay says where dropped files go on a reader's page.

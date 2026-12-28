@@ -57,7 +57,6 @@
   "dialogsRemoveBooksTitle": "{count, plural, other {# 冊}}を削除しますか？",
   "dialogsRemoveBookTitle": "「{title}」を削除しますか？",
   "dialogsRemoveBody": "本のファイルはゴミ箱に移動され、calibre ライブラリから削除されます。",
-  "detailSelectBook": "詳細を見る本を選択",
   "detailBooksSelected": "{count, plural, other {# 冊を選択中}}",
   "detailMore": "その他",
   "detailMenuEditMetadata": "メタデータを編集…",

@@ -1,6 +1,33 @@
 # Calibreno 功能合并与设置关系
 
-2026-12-18，桌面版 0.8.8。以下记录桌面端当前入口、共享的数据和授权边界。旧版用户无需清空设置。
+桌面版 0.9.0 开发记录。以下记录桌面端当前入口、共享的数据和授权边界。旧版用户无需清空设置。
+
+## 第 03 阶段，页面与操作检查
+
+沿用 [Calibreno 设计文件](https://www.figma.com/design/0trjwCnFvsrLybQSvRATvd/calibreno?node-id=2-7) 和现有控件。本轮检查了书库、待整理、获取书籍、OPDS 书目、设备五个主视图，以及欢迎页、阅读器、设置和任务弹窗。保留八个设置分组，未添加新页面。AI 阅读助手与 PDF 识别继续在「AI 服务」中共用连接，两个标签各自选择模型。
+
+| 操作 | 用户可见的变化 | 维护位置 |
+| --- | --- | --- |
+| 快捷键与拖入文件 | 导出、插件管理、工具安装、版本更新等弹窗打开时，后台书库不响应快捷键和文件拖入。关闭弹窗后恢复。导入及本地转换在任务忙碌时禁用文件选择 | [窗口入口](../internal/app/view.go) 和 [弹窗列表](../internal/app/view_dialogs.go) 需要同步维护 |
+| 筛选与编辑 | 书库和设备操作只使用当前可见的选择。书库多选缩减到一本时，详情、编辑快捷键和删除目标保持一致。待整理切换元数据筛选条件后清空勾选 | [书库选择](../internal/app/app.go)、[设备选择](../internal/app/devices.go)、[批次筛选](../internal/app/view_batch_metadata.go) |
+| 传书、导出与插件 | 书库右键与详情菜单共用传书、导出和已启用的 WebDAV 备份入口。USB、无线、邮件、BOOX、导出和插件执行前按原顺序去重，找不到目标时停止并提示 | [书籍菜单](../internal/app/view_books.go) 和 [传书菜单](../internal/app/view_transfer_menu.go) |
+| 导出和转换 | 重新打开相同书目的导出窗口时，迟到的预览和文件夹选择不会覆盖当前输入。切库时关闭旧库导出和转换预览，保留独立本地文件转换。提交书库转换前复核书籍 UUID | [导出](../internal/app/export.go)、[转换](../internal/app/conversion.go) 和 [转换任务](../internal/app/conversion_history.go) |
+| 详情加载 | 格式列表、缺 ISBN 和缺简介筛选区分读取中、读取失败和空结果。读取失败可就地重试，切换书库后丢弃旧响应 | [详情栏](../internal/app/view_detail.go) 和 [批次元数据](../internal/app/view_batch_metadata.go) |
+| WebDAV | 离开未启用的连接设置时取消测试并清除密码草稿，已启用的会话继续有效。阅读器未就绪或书籍缺少稳定标识时显示原因。停止同步后可重新比较位置。备份需要选中本地书，恢复不要求选书 | [设置](../internal/app/view_settings.go)、[进度同步](../internal/app/reader_dav.go) 和 [书籍备份](../internal/app/cloud_backup.go) |
+
+### 清理依据
+
+以 Windows x64 桌面程序为入口运行 Go 可达性分析，再检查其他入口、测试、按平台编译的文件和动态文案引用。未发现需要整页删除的主视图。移除无选择时已经不会显示的空详情分支、无引用的图标、无效的菜单分隔判断和三条旧文案。保留书籍分类及 OPDS 使用的消息方法，也保留插件工具和 SDK 入口。静态分析无法证明每个控件在所有环境都可用。
+
+### 回归路径
+
+[操作回归测试](../internal/app/navigation_guard_test.go) 使用临时书库、模拟按键和可控制完成顺序的后台任务。修改弹窗、菜单或选择状态后，重点检查以下路径。
+
+1. 打开导出窗口，按编辑、删除、设置快捷键并拖入文件。确认后台书库未变化。关闭后再打开设置。
+2. 搜索到零本书，再把多选缩减至一本。核对书库和设备的选择，确认详情与快捷键指向同一本书。
+3. 连续打开两次相同书目的导出窗口，先完成后一次读取。确认迟到的结果不重置勾选。切库时检查预览取消和本地转换保留。
+4. 模拟详情加载失败，在书籍详情和待整理中重试。模拟阅读器尚未就绪、缺少标识和主动停止同步，检查提示及迟到结果。
+5. 用本机 WebDAV 服务复测进度冲突、备份和恢复。用打包后的转换组件复测桌面和 MCP 的书库转换、PDF 预览与续转。
 
 ## AI 服务
 
@@ -72,13 +99,26 @@
 - [体检测试](../internal/app/library_health_test.go) 验证复用报告时没有发起第二次扫描，过期报告不能进入副本处理，疑似重复项不会成为清理候选。
 
 ```powershell
-go test -count=1 ./internal/app -run 'TestGetBooks|TestOPDS|TestPlatformShortcut|TestCloud|TestShared|TestReading|TestPDFAI|TestAI|TestLibraryHealth|TestLibraryDuplicate|TestDiagnostics'
-go test -count=1 ./cmd/... ./internal/... ./plugins/... ./sdk/... ./docs/...
-go vet ./cmd/... ./internal/... ./plugins/... ./sdk/... ./docs/...
-go tool mygo vet ./cmd/dalibre
+go test -count=1 ./internal/app -run 'Test(LibraryShortcuts|ModalGuards|LibraryAndDevice|ActionBooks|Export|SwitchLibrary|ConversionRejects|Detail|BatchDetails|WebDAVSettings|ReaderSync|ReadingDav|CloudBackup)'
+go test -count=1 -timeout 12m ./...
+go vet ./...
+go tool mygo vet ./...
 go tool mygo i18n check ./cmd/dalibre
-node --test internal/readerengine/reader-wheel.test.mjs internal/readerengine/reader-passage.test.mjs internal/readerengine/reader-sync.test.mjs conversion-runtime/test/pdf-runtime.test.js
+go build -o ./build/dalibre-plugin.exe ./cmd/dalibre-plugin
+$env:DALIBRE_PLUGIN = (Resolve-Path ./build/dalibre-plugin.exe).Path
+$cases = @(git ls-files 'internal/readerengine/*.test.mjs' 'conversion-runtime/test/*.test.js' 'marketplace/*.test.js' 'marketplace/*.test.mjs')
+node --test $cases
 ```
+
+### 0.9.0 第 03 阶段 Windows x64 验证记录
+
+- 全量 Go 测试和子测试通过 798 项。另行配置临时书库、测试卷、本机 WsgiDAV、拼音插件、Kindle 格式转换组件和预览包转换运行时后，补测通过 10 项，合计 808 项。未执行的 5 项依赖 Kindle 真机、系统分享菜单或 POSIX 脚本。
+- Node 测试通过 43 项，其中阅读器 23 项、PDF 2 项、插件市场 18 项。Go vet、MyGo vet 和多语言校验通过。部分语言存在缺失翻译，沿用语言回退。
+- 生成 Windows x64 预览版，使用程序将临时中文 TXT 转换为 EPUB，解包检查容器、书籍格式标识和正文。未以个人书库或外部 WebDAV 账号进行写入测试。
+
+### 第 04 阶段计划
+
+使用相同的样本书库和构建配置，记录冷启动、搜索筛选、连续滚动和多选操作的耗时与内存占用。优先复查每帧重复计算的选中列表、封面加载队列、批次详情查询，以及阅读器打开和关闭后仍持有的资源。依据测量结果安排优化，每次调整后复测对应操作及以上回归路径。
 
 ### 0.8.8 在 Windows x64 上的验证记录
 

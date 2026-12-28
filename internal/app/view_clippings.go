@@ -276,7 +276,8 @@ func (a *App) clipsDialog(c *ui.Context) {
 		}
 		if !d.busy && len(d.links) > 0 && a.byID[d.links[d.index]] != nil {
 			widgets.Button(c, widgets.Secondary, icons.Library, locales.DeviceShowInLibrary()).OnClick(func() {
-				a.settingsOpen, d.open = false, false
+				a.closeSettings()
+				d.open = false
 				a.showInLibrary(d.links[d.index])
 			})
 		}

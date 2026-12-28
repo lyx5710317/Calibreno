@@ -57,7 +57,6 @@
   "dialogsRemoveBooksTitle": "{count, plural, one {# Buch} other {# Bücher}} entfernen?",
   "dialogsRemoveBookTitle": "„{title}“ entfernen?",
   "dialogsRemoveBody": "Die Dateien des Buchs werden in den Papierkorb verschoben, und es wird aus der calibre-Bibliothek entfernt.",
-  "detailSelectBook": "Wählen Sie ein Buch, um die Details anzuzeigen",
   "detailBooksSelected": "{count, plural, one {# Buch ausgewählt} other {# Bücher ausgewählt}}",
   "detailMore": "Mehr",
   "detailMenuEditMetadata": "Metadaten bearbeiten…",

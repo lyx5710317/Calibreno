@@ -125,7 +125,7 @@ func (a *App) checkWeRead() {
 }
 
 func (a *App) prepareWeRead(b *calibre.Book) {
-	if a.lib == nil || b == nil || a.busy != "" || a.loading || a.weRead.busy {
+	if !a.libraryReady() || b == nil || a.weRead.busy {
 		return
 	}
 	request := weReadRequest{Title: b.Title, lib: a.lib, id: b.ID, uuid: b.UUID}

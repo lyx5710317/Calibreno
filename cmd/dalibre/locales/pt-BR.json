@@ -57,7 +57,6 @@
   "dialogsRemoveBooksTitle": "Remover {count, plural, one {# livro} many {# livros} other {# livros}}?",
   "dialogsRemoveBookTitle": "Remover “{title}”?",
   "dialogsRemoveBody": "Os arquivos do livro vão para a Lixeira e ele é removido da biblioteca calibre.",
-  "detailSelectBook": "Selecione um livro para ver os detalhes",
   "detailBooksSelected": "{count, plural, one {# livro selecionado} many {# livros selecionados} other {# livros selecionados}}",
   "detailMore": "Mais",
   "detailMenuEditMetadata": "Editar metadados…",

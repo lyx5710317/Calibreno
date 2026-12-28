@@ -281,7 +281,6 @@
   },
   "dialogsRemoveBookTitle": "Remove “{title}”?",
   "dialogsRemoveBody": "The selected books and their files will move to the library recycle bin. You can restore them there.",
-  "detailSelectBook": "Select a book to see its details",
   "detailBooksSelected": "{count, plural, one {# book selected} other {# books selected}}",
   "@detailBooksSelected": {
     "placeholders": {
@@ -1839,7 +1838,6 @@
   "readingAiHint": "Use an OpenAI-compatible API, optionally shared with PDF recognition. Review passages, questions and context before sending.",
   "readingDavHint": "Manually sync reading positions or back up selected books. Notes stay on this device.",
   "readingEndpoint": "Service URL",
-  "readingModel": "Model",
   "readingAppPassword": "App password",
   "readingSpace": "Sync space",
   "readingSpaceHint": "Use the same space on both devices. Reading positions require matching book UUIDs and files.",
@@ -2030,7 +2028,8 @@
   "readingSyncInfo": "Only the book identifier, file fingerprint and reading position are synced.",
   "readingNoBookID": "This book has no stable ID for syncing.",
   "readingClosePanel": "Close panel",
-  "readingOperation": "Task",
+  "readingSyncNotReady": "Wait for the book to open before syncing. If it won't open, reopen it.",
+  "readingSyncStopped": "Sync stopped. Sync again to compare positions.",
   "readingSection": "Book section",
   "readingJumpFailed": "The position was saved but the jump failed. Reopen the book.",
   "cloudBackup": "Back up selected books",

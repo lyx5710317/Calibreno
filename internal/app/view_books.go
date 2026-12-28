@@ -577,23 +577,16 @@ func (a *App) bookMenu(b *calibre.Book) func(m *ui.Menu) {
 			}
 			a.conversionMenuItem(m, b, "")
 		}
-		// The separator only parts Remove from what is above it: a
-		// selection may have nothing there.
-		above := !many
-		if a.pluginActions(m, ids) {
-			above = true
-		}
+		a.pluginActions(m, ids)
 		if dev := a.connectedDevice(); dev != nil {
 			info := dev.Info()
 			if !isKOReader(info.App) {
-				above = true
 				if m.Item(locales.WirelessSendTo(info.Name)).Icon(icons.Menu(icons.Wifi)).
-					Disabled(a.device.sending > 0 || a.busy != "" || a.loading).Chosen() {
+					Disabled(a.device.sending > 0 || !a.libraryReady()).Chosen() {
 					a.sendToDevice(dev, ids)
 				}
 			}
 			if on := a.onDevice(ids); len(on) > 0 {
-				above = true
 				item := m.Item(locales.WirelessRemoveFrom(info.Name)).Icon(icons.Menu(icons.Trash))
 				if a.device.sending > 0 {
 					item.Disabled(true)
@@ -603,17 +596,8 @@ func (a *App) bookMenu(b *calibre.Book) func(m *ui.Menu) {
 				}
 			}
 		}
-		if a.readerMenuItems(m, ids) {
-			above = true
-		}
-		a.readingTransferMenu(m, ids)
-		if m.Item(locales.ExportMenu()).Icon(icons.Menu(icons.Download)).Disabled(a.busy != "").Chosen() {
-			a.openExport(ids)
-		}
-		if a.connection(sectionDAV).Enabled && m.Item(locales.CloudBackup()).Icon(icons.Menu(icons.Upload)).Disabled(a.busy != "" || a.loading).Chosen() {
-			a.openCloud(ids, false)
-		}
-		above = true
+		a.readerMenuItems(m, ids)
+		a.bookFileActions(m, ids)
 		if !many {
 			a.shareMenu(m, b)
 			if m.Item(locales.CommonShowInFolder()).Icon(icons.Menu(icons.Folder)).Chosen() {
@@ -623,9 +607,7 @@ func (a *App) bookMenu(b *calibre.Book) func(m *ui.Menu) {
 				a.copyLink(b)
 			}
 		}
-		if above {
-			m.Separator()
-		}
+		m.Separator()
 		del := locales.CommonRemoveFromLibrary()
 		if many {
 			del = locales.BooksMenuRemoveMany(len(ids))
@@ -633,6 +615,17 @@ func (a *App) bookMenu(b *calibre.Book) func(m *ui.Menu) {
 		if m.Item(del).Icon(icons.Menu(icons.Trash)).Danger().Trailing("Del").Chosen() {
 			a.askDelete(ids)
 		}
+	}
+}
+
+// The context menu and detail panel operate on the same book files.
+func (a *App) bookFileActions(m *ui.Menu, ids []int64) {
+	a.readingTransferMenu(m, ids)
+	if m.Item(locales.ExportMenu()).Icon(icons.Menu(icons.Download)).Disabled(!a.libraryReady()).Chosen() {
+		a.openExport(ids)
+	}
+	if a.connection(sectionDAV).Enabled && m.Item(locales.CloudBackup()).Icon(icons.Menu(icons.Upload)).Disabled(!a.canOpenCloud(ids, false)).Chosen() {
+		a.openCloud(ids, false)
 	}
 }
 

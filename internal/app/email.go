@@ -174,15 +174,10 @@ func (a *App) emailBooks(k settings.Kindle, ids []int64) {
 
 func (a *App) emailBooksAttempt(k settings.Kindle, ids []int64, previous string) {
 	lib := a.lib
-	if lib == nil || a.busy != "" || a.loading {
+	if !a.libraryReady() {
 		return
 	}
-	var books []*calibre.Book
-	for _, id := range ids {
-		if b := a.byID[id]; b != nil {
-			books = append(books, b)
-		}
-	}
+	books := a.booksForAction(ids)
 	if len(books) == 0 {
 		return
 	}

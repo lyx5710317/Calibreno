@@ -48,14 +48,15 @@ func (a *App) view(c *ui.Context) {
 		a.page = pageLibrary // the reader went
 	}
 	root := ui.Row(c).Fill().AlignItems(ui.Stretch).Background(pal().BgApp).TextColor(pal().Text)
-	if files := root.DroppedFiles(); files != nil {
+	acceptDrop := !a.anyDialog() && !a.loading && (dv == nil || a.usbReady())
+	if files := root.DroppedFiles(); files != nil && acceptDrop {
 		if dv != nil {
 			a.sendFilesToReader(dv.dev, files)
 		} else {
 			a.importFiles(files)
 		}
 	}
-	dragOver := root.FileDragOver()
+	dragOver := root.FileDragOver() && acceptDrop
 	root.Children(func() {
 		a.sidebar(c)
 		// The toolbar heads the middle column only; the detail panel runs
@@ -90,8 +91,8 @@ func (a *App) view(c *ui.Context) {
 				}
 			})
 		})
-		if a.detailShown() {
-			a.detailPanel(c)
+		if ids, show := a.detailSelection(); show {
+			a.detailPanel(c, ids)
 		}
 		if dragOver && (dv == nil || !dv.info.ReadOnly) {
 			if dv := a.deviceView(); dv != nil {
@@ -107,13 +108,16 @@ func (a *App) view(c *ui.Context) {
 func (a *App) shortcuts(c *ui.Context) {
 	// Don't let a focused modal trigger a library shortcut, including an
 	// import or a second settings dialog while choosing a remote snapshot.
-	if a.cloud != nil || a.clips != nil {
+	if a.anyDialog() {
 		return
 	}
 	c.OnWindowShortcut(ui.Cmd, ui.KeyO, func() {
+		if a.anyDialog() || a.loading {
+			return
+		}
 		if a.lib != nil {
 			a.chooseBooks()
-		} else if !a.anyDialog() {
+		} else {
 			a.chooseLibrary()
 		}
 	})
@@ -122,8 +126,12 @@ func (a *App) shortcuts(c *ui.Context) {
 			a.openCreateSheet()
 		}
 	})
-	c.OnWindowShortcut(ui.Cmd, ui.KeyComma, func() { a.openSettings(a.section) })
-	if a.anyDialog() || a.lib == nil {
+	c.OnWindowShortcut(ui.Cmd, ui.KeyComma, func() {
+		if !a.anyDialog() {
+			a.openSettings(a.section)
+		}
+	})
+	if a.lib == nil || a.loading {
 		return
 	}
 	focus := func() {
@@ -166,8 +174,12 @@ func (a *App) shortcuts(c *ui.Context) {
 }
 
 func (a *App) anyDialog() bool {
-	return a.batchRecovery.open || a.healthOpen || a.editOpen || a.deleteOpen || a.welcome.notLib.open || a.welcome.create.open || a.settingsOpen || a.errorDetailsOpen || a.consent != nil ||
-		a.bin.open || a.reviewCopies.open || a.backups != nil || a.clips != nil || a.cloud != nil || a.act.form != nil || a.act.review != nil || a.dev != nil && a.dev.remove.open ||
+	return a.editOpen || a.deleteOpen || a.dev != nil && a.dev.remove.open ||
+		a.settingsOpen || a.backups != nil || a.clips != nil || a.bin.open || a.reviewCopies.open ||
+		a.pluginsOpen || a.consent != nil || a.tl.dialogJob() != nil ||
+		a.welcome.notLib.open || a.welcome.create.open || a.au.dialogVisible() ||
+		a.act.form != nil || a.act.review != nil || a.ex != nil && a.ex.open || a.cloud != nil ||
+		a.healthOpen || a.batchRecovery.open || a.errorDetailsOpen ||
 		a.conversion != nil && (a.conversion.form.open || a.conversion.pdf.open)
 }
 
@@ -305,7 +317,7 @@ func (a *App) navItem(c *ui.Context, key string, icon *ui.SVG, label string, cou
 	if a.act.results != nil && a.page == pageLibrary && !strings.HasPrefix(key, "tool:") {
 		selected = false // an action's results show instead of the shelf
 	}
-	row := ui.ButtonBase(c.Key(key)).Height(30).Radius(theme.RadiusSM).Padding(0, theme.Space8).Gap(theme.Space8).AlignItems(ui.Center).Label(label)
+	row := ui.ButtonBase(c.Key(key)).Height(30).Radius(theme.RadiusSM).Padding(0, theme.Space8).Gap(theme.Space8).AlignItems(ui.Center).Label(label).Disabled(onClick == nil)
 	fg := pal().Icon
 	switch {
 	case selected:
@@ -563,7 +575,7 @@ func (a *App) toolbar(c *ui.Context) {
 		if compact {
 			label = ""
 		}
-		add := widgets.Button(c, widgets.Primary, icons.Plus, label).Label(locales.CommonAddBooks()).Tooltip(locales.MainAddBooksTooltip()).Disabled(a.busy != "")
+		add := widgets.Button(c, widgets.Primary, icons.Plus, label).Label(locales.CommonAddBooks()).Tooltip(locales.MainAddBooksTooltip()).Disabled(!a.canChooseImport())
 		if compact {
 			add.Width(theme.ControlM).Padding(0)
 		}
@@ -689,11 +701,11 @@ func (a *App) mainContent(c *ui.Context) {
 	}
 	a.filterBar(c)
 	shown := a.visible()
+	a.syncCur(shown)
 	if len(shown) == 0 {
 		a.emptyState(c)
 		return
 	}
-	a.syncCur(shown)
 	a.bookView(c, a.libraryShelf(), shown)
 	a.adoptCur()
 }
@@ -755,7 +767,7 @@ func (a *App) emptyState(c *ui.Context) {
 		if len(a.books) == 0 {
 			ui.Text(c, locales.MainEmptyTitle()).FontWeight(600).FontSize(18)
 			ui.Text(c, locales.MainEmptyHint()).TextColor(pal().TextSecondary)
-			if widgets.Button(c, widgets.Primary, icons.Plus, locales.CommonAddBooks()).Margin(theme.Space8, 0, 0, 0).Clicked() {
+			if widgets.Button(c, widgets.Primary, icons.Plus, locales.CommonAddBooks()).Disabled(!a.canChooseImport()).Margin(theme.Space8, 0, 0, 0).Clicked() {
 				a.chooseBooks()
 			}
 			return
@@ -764,7 +776,7 @@ func (a *App) emptyState(c *ui.Context) {
 		ui.Text(c, locales.MainNoMatchHint()).TextColor(pal().TextSecondary)
 		if widgets.Button(c, widgets.Secondary, nil, locales.MainClearFilters()).Margin(theme.Space8, 0, 0, 0).Clicked() {
 			shelf := catalog.AllBooks
-			if a.query.Search != "" || len(a.query.Facets) > 0 {
+			if a.query.Shelf == catalog.RecentlyAdded && a.counts.Recent > 0 {
 				shelf = a.query.Shelf
 			}
 			a.query.Search = ""

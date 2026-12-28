@@ -289,12 +289,18 @@ func (a *App) retryTool(m *plugin.Manifest, id string) {
 	a.startToolJob(m, id, source)
 }
 
+func (t *toolsState) dialogJob() *toolJob {
+	if t.dialog == "" {
+		return nil
+	}
+	return t.jobs[t.dialog]
+}
+
 // toolInstallDialog shows a package manager installing a tool: its
 // output as it runs, and what it said when it failed.
 func (a *App) toolInstallDialog(c *ui.Context) {
-	key := a.tl.dialog
-	j := a.tl.jobs[key]
-	if key == "" || j == nil {
+	j := a.tl.dialogJob()
+	if j == nil {
 		a.tl.dialog = ""
 		return
 	}

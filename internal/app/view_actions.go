@@ -30,7 +30,11 @@ func (a *App) toolsNav(c *ui.Context) {
 			r != nil && r.duplicates != nil, nil, a.runLibraryDuplicateScan)
 		a.navItem(c, "tool:recycle-bin", icons.Trash, locales.BinTitle(), 0, false, nil, a.openRecycleBin)
 		if a.conversionEnabled() {
-			a.navItem(c, "tool:convert-file", icons.Replace, locales.ConversionLocal(), 0, false, nil, a.chooseLocalConversion)
+			var choose func()
+			if a.canChooseFiles() {
+				choose = a.chooseLocalConversion
+			}
+			a.navItem(c, "tool:convert-file", icons.Replace, locales.ConversionLocal(), 0, false, nil, choose)
 		}
 		for _, t := range tools {
 			showing := r != nil && r.plugin == t.p.Manifest.ID && r.action == t.act.ID
