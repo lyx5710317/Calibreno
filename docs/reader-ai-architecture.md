@@ -136,6 +136,8 @@
 
 **验收记录**　Windows WebView2 本机自测使用两章合成 EPUB。首屏末尾在第 12 段，默认检索只命中跨行内标签的「阿南是渡口的船夫」。同章后面的「令牌」和第二章的「王子」仅在选择全书时命中。两种结果分别返回 1 和 3 条可定位的原文。未使用真实书库或付费模型。[引擎测试](../internal/readerengine/reader-search.test.mjs) 覆盖同段截断、位置缺失、回退、损坏分节、350 次同名命中及 Unicode 边界。[侧栏及模拟服务测试](../internal/app/reader_search_test.go) 检查实际请求、移除来源、无编号提示、独立笔记、离线查找以及窄窗布局。[接口测试](../internal/readingtext/search_test.go) 和[模型协议测试](../internal/readingai/evidence_test.go) 检查参数、取消、材料来源和任务指令。固定版面和纯图片暂不支持。其他系统、复杂 MOBI 及真实模型的结论质量仍需单独验收。
 
+**E 阶段后的实测与调整**　[真实 API 实测](ai-reading-live-0.9.0.md)记录九类任务的表现。[交互与回答质量](ai-reading-interaction-0.9.0.md)记录查书后的重新选材、摘要合并、失败重试、报告排版与本机笔记复用。
+
 ### F 阶段任务与验收
 
 1. **先验证独立构建。** 从同一源码编译完整版和 Lite。用依赖清单、命令行和运行时检查确认 Lite 不注册助手、PDF AI、AI 记忆或 MCP 服务。保留普通阅读、本地笔记和 WebDAV。检索引擎位于公共阅读层，当前按钮和深读请求仍由助手提供。

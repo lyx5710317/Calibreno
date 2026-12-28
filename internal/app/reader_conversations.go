@@ -29,6 +29,7 @@ type assistantTurn struct {
 	Coverage       readingai.Scope `json:",omitempty"`
 	Edited         bool            `json:",omitempty"`
 	ChapterSummary bool            `json:",omitempty"`
+	noteID         string          // derived locally once, never part of a saved conversation
 }
 
 type assistantThread struct {
@@ -64,7 +65,7 @@ func decodeThread(data []byte) (assistantThread, bool) {
 	default:
 		return assistantThread{}, false
 	}
-	for _, turn := range wire.Turns {
+	for i, turn := range wire.Turns {
 		if len(turn.Sources) == 0 || len(turn.Sources) > readingai.MaxParts || strings.TrimSpace(turn.Answer) == "" {
 			return assistantThread{}, false
 		}
@@ -73,8 +74,13 @@ func decodeThread(data []byte) (assistantThread, bool) {
 				return assistantThread{}, false
 			}
 		}
+		wire.Turns[i].noteID = localAnswer(turn).Identity()
 	}
 	return wire.assistantThread, len(wire.Turns) > 0
+}
+
+func (turn assistantTurn) matches(sources []readingtext.Fragment, material assistantMaterial, access readingai.TemplateAccess) bool {
+	return turn.Access == access && turn.Material == material && slices.Equal(turn.Sources, sources)
 }
 
 // The provider's history contract is scoped to the same material. Changing
@@ -83,7 +89,7 @@ func (th assistantThread) history(sources []readingtext.Fragment, material assis
 	start := len(th.Turns)
 	for start > 0 && len(th.Turns)-start < readingai.MaxTurns {
 		turn := th.Turns[start-1]
-		if turn.Access != access || turn.Material != material || !slices.Equal(turn.Sources, sources) {
+		if !turn.matches(sources, material, access) {
 			break
 		}
 		start--
@@ -108,6 +114,7 @@ type assistantState struct {
 	preview             *questionPreview
 	reviewIndex         int
 	streaming, progress string
+	retry               bool
 
 	keep          bool
 	thread        assistantThread
@@ -132,6 +139,23 @@ func (t *readerTools) resetAssistant() {
 	t.message, t.bad = "", false
 }
 
+// Use the same material check for the composer label and for the actual
+// request. A visible conversation does not imply an attached context.
+func (t *readerTools) canFollowUp() bool {
+	turns := t.thread.Turns
+	if len(turns) == 0 || t.source.Locator == "" || t.material.Scope.IsSearch() || t.allParts || t.freshSummary {
+		return false
+	}
+	return turns[len(turns)-1].matches(t.turnSources(), t.activeMaterial(), t.access)
+}
+
+func (t *readerTools) turnSources() []readingtext.Fragment {
+	if len(t.digest) != 0 {
+		return t.digest
+	}
+	return []readingtext.Fragment{t.source.Reviewed()}
+}
+
 func (t *readerTools) clearMaterial() {
 	t.source = readingtext.Passage{}
 	t.parts, t.digest, t.preview = nil, nil, nil
@@ -140,6 +164,7 @@ func (t *readerTools) clearMaterial() {
 	t.allParts, t.expanded, t.showModes = false, false, false
 	t.message, t.bad = "", false
 	t.mode = readingai.Ask
+	t.retry = false
 	t.explicitMode, t.freshSummary = false, false
 }
 
@@ -186,9 +211,16 @@ func (t *readerTools) addReply(v readingai.Preview, result readingai.Answer) {
 		turn.Coverage = turn.Material.Scope
 		turn.Material.Scope = readingai.Digest
 	}
+	turn.noteID = localAnswer(turn).Identity()
 	t.thread.Version = threadVersion
 	t.thread.Turns = append(t.thread.Turns, turn)
+	query := t.lookup.query
 	t.setSources(turn)
+	if turn.Material.Scope.IsSearch() {
+		// Only the editable search terms survive in this window. No hits,
+		// whole-book permission or previous answer accompany a new search.
+		t.lookup.query = query
+	}
 	t.question = ""
 	if len(t.thread.Turns) == 1 || t.scroll.Y >= t.scroll.MaxY-1 {
 		t.scroll.Y = math.MaxFloat32

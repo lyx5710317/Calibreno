@@ -151,6 +151,65 @@ func TestAssistantLookupReadScopeAndWholeBook(t *testing.T) {
 	}
 }
 
+func TestAssistantSearchAgainKeepsDraftButNotPermission(t *testing.T) {
+	var calls atomic.Int32
+	r, v := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		calls.Add(1)
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"阿南曾是王子 [2]"}}]}`)
+	})
+	searches := 0
+	r.evaluate = func(_ context.Context, script string) (any, error) {
+		if !strings.Contains(script, ".searchBook(") {
+			t.Fatal(script)
+		}
+		searches++
+		if strings.HasSuffix(script, ",true)") {
+			return entireBook, nil
+		}
+		return limitedBook, nil
+	}
+	click := func(label string) { t.Helper(); clickBatch(t, v, label) }
+	click(locales.ReadingLookup())
+	click(locales.ReadingAllowUnread())
+	r.tools.lookup.query = "阿南"
+	r.tools.question = "阿南是谁？"
+	v.Frame()
+	click(locales.ReadingFindHits())
+	click(locales.ReadingPreview())
+	click(locales.ReadingSend())
+	if v.HasText(locales.ReadingFollowUp()) || !v.HasText(locales.ReadingSearchNext()) || !v.HasText(locales.ReadingSearchReset()) {
+		t.Fatal("missing next step after search", v.Texts())
+	}
+	const draft = "阿南在哪里工作？"
+	r.tools.question = draft
+	v.Frame()
+	shot(t, v, "search-next")
+	v.SetSize(660, 460)
+	v.Frame()
+	click(locales.ReadingSearchNext())
+	if searches != 1 || r.tools.lookup.whole || r.tools.lookup.query != "阿南" || r.tools.source.Locator != "" {
+		t.Fatal("unexpected automatic search, lost keywords or reused sources")
+	}
+	click(locales.ReadingAllowUnread())
+	click(locales.ReadingBack())
+	if r.tools.question != draft || r.tools.preview != nil {
+		t.Fatal("lost draft on back")
+	}
+	click(locales.ReadingSearchNext())
+	if r.tools.lookup.query != "阿南" || r.tools.lookup.whole {
+		t.Fatal("search draft lost or whole-book permission reused")
+	}
+	r.tools.lookup.query = "渡口"
+	v.Frame()
+	click(locales.ReadingFindHits())
+	click(locales.ReadingPreview())
+	p := r.tools.preview.request.Preview()
+	if p.Question != draft || p.Mode != readingai.Ask || r.tools.material.Scope != readingai.ReadSoFar ||
+		len(p.History) != 0 || strings.Contains(fmt.Sprint(p.Sources), "王子") || searches != 2 || calls.Load() != 1 {
+		t.Fatal("unreviewed request or stale context", p)
+	}
+}
+
 func TestAssistantLookupBoundaryAndMissingEvidence(t *testing.T) {
 	r, v := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected network") })
 	hits := `{"through":1,"boundary":"epubcfi(/6/2)","sources":[]}`

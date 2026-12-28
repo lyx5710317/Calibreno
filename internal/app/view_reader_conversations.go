@@ -16,23 +16,41 @@ import (
 	"dalibre/internal/app/widgets"
 	"dalibre/internal/readingai"
 	"dalibre/internal/readingstate"
+	"dalibre/internal/readingtext"
 )
 
 var assistantCitation = regexp.MustCompile(`\[([0-9]{1,9})\]`)
 
-// Numbered links resolve only to local fragments from the confirmed request.
-// Models cannot supply destinations, open URLs or load remote images.
-func (r *bookReader) renderAssistantAnswer(c *ui.Context, turn assistantTurn) {
-	text, sources := turn.Answer, turn.Sources
-	linked := assistantCitation.ReplaceAllStringFunc(text, func(s string) string {
+// Older reports often start with a single bold title and a soft break.
+// Separate the title for display, preserving the source for copying and notes.
+func readingMarkdown(text string, count int) string {
+	if first, rest, ok := strings.Cut(text, "\n"); ok && !strings.HasPrefix(rest, "\n") {
+		title := strings.TrimSpace(first)
+		if len(title) > 4 && strings.HasPrefix(title, "**") && strings.HasSuffix(title, "**") && strings.Count(title, "**") == 2 {
+			text = first + "\n\n" + rest
+		}
+	}
+	return assistantCitation.ReplaceAllStringFunc(text, func(s string) string {
 		id, _ := strconv.Atoi(s[1 : len(s)-1])
-		if id < 1 || id > len(sources) {
+		if id < 1 || id > count {
 			return s
 		}
 		return fmt.Sprintf(`[【%d】](#source-%d)`, id, id)
 	})
-	md := markdown.View(c.Key("markdown"), linked, &markdown.Options{
-		Theme: &markdown.Theme{FontSize: 14},
+}
+
+// Only local fragments from the reviewed request are navigable. A note
+// uses its own sources even after the conversation has been deleted.
+func renderReadingAnswer(c *ui.Context, text string, sources []readingtext.Fragment, visit func(string)) {
+	const body = 14
+	style := markdown.Theme{FontSize: body, LineHeight: 1.6, Link: pal().TextAccent, LinkWeight: 600,
+		BlockSpacing: float32(theme.Space12) / body, ItemSpacing: float32(theme.Space6) / body}
+	for level, size := range []float32{18, 17, 16, 15, 14, 14} {
+		style.Headings[level] = markdown.HeadingStyle{Size: size / body, Weight: 600,
+			Top: float32(theme.Space16) / body, Bottom: float32(theme.Space6) / body}
+	}
+	md := markdown.View(c.Key("markdown"), readingMarkdown(text, len(sources)), &markdown.Options{
+		Theme: &style,
 		OnLink: func(url string) {
 			idText, ok := strings.CutPrefix(url, "#source-")
 			if !ok {
@@ -40,7 +58,7 @@ func (r *bookReader) renderAssistantAnswer(c *ui.Context, turn assistantTurn) {
 			}
 			id, err := strconv.Atoi(idText)
 			if err == nil && id >= 1 && id <= len(sources) {
-				r.visitCitation(sources[id-1].Locator)
+				visit(sources[id-1].Locator)
 			}
 		},
 	})
@@ -77,7 +95,7 @@ func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, 
 	}
 	ui.Text(c, question).FontSize(14).FontWeight(600).TextColor(pal().TextAccent).Selectable()
 	readerCard(c.Key("reply"), func() {
-		r.renderAssistantAnswer(c, h)
+		renderReadingAnswer(c, h.Answer, h.Sources, r.visitCitation)
 		ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
 			for i, source := range h.Sources {
 				label := fmt.Sprintf("[%d]", i+1)
@@ -100,10 +118,16 @@ func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, 
 		}
 	})
 	if actions {
-		ui.Row(c).Gap(theme.Space8).Children(func() {
+		ui.Row(c).Gap(theme.Space8).Wrap().Children(func() {
 			saveLabel := locales.ReadingSaveNote()
 			if h.ChapterSummary {
 				saveLabel = locales.ReadingSaveSummary()
+			}
+			if _, saved := r.notes.byID[h.noteID]; saved {
+				saveLabel = locales.ReadingOpenNote()
+				if h.ChapterSummary {
+					saveLabel = locales.ReadingOpenSummary()
+				}
 			}
 			widgets.ButtonSized(c, widgets.Secondary, icons.Bookmark, saveLabel, theme.ControlS).Label(fmt.Sprintf("%s · %d", saveLabel, index+1)).OnClick(func() { r.noteFromAnswer(h) })
 			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingAgain(), theme.ControlS).Label(fmt.Sprintf("%s · %d", locales.ReadingAgain(), index+1)).OnClick(func() { r.tools.restartQuestion(index) })

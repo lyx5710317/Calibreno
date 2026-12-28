@@ -16617,6 +16617,106 @@ func (msgs Messages) ReadingFollowUp() string {
 	return Catalog.Format(msgs.locale, "readingFollowUp", nil)
 }
 
+// ReadingSearchQuestion says "Choose passages for this question"
+// in the language the app shows.
+func ReadingSearchQuestion() string { return In(i18n.Locale()).ReadingSearchQuestion() }
+
+// ReadingSearchQuestion says "Choose passages for this question"
+// in the language of msgs.
+func (msgs Messages) ReadingSearchQuestion() string {
+	return Catalog.Format(msgs.locale, "readingSearchQuestion", nil)
+}
+
+// ReadingSearchNext says "Find passages to ask"
+// in the language the app shows.
+func ReadingSearchNext() string { return In(i18n.Locale()).ReadingSearchNext() }
+
+// ReadingSearchNext says "Find passages to ask"
+// in the language of msgs.
+func (msgs Messages) ReadingSearchNext() string {
+	return Catalog.Format(msgs.locale, "readingSearchNext", nil)
+}
+
+// ReadingSearchReset says "Search again up to this page, or attach new text. Previous excerpts are not sent."
+// in the language the app shows.
+func ReadingSearchReset() string { return In(i18n.Locale()).ReadingSearchReset() }
+
+// ReadingSearchReset says "Search again up to this page, or attach new text. Previous excerpts are not sent."
+// in the language of msgs.
+func (msgs Messages) ReadingSearchReset() string {
+	return Catalog.Format(msgs.locale, "readingSearchReset", nil)
+}
+
+// ReadingRetryPreview says "Review before retrying"
+// in the language the app shows.
+func ReadingRetryPreview() string { return In(i18n.Locale()).ReadingRetryPreview() }
+
+// ReadingRetryPreview says "Review before retrying"
+// in the language of msgs.
+func (msgs Messages) ReadingRetryPreview() string {
+	return Catalog.Format(msgs.locale, "readingRetryPreview", nil)
+}
+
+// ReadingStopped says "Stopped. Your draft is still here."
+// in the language the app shows.
+func ReadingStopped() string { return In(i18n.Locale()).ReadingStopped() }
+
+// ReadingStopped says "Stopped. Your draft is still here."
+// in the language of msgs.
+func (msgs Messages) ReadingStopped() string {
+	return Catalog.Format(msgs.locale, "readingStopped", nil)
+}
+
+// ReadingSummarizing says "Summarizing excerpt"
+// in the language the app shows.
+func ReadingSummarizing() string { return In(i18n.Locale()).ReadingSummarizing() }
+
+// ReadingSummarizing says "Summarizing excerpt"
+// in the language of msgs.
+func (msgs Messages) ReadingSummarizing() string {
+	return Catalog.Format(msgs.locale, "readingSummarizing", nil)
+}
+
+// ReadingMerging says "Combining summaries…"
+// in the language the app shows.
+func ReadingMerging() string { return In(i18n.Locale()).ReadingMerging() }
+
+// ReadingMerging says "Combining summaries…"
+// in the language of msgs.
+func (msgs Messages) ReadingMerging() string {
+	return Catalog.Format(msgs.locale, "readingMerging", nil)
+}
+
+// ReadingOpenNote says "Open note"
+// in the language the app shows.
+func ReadingOpenNote() string { return In(i18n.Locale()).ReadingOpenNote() }
+
+// ReadingOpenNote says "Open note"
+// in the language of msgs.
+func (msgs Messages) ReadingOpenNote() string {
+	return Catalog.Format(msgs.locale, "readingOpenNote", nil)
+}
+
+// ReadingOpenSummary says "Open summary"
+// in the language the app shows.
+func ReadingOpenSummary() string { return In(i18n.Locale()).ReadingOpenSummary() }
+
+// ReadingOpenSummary says "Open summary"
+// in the language of msgs.
+func (msgs Messages) ReadingOpenSummary() string {
+	return Catalog.Format(msgs.locale, "readingOpenSummary", nil)
+}
+
+// ReadingCurrentSummary says "Saved chapter summary"
+// in the language the app shows.
+func ReadingCurrentSummary() string { return In(i18n.Locale()).ReadingCurrentSummary() }
+
+// ReadingCurrentSummary says "Saved chapter summary"
+// in the language of msgs.
+func (msgs Messages) ReadingCurrentSummary() string {
+	return Catalog.Format(msgs.locale, "readingCurrentSummary", nil)
+}
+
 // ReadingSaveHistory says "Save this chat locally"
 // in the language the app shows.
 func ReadingSaveHistory() string { return In(i18n.Locale()).ReadingSaveHistory() }

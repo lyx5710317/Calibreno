@@ -87,6 +87,25 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 		t.Fatal("saved before review")
 	}
 	click(locales.ReadingCommitNote())
+	v.Scroll(900, 360, 0, 600)
+	v.Frame()
+	click(locales.ReadingOpenNote() + " · 2")
+	if r.notes.opened == nil || !strings.Contains(r.notes.opened.data.Answer, "同一语境") || calls.Load() != 2 {
+		t.Fatal("saved answer opened a new draft or contacted the model")
+	}
+	click("【1】")
+	select {
+	case cmd := <-r.commands:
+		if !strings.Contains(cmd, `visitNote("epubcfi(/6/2)")`) {
+			t.Fatal(cmd)
+		}
+	default:
+		t.Fatal("note's inline citation is not navigable")
+	}
+	click(locales.ReadingBack())
+	if r.tools.panel != sectionAI || len(r.tools.thread.Turns) != 2 {
+		t.Fatal("lost conversation after viewing saved answer")
+	}
 	v.Scroll(900, 360, 0, -600)
 	v.Frame()
 	click(locales.ReadingNewChat())
@@ -249,6 +268,80 @@ func TestAssistantNarrowAndEnglish(t *testing.T) {
 	}
 }
 
+func TestAssistantChapterProgressAndStop(t *testing.T) {
+	var calls atomic.Int32
+	r, view := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		calls.Add(1)
+		io.WriteString(w, `{"choices":[{"message":{"content":"分段摘要 [1]"}}]}`)
+	})
+	r.evaluate = func(context.Context, string) (any, error) {
+		return `[{"text":"原文甲","locator":"epubcfi(/6/2)","part":0,"parts":2},{"text":"原文乙","locator":"epubcfi(/6/4)","part":1,"parts":2}]`, nil
+	}
+	r.readPassage(true, -1)
+	r.tools.question = "概括变化"
+	r.reviewQuestion()
+	// Queue UI updates so Stop can race an already posted result.
+	var queue []func()
+	post := r.a.post
+	r.a.post = func(fn func()) { queue = append(queue, fn) }
+	r.sendQuestion()
+	r.a.post = post
+	view.SetSize(660, 460)
+	steps := []string{locales.ReadingSummarizing() + " 1 / 2", locales.ReadingSummarizing() + " 2 / 2", locales.ReadingMerging()}
+	if len(queue) <= len(steps) || calls.Load() != 3 {
+		t.Fatal("missing chapter progress", len(queue))
+	}
+	for i, want := range steps {
+		queue[i]()
+		view.Frame()
+		if !view.HasText(want) || !view.HasText(locales.ReadingStop()) {
+			t.Fatal("missing step or stop", want, view.Texts())
+		}
+	}
+	shot(t, view, "summary-merge")
+	clickBatch(t, view, locales.ReadingStop())
+	for _, update := range queue[len(steps):] {
+		update()
+	}
+	view.Frame()
+	if !view.HasText(locales.ReadingStopped()) || r.tools.question != "概括变化" || r.tools.streaming != "" || r.tools.progress != "" ||
+		len(r.tools.thread.Turns) != 0 || r.tools.item.ID != "" || !r.tools.allParts {
+		t.Fatal("stop lost the draft or let a late reply through", view.Texts())
+	}
+	clickBatch(t, view, locales.ReadingRetryPreview())
+	if calls.Load() != 3 || r.tools.preview == nil || r.tools.preview.request.Preview().Requests != 3 {
+		t.Fatal("retry bypassed review")
+	}
+}
+
+func TestAssistantReportLayout(t *testing.T) {
+	if got := readingMarkdown("**渡口**\n停航 [1] [8]", 1); got != "**渡口**\n\n停航 [【1】](#source-1) [8]" {
+		t.Fatal(got)
+	}
+	r, v := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected generation") })
+	r.tools.thread.Turns = []assistantTurn{{
+		Exchange: readingai.Exchange{Mode: readingai.Report, Question: "船夫为什么没有开船？",
+			Answer: "约定的信号还没到。\n\n### 原文与证据\n\n两声才开船 [1]，当天只响了一声 [2]。\n\n### 不同解读\n\n遵守约定也避免了冒险。\n\n### 局限与追问\n\n阿南是否事先知道引桥已断？"},
+		Sources:  []readingai.Fragment{{Text: "约定", Locator: "epubcfi(/6/2)"}, {Text: "停航", Locator: "epubcfi(/6/4)"}},
+		Material: assistantMaterial{Scope: readingai.ReadSoFar},
+	}}
+	v.SetSize(1180, 900)
+	v.Frame()
+	shot(t, v, "report")
+	v.SetDark(true)
+	v.Frame()
+	shot(t, v, "report-dark")
+	clickBatch(t, v, "【2】")
+	select {
+	case cmd := <-r.commands:
+		if !strings.Contains(cmd, `visitCitation("epubcfi(/6/4)")`) {
+			t.Fatal(cmd)
+		}
+	default:
+		t.Fatal("report citation missing")
+	}
+}
+
 func TestAssistantFailedAndLateAnswers(t *testing.T) {
 	r, _ := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -284,7 +377,7 @@ func TestAssistantFailedFollowUpRequiresFreshReview(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
-			r, _ := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
+			r, view := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
 				if calls.Add(1) == 2 {
 					if tc.status != http.StatusOK {
 						http.Error(w, "private provider details", tc.status)
@@ -320,7 +413,8 @@ func TestAssistantFailedFollowUpRequiresFreshReview(t *testing.T) {
 				t.Fatal("failure changed the saved conversation", err)
 			}
 			r.sendQuestion()
-			r.reviewQuestion()
+			view.Frame()
+			clickBatch(t, view, locales.ReadingRetryPreview())
 			if calls.Load() != 2 || r.tools.preview == nil {
 				t.Fatal("request retried without confirmation")
 			}

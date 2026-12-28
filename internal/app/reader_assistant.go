@@ -107,9 +107,14 @@ func (r *bookReader) expandQuestion(m assistantMaterial) (string, bool) {
 }
 
 func (r *bookReader) stopAssistant() {
+	sending := r.tools.cancel != nil && r.tools.preview != nil
 	r.stopTool()
 	r.tools.preview = nil
 	r.tools.streaming, r.tools.progress = "", ""
+	if sending {
+		r.tools.message, r.tools.bad = locales.ReadingStopped(), false
+		r.tools.retry = true
+	}
 }
 
 func (r *bookReader) askSelection(id uint64) {
@@ -210,7 +215,7 @@ func (r *bookReader) reviewQuestion() {
 	if r.closed || r.closing || t.panel != sectionAI || t.cancel != nil || t.shelf != "" {
 		return
 	}
-	t.message, t.bad = "", false
+	t.message, t.bad, t.retry = "", false, false
 	t.preview = nil
 	conf := r.a.connection(sectionAI)
 	if !conf.Enabled || t.source.Locator == "" {
@@ -247,11 +252,8 @@ func (r *bookReader) reviewQuestion() {
 				}
 				request, err = c.PrepareChapter(question, fragments)
 			default:
-				sources := t.digest
-				if len(sources) == 0 {
-					sources = []readingtext.Fragment{t.source.Reviewed()}
-					edited = sources[0].Quote != ""
-				}
+				sources := t.turnSources()
+				edited = len(t.digest) == 0 && sources[0].Quote != ""
 				var history []readingai.Exchange
 				if !t.freshSummary {
 					history = t.thread.history(sources, material, t.access)
@@ -324,7 +326,13 @@ func (r *bookReader) sendQuestion() {
 					last = time.Now()
 					job.post(false, func(t *readerTools) { t.streaming += delta })
 				}, func(step, total int) {
-					job.post(false, func(t *readerTools) { t.progress = fmt.Sprintf("%d / %d", step, total) })
+					job.post(false, func(t *readerTools) {
+						if step == total {
+							t.progress = locales.ReadingMerging()
+						} else {
+							t.progress = fmt.Sprintf("%s %d / %d", locales.ReadingSummarizing(), step, total-1)
+						}
+					})
 				})
 			}
 		}
@@ -332,6 +340,7 @@ func (r *bookReader) sendQuestion() {
 			t.streaming, t.progress = "", ""
 			if err != nil {
 				t.preview = nil
+				t.retry = true
 				t.message, t.bad = assistantError(err), true
 				return
 			}

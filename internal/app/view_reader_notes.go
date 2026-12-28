@@ -29,7 +29,7 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 		ui.Row(c.Key("nav")).Padding(theme.Space8, theme.Space16).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 			widgets.ButtonSized(c, widgets.Ghost, icons.ChevronLeft, locales.ReadingBack(), theme.ControlS).OnClick(func() {
 				t.message, t.bad = "", false
-				if b != nil {
+				if b != nil && !shelf.direct {
 					shelf.opened = nil
 					return
 				}
@@ -74,7 +74,11 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 		} else {
 			if b.data.Body != "" {
 				readerCard(c.Key("body"), func() {
-					ui.Text(c, b.data.Body).FontSize(14).Selectable()
+					if b.data.Body == b.data.Answer {
+						renderReadingAnswer(c.Key("note-body"), b.data.Answer, b.data.Sources, r.visitNote)
+					} else {
+						ui.Text(c, b.data.Body).FontSize(14).Selectable()
+					}
 					widgets.ButtonSized(c, widgets.Ghost, icons.Copy, locales.ReadingCopyNote(), theme.ControlS).OnClick(func() { copyText(b.data.Body) })
 				})
 			}
@@ -96,7 +100,7 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 				if b.data.Question != "" {
 					ui.Text(c, b.data.Question).FontSize(13).TextColor(pal().TextAccent).Selectable()
 				}
-				ui.Text(c, b.data.Answer).FontSize(13).Selectable()
+				renderReadingAnswer(c, b.data.Answer, b.data.Sources, r.visitNote)
 			}
 		}
 		if !edit {

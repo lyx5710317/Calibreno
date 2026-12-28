@@ -85,7 +85,9 @@ func (p *Prepared) SendWithProgress(ctx context.Context, onText func(string), pr
 		if err != nil {
 			return Answer{}, err
 		}
-		part.system = "这是全章摘要的中间步骤。围绕问题概括本段，保留事实、人物、因果与转折，限 150 字内，纯文本，无需引用编号。"
+		// A partial excerpt cannot answer a question about the whole
+		// chapter. Don't also ask it for citations or a list of gaps.
+		part.system = "这是全章摘要的中间步骤，只提取本段与问题相关的事实、人物、原有时间条件和因果转折。留待合并时回答问题，不列本段缺失的信息，不评价材料。限 150 字内，纯文本，不标编号。"
 		answer, err := part.sendOne(ctx, nil)
 		if err != nil {
 			return Answer{}, err
@@ -113,7 +115,7 @@ func (p *Prepared) SendWithProgress(ctx context.Context, onText func(string), pr
 	if err != nil {
 		return Answer{}, err
 	}
-	merge.system = "材料是同一章按原顺序排列的各段摘要。综合所有段落，去重并保留转折，直接回答用户问题，标注各段对应编号。"
+	merge.system = "材料是同一章按原顺序排列的各段摘要。先用各段互相补足信息，再按事件或论证顺序归纳，保留条件与转折。只写读者需要的结论并紧跟原段引用，如 [1]。不要逐段评论或把某一段的缺失当成全章缺失。整章仍无依据时才说明局限。较长回答用短段落，段间空一行。"
 	if progress != nil {
 		progress(p.view.Requests, p.view.Requests)
 	}

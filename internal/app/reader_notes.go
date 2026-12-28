@@ -21,10 +21,12 @@ const sectionNotes settingsSection = -1
 type readerNotes struct {
 	revision         uint64
 	items            []readingstate.NoteIndex
+	byID             map[string]readingstate.Item
 	summaries        map[string]readingstate.Item
 	opened           *bookNote
 	draft            *bookNote
 	fromAssistant    bool
+	direct           bool
 	removing, filter string
 }
 
@@ -58,9 +60,11 @@ func (r *bookReader) refreshNotes() {
 				}
 			} else {
 				r.notes.items = rows
+				r.notes.byID = make(map[string]readingstate.Item, len(rows))
 				r.notes.summaries = make(map[string]readingstate.Item)
 				var marks []string
 				for _, row := range rows {
+					r.notes.byID[row.ID] = row.Item
 					if href := row.SummaryHref; href != "" && r.notes.summaries[href].ID == "" {
 						r.notes.summaries[href] = row.Item
 					}
@@ -106,6 +110,7 @@ func (r *bookReader) enterNotes() bool {
 		r.toggleTools(sectionNotes)
 	}
 	r.notes.opened = nil
+	r.notes.direct = false
 	r.notes.removing, r.notes.filter = "", ""
 	r.tools.message, r.tools.bad = "", false
 	return true
@@ -191,12 +196,10 @@ func (r *bookReader) annotateSelection(id uint64) {
 }
 
 func (r *bookReader) newNote(data readingstate.NoteData) {
-	id := data.Identity()
-	for _, row := range r.notes.items {
-		if row.ID == id {
-			r.openNote(row.Item)
-			return
-		}
+	if saved, ok := r.notes.byID[data.Identity()]; ok {
+		r.notes.direct = r.notes.fromAssistant
+		r.openNote(saved)
+		return
 	}
 	title := data.Question
 	if strings.TrimSpace(title) == "" {

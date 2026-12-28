@@ -10,7 +10,7 @@ import (
 func TestEvidencePromptAndPayload(t *testing.T) {
 	c := mock(t, func(http.ResponseWriter, *http.Request) { t.Error("preparing a request contacted the service") })
 	sources := []Fragment{{Text: "阿南", Section: 1, Locator: "epubcfi(/6/2)", Range: "epubcfi(/6/2!/4,/2:0,/2:2)"}}
-	for mode, hint := range map[Mode]string{Ask: "缺口", Characters: "人物间", Outline: "结构大纲", Report: "深读报告"} {
+	for mode, hint := range map[Mode]string{Ask: "缺口", Characters: "区分过去与现在", Outline: "对应的人、职务或事件", Report: "局限与追问"} {
 		req, err := c.PrepareEvidence(ReadSoFar, mode, "依据是什么？", sources)
 		if err != nil {
 			t.Fatal(err)
@@ -24,6 +24,7 @@ func TestEvidencePromptAndPayload(t *testing.T) {
 		}
 		system, body := wire.Messages[0].Content, wire.Messages[1].Content
 		if !strings.Contains(system, hint) || !strings.Contains(system, "避免剧透") || !strings.Contains(body, "阿南") ||
+			!strings.Contains(system, "不要把先后发生写成因果") || !strings.Contains(system, materialRule) ||
 			strings.Contains(body, "history") || strings.Contains(body, "epubcfi") || strings.Contains(body, "section") {
 			t.Fatal(mode, system, body)
 		}

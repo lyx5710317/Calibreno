@@ -32,7 +32,12 @@ func (r *bookReader) lookupForm(c *ui.Context) {
 		label = locales.ReadingSample()
 	}
 	ui.Row(c).Gap(theme.Space8).Children(func() {
-		widgets.Button(c, widgets.Secondary, nil, locales.ReadingBack()).OnClick(t.clearMaterial)
+		widgets.Button(c, widgets.Secondary, nil, locales.ReadingBack()).OnClick(func() {
+			query := s.query
+			t.clearMaterial()
+			t.lookup.query = query
+			t.focusQuestion = true
+		})
 		widgets.Button(c, widgets.Primary, nil, label).Grow(1).OnClick(r.searchBook)
 	})
 }

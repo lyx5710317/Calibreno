@@ -160,6 +160,33 @@ func TestAssistantSummaryFromTOCAndRegenerate(t *testing.T) {
 		t.Fatal("missing saved summary", v.Texts())
 	}
 	chat := r.tools.item
+	click(locales.ReadingOpenSummary() + " · 1")
+	if r.notes.opened == nil || r.notes.opened.data.Body != "灯火是方向的象征。" {
+		t.Fatal("saved summary did not open the edited copy")
+	}
+	click(locales.ReadingBack())
+	if r.tools.panel != sectionAI || r.tools.item != chat {
+		t.Fatal("direct summary did not return to the conversation")
+	}
+	click(locales.ReadingNewChat())
+	r.tools.question = "待发草稿"
+	r.a.settings.Assistant.Enabled = false
+	v.Frame()
+	shot(t, v, "summary-ready")
+	click(locales.ReadingCurrentSummary())
+	if r.notes.opened == nil || r.notes.opened.data.Thoughts != "私人理解" || calls.Load() != 1 {
+		t.Fatal("offline summary was not reused")
+	}
+	click(locales.ReadingBack())
+	if r.tools.panel != sectionAI || r.tools.question != "待发草稿" {
+		t.Fatal("opening a summary lost the draft")
+	}
+	r.state.ActiveHref = "third"
+	v.Frame()
+	if v.HasText(locales.ReadingCurrentSummary()) {
+		t.Fatal("another chapter's summary is still offered")
+	}
+	r.state.ActiveHref = "second"
 	if err := r.a.readers.store.DeleteItem(t.Context(), r.positionKey(), readingstate.Conversation, chat); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +232,7 @@ func TestAssistantSummaryFromTOCAndRegenerate(t *testing.T) {
 	if calls.Load() != 2 {
 		t.Fatal("regeneration not confirmed")
 	}
-	click(locales.ReadingSaveSummary() + " · 1")
+	click(locales.ReadingOpenSummary() + " · 1")
 	if r.notes.opened == nil || r.notes.opened.data.Thoughts != "私人理解" || len(r.notes.items) != 1 {
 		t.Fatal("overwrote user edits")
 	}

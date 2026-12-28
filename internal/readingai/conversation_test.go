@@ -72,6 +72,21 @@ func TestFullChapter(t *testing.T) {
 			t.Error("credentials or metadata")
 		}
 		a, b := strings.Contains(string(data), "原文甲"), strings.Contains(string(data), "原文乙")
+		var wire struct{ Messages []message }
+		if json.Unmarshal(data, &wire) != nil || len(wire.Messages) != 2 {
+			t.Error("invalid messages")
+			return
+		}
+		system := wire.Messages[0].Content
+		if !strings.Contains(system, materialRule) {
+			t.Error("material treated as instructions")
+		}
+		if n < 3 && (strings.Contains(system, "[1]") || !strings.Contains(system, "留待合并")) {
+			t.Error("partial source received final-answer instructions")
+		}
+		if n == 3 && (!strings.Contains(system, "[1]") || !strings.Contains(system, "整章仍无依据")) {
+			t.Error("merge lost evidence or coverage instructions")
+		}
 		switch n {
 		case 1:
 			if !a || b {

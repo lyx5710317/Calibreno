@@ -170,11 +170,8 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 				}
 			}
 		}
-		if busy && t.preview != nil {
-			serviceMessage(c, strings.TrimSpace(locales.ReadingResponding()+" "+t.progress), false)
-			if t.streaming != "" {
-				readerCard(c.Key("stream"), func() { ui.Text(c, t.streaming).FontSize(14).Selectable() })
-			}
+		if busy && t.preview != nil && t.streaming != "" {
+			readerCard(c.Key("stream"), func() { ui.Text(c, t.streaming).FontSize(14).Selectable() })
 		}
 		if locked {
 			return
@@ -184,6 +181,14 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 			if t.lookup.open {
 				serviceMessage(c, locales.ReadingLookupIntro(), false)
 			} else {
+				if saved, ok := r.notes.summaries[r.state.ActiveHref]; ok {
+					widgets.ButtonSized(c, widgets.Secondary, icons.BookOpen, locales.ReadingCurrentSummary(), theme.ControlS).OnClick(func() {
+						if r.enterNotes() {
+							r.notes.direct = true
+							r.openNote(saved)
+						}
+					})
+				}
 				serviceMessage(c, locales.ReadingDraftHint(), false)
 			}
 		}
@@ -204,6 +209,14 @@ func (r *bookReader) assistantPanel(c *ui.Context, conf settings.ReadingService)
 		case t.saving:
 			ui.Progress(c, -1).Height(3).Label(locales.ReadingSaveHistory())
 		case busy:
+			// Keep the current step next to Stop even while reading an older turn.
+			if t.preview != nil {
+				status := t.progress
+				if status == "" {
+					status = locales.ReadingResponding()
+				}
+				serviceMessage(c, status, false)
+			}
 			r.waitTool(c, r.stopAssistant)
 		case t.preview != nil:
 			r.assistantReview(c)
@@ -248,8 +261,12 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingPrompts(), theme.ControlS).OnClick(func() { r.browseAssistant(readingstate.Prompt) })
 		})
 	}
+	turns := t.thread.Turns
+	searchNext := t.source.Locator == "" && len(turns) > 0 && turns[len(turns)-1].Material.Scope.IsSearch()
 	label := locales.ReadingQuestion()
-	if len(t.thread.Turns) > 0 && !t.material.Scope.IsSearch() {
+	if searchNext {
+		label = locales.ReadingSearchQuestion()
+	} else if t.canFollowUp() {
 		label = locales.ReadingFollowUp()
 	}
 	ui.Row(c).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
@@ -280,10 +297,23 @@ func (r *bookReader) assistantComposer(c *ui.Context, conf settings.ReadingServi
 		widgets.Button(c, widgets.Secondary, icons.Settings, locales.ReadingConnect()).OnClick(r.openToolSettings)
 		return
 	}
+	if searchNext {
+		if height >= 600 {
+			serviceMessage(c, locales.ReadingSearchReset(), false)
+		}
+		widgets.Button(c, widgets.Primary, icons.Search, locales.ReadingSearchNext()).OnClick(t.beginLookup)
+		return
+	}
 	if height >= 600 {
 		serviceMessage(c, locales.ReadingReviewHint(), false)
 	}
-	widgets.Button(c, widgets.Primary, icons.Send, locales.ReadingPreview()).Disabled(strings.TrimSpace(t.source.Text) == "" || (t.material.Scope.IsSearch() && len(t.lookup.selected()) == 0) || (!t.allParts && t.mode == readingai.Ask && strings.TrimSpace(t.question) == "")).OnClick(r.reviewQuestion)
+	action := locales.ReadingPreview()
+	if t.retry {
+		action = locales.ReadingRetryPreview()
+	}
+	disabled := strings.TrimSpace(t.source.Text) == "" || (t.material.Scope.IsSearch() && len(t.lookup.selected()) == 0) ||
+		(!t.allParts && t.mode == readingai.Ask && strings.TrimSpace(t.question) == "")
+	widgets.Button(c, widgets.Primary, icons.Send, action).Disabled(disabled).OnClick(r.reviewQuestion)
 }
 
 func (r *bookReader) assistantSelection(c *ui.Context) {
