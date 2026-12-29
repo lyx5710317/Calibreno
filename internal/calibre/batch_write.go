@@ -19,16 +19,25 @@ var ErrBookChanged = errors.New("the book or its format changed")
 // ErrBatchFormatRollback signals that the displaced file remains in the backup.
 var ErrBatchFormatRollback = errors.New("could not roll back the format replacement")
 
-func checkBookVersion(tx *sql.Tx, book *Book) error {
-	var uuid, modified, path string
-	err := tx.QueryRow("SELECT uuid, CAST(last_modified AS TEXT), path FROM books WHERE id = ?", book.ID).Scan(&uuid, &modified, &path)
+func readBookVersion(tx *sql.Tx, id int64, version *Book) error {
+	var modified string
+	err := tx.QueryRow("SELECT uuid, CAST(last_modified AS TEXT), path FROM books WHERE id = ?", id).Scan(&version.UUID, &modified, &version.Path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrBookChanged
 	}
 	if err != nil {
 		return err
 	}
-	if book.UUID != uuid || book.Path != path || !book.LastModified.Equal(parseTime(modified)) {
+	version.ID, version.LastModified = id, parseTime(modified)
+	return nil
+}
+
+func checkBookVersion(tx *sql.Tx, book *Book) error {
+	var current Book
+	if err := readBookVersion(tx, book.ID, &current); err != nil {
+		return err
+	}
+	if book.UUID != current.UUID || book.Path != current.Path || !book.LastModified.Equal(current.LastModified) {
 		return ErrBookChanged
 	}
 	return nil

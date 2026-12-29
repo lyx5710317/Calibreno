@@ -604,7 +604,7 @@ func (h mcpHost) RunAction(ctx context.Context, run mcp.ActionRun) (*mcp.ActionO
 	}
 	// What it would change, read before anything is written.
 	for _, it := range applyActionTo(ctx, lib, res, false, false, nil, nil).review {
-		bc := mcp.BookChanges{Book: mcp.BookRef{ID: it.id, Title: it.title}}
+		bc := mcp.BookChanges{Book: mcp.BookRef{ID: it.book.ID, Title: it.book.Title}}
 		for _, l := range it.lines {
 			bc.Changes = append(bc.Changes, mcp.FieldChange{Field: l.name, From: l.old, To: l.now})
 		}

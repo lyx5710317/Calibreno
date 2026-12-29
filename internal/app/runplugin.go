@@ -3,9 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -86,12 +84,7 @@ func runFormat(b *calibre.Book) string {
 }
 
 // undoStep puts one book's file back as it was before a run.
-type undoStep struct {
-	id       int64
-	format   string // the format the run wrote
-	prev     string // a copy of the file it replaced; "" when the book had none
-	original string // the ORIGINAL_ format the run added, to remove; ""
-}
+type undoStep func() error
 
 // runOutcome is what a run did.
 type runOutcome struct {
@@ -119,6 +112,10 @@ func (a *App) runPlugin(p *plugin.Plugin, ids []int64) {
 		out := runBooks(context.Background(), lib, p, books, func(done int) { a.post(func() { a.busyDone = done }) })
 		a.post(func() {
 			a.busy = ""
+			if a.lib != lib {
+				out.discard()
+				return
+			}
 			a.reload(func() { a.runDone(p, title, out) })
 		})
 	})
@@ -174,39 +171,35 @@ func runBook(ctx context.Context, lib *calibre.Library, p *plugin.Plugin, b *cal
 		out.unchanged++
 		return nil
 	}
-	if out.undoDir == "" {
-		if out.undoDir, err = os.MkdirTemp("", "dalibre-undo-"); err != nil {
-			return err
-		}
-	}
-	step := undoStep{id: b.ID, format: res.Format}
-	for _, f := range d.Files {
-		if f.Format == res.Format { // the file the new one replaces, for Undo
-			step.prev = filepath.Join(out.undoDir, fmt.Sprintf("%d.%s", b.ID, strings.ToLower(f.Format)))
-			if err := copyFileTo(f.Path, step.prev); err != nil {
-				return err
-			}
-		}
-	}
-	if res.Format == format && !slices.Contains(b.Formats, "ORIGINAL_"+format) {
-		orig := filepath.Join(out.undoDir, fmt.Sprintf("%d.original_%s", b.ID, strings.ToLower(format)))
-		if err := copyFileTo(file, orig); err != nil {
-			return err
-		}
-		if err := lib.AddFormat(b.ID, orig); err != nil {
-			return err
-		}
-		step.original = "ORIGINAL_" + format
-	}
-	if err := lib.AddFormat(b.ID, res.File); err != nil {
-		return fmt.Errorf("%s: %w", b.Title, err)
+	if err := out.install(lib, b, res.Format, res.File, res.Format == format); err != nil {
+		return err
 	}
 	out.changed++
-	out.undo = append(out.undo, step)
 	return nil
 }
 
-// runDone tells how a run went, in one toast.
+func (out *runOutcome) install(lib *calibre.Library, b *calibre.Book, format, file string, keepOriginal bool) error {
+	if out.undoDir == "" {
+		dir, err := os.MkdirTemp("", "dalibre-undo-")
+		if err != nil {
+			return err
+		}
+		out.undoDir = dir
+	}
+	undo, err := lib.InstallPluginFormat(b, format, file, out.undoDir, keepOriginal)
+	if err != nil {
+		return fmt.Errorf("%s: %w", b.Title, err)
+	}
+	out.undo = append(out.undo, undo)
+	return nil
+}
+
+func (out runOutcome) discard() {
+	if out.undoDir != "" {
+		go os.RemoveAll(out.undoDir)
+	}
+}
+
 func (a *App) runDone(p *plugin.Plugin, title string, out runOutcome) {
 	switch {
 	case out.setup != nil:
@@ -220,12 +213,14 @@ func (a *App) runDone(p *plugin.Plugin, title string, out runOutcome) {
 	case len(out.failed) > 0:
 		a.toasts = append(a.toasts, toastMsg{text: locales.RunPluginFailedOn(title, len(out.failed), errText(out.failed[0])), error: true})
 	}
-	switch {
-	case out.changed > 0:
+	if out.changed > 0 {
 		lib, undo, dir := a.lib, out.undo, out.undoDir
 		a.toastPluginUndo(title, out.changed, dir, func() { a.undoRun(lib, undo, dir) })
-	case out.setup == nil && len(out.failed) == 0:
-		a.toast("%s", locales.RunPluginNothing(title))
+	} else {
+		out.discard()
+		if out.setup == nil && len(out.failed) == 0 {
+			a.toast("%s", locales.RunPluginNothing(title))
+		}
 	}
 }
 
@@ -249,24 +244,23 @@ func (a *App) toastPluginUndo(title string, changed int, dir string, undo func()
 
 // undoRun puts back the files a run replaced.
 func (a *App) undoRun(lib *calibre.Library, steps []undoStep, dir string) {
+	if a.lib != lib {
+		runOutcome{undoDir: dir}.discard()
+		a.toastError(calibre.ErrBookChanged)
+		return
+	}
 	a.run(func() {
 		var errs []error
-		for _, s := range steps {
-			var err error
-			if s.prev != "" {
-				err = lib.AddFormat(s.id, s.prev)
-			} else {
-				err = lib.RemoveFormat(s.id, s.format)
-			}
-			if err == nil && s.original != "" {
-				err = lib.RemoveFormat(s.id, s.original)
-			}
-			if err != nil {
+		for _, undo := range slices.Backward(steps) {
+			if err := undo(); err != nil {
 				errs = append(errs, err)
 			}
 		}
 		os.RemoveAll(dir)
 		a.post(func() {
+			if a.lib != lib {
+				return
+			}
 			a.reload(func() {
 				for _, e := range errs {
 					a.toastError(e)
@@ -274,21 +268,4 @@ func (a *App) undoRun(lib *calibre.Library, steps []undoStep, dir string) {
 			})
 		})
 	})
-}
-
-func copyFileTo(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
 }

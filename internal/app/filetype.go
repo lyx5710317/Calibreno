@@ -130,7 +130,7 @@ func runHooks(ctx context.Context, lib *calibre.Library, plugins []*plugin.Plugi
 		if ch == nil {
 			continue
 		}
-		if err := lib.UpdateMetadata(id, applyChanges(b.Metadata(d), ch)); err != nil {
+		if err := lib.UpdateMetadataChecked(b, applyChanges(b.Metadata(d), ch)); err != nil {
 			log.Printf("%s.%s: writing its changes: %v", p.Manifest.ID, hook, err)
 		}
 	}

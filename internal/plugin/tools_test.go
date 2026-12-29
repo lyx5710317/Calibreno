@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"dalibre/internal/plugin/testdata/tooltest"
 	"dalibre/internal/sysproxy"
 )
 
@@ -71,12 +72,11 @@ func TestCompareVersions(t *testing.T) {
 	}
 }
 
-// fakeTool writes a script standing for a tool: it prints its arguments
-// and its input, and a line per second when asked to wait.
+// fakeTool prints its arguments and input, or mimics a slow or failed command.
 func fakeTool(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("the fake tool is a shell script")
+		return tooltest.Build(t, false)
 	}
 	exe := filepath.Join(t.TempDir(), "fake")
 	os.WriteFile(exe, []byte(`#!/bin/sh
@@ -123,12 +123,13 @@ func TestExec(t *testing.T) {
 	}
 	var got string
 	json.Unmarshal(raw, &got)
+	workDir, _ := json.Marshal(filepath.Join(data, "work"))
 	for _, want := range []string{
 		`"stdout":"args: hello world\nfrom stdin\nline two\n"`,
 		`"lines":["stdout:args: hello world","stdout:from stdin","stdout:line two"]`,
 		`"b":{"code":3,"stdout":"","stderr":"bad things\n"}`,
 		`"c":"foo http://127.0.0.1:9\n"`,
-		`"d":"` + filepath.Join(data, "work"),
+		`"d":` + string(workDir),
 		`"e":"timeout"`, `"f":"invalid"`, `"made":"made\n"`,
 	} {
 		if !strings.Contains(got, want) {

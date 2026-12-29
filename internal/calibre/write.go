@@ -356,17 +356,30 @@ func (l *Library) UpdateMetadataChecked(old *Book, m Metadata) error {
 	return l.updateMetadata(old, m, true, nil, "")
 }
 
+// UpdateMetadataWithUndo records the resulting version inside the write
+// transaction. A later edit must not become the starting point for Undo.
+func (l *Library) UpdateMetadataWithUndo(old *Book, before, after Metadata) (func() error, error) {
+	var written Book
+	if err := l.updateMetadataWithSort(old, after, true, nil, "", nil, false, &written); err != nil {
+		return nil, err
+	}
+	sort := old.Sort
+	return func() error {
+		return l.UpdateRecoveryMetadataChecked(&written, before, &sort)
+	}, nil
+}
+
 // UpdateRecoveryMetadataChecked restores a stored title sort together with
 // its title, while retaining the normal checked metadata and layout write.
 func (l *Library) UpdateRecoveryMetadataChecked(old *Book, m Metadata, titleSort *string) error {
-	return l.updateMetadataWithSort(old, m, true, nil, "", titleSort, true)
+	return l.updateMetadataWithSort(old, m, true, nil, "", titleSort, true, nil)
 }
 
 func (l *Library) updateMetadata(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus) error {
-	return l.updateMetadataWithSort(old, m, check, types, status, nil, false)
+	return l.updateMetadataWithSort(old, m, check, types, status, nil, false, nil)
 }
 
-func (l *Library) updateMetadataWithSort(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus, titleSort *string, preserveSeriesIndex bool) error {
+func (l *Library) updateMetadataWithSort(old *Book, m Metadata, check bool, types *bookTypeWrite, status BookStatus, titleSort *string, preserveSeriesIndex bool, written *Book) error {
 	if old == nil || old.ID <= 0 {
 		return ErrBookChanged
 	}
@@ -422,6 +435,12 @@ func (l *Library) updateMetadataWithSort(old *Book, m Metadata, check bool, type
 	undo, oldParent, err := l.relocate(tx, id, oldPath, m.Title, m.Authors[0])
 	if err != nil {
 		return err
+	}
+	if written != nil {
+		if err := readBookVersion(tx, id, written); err != nil {
+			undo()
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		undo()

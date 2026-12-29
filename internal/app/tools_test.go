@@ -15,7 +15,30 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/internal/plugin"
+	"dalibre/internal/plugin/testdata/tooltest"
 )
+
+func testToolName() string {
+	if runtime.GOOS == "windows" {
+		return "fake.exe"
+	}
+	return "fake"
+}
+
+func testToolBytes(t *testing.T, signedIn bool) []byte {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		data, err := os.ReadFile(tooltest.Build(t, signedIn))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	if signedIn {
+		return []byte("#!/bin/sh\necho signed in\n")
+	}
+	return []byte("#!/bin/sh\necho not yet\n")
+}
 
 // toolPlugin packs a plugin running tool "fake", whose build is served at
 // dl.example with the hash of body.
@@ -27,7 +50,7 @@ func toolPlugin(t *testing.T, version string, body []byte) string {
 	os.WriteFile(filepath.Join(src, "plugin.json"), []byte(`{"id":"com.example.tooly","name":"Tooly","version":"`+version+`","api":1,
 		"capabilities":["metadata"],"permissions":{"library":"read","hosts":["a.example"]},
 		"tools":{"fake":{"version":"1.0","packages":{"brew":"example/tap/fake-tool-dalibre-test"},
-		"platforms":{"`+plugin.Platform()+`":{"url":"https://dl.example/fake","sha256":"`+hex.EncodeToString(sum[:])+`","size":`+strconv.Itoa(len(body))+`}}}}}`), 0o644)
+		"platforms":{"`+plugin.Platform()+`":{"url":"https://dl.example/`+testToolName()+`","sha256":"`+hex.EncodeToString(sum[:])+`","size":`+strconv.Itoa(len(body))+`}}}}}`), 0o644)
 	os.WriteFile(filepath.Join(src, "main.js"), []byte(`
 		export async function identify() { return []; }
 		export async function check() {
@@ -45,12 +68,9 @@ func toolPlugin(t *testing.T, version string, body []byte) string {
 // granted, checked against its hash, and run for the plugin; a plugin
 // update with another build asks again.
 func TestPluginTools(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake tool is a shell script")
-	}
 	a := newTestApp(t)
 	a.pluginDir = t.TempDir()
-	script := []byte("#!/bin/sh\necho not yet\n")
+	script := testToolBytes(t, false)
 	served := 0
 	a.pluginTransport = fakeWeb{http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host == "dl.example" {
@@ -99,7 +119,7 @@ func TestPluginTools(t *testing.T) {
 	a.pluginsOpen = false
 
 	// Another build is a new permission: the update waits for the user.
-	script2 := []byte("#!/bin/sh\necho signed in\n")
+	script2 := testToolBytes(t, true)
 	if _, err := plugin.Install(toolPlugin(t, "1.1.0", script2), a.pluginDir); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +141,7 @@ func TestPluginTools(t *testing.T) {
 	// A file the user chose instead; one that is gone leaves the plugin
 	// off, saying what it needs.
 	m := a.knownManifest("com.example.tooly")
-	mine := filepath.Join(t.TempDir(), "fake")
+	mine := filepath.Join(t.TempDir(), testToolName())
 	os.WriteFile(mine, script2, 0o755)
 	a.getTool(m, "fake", plugin.SourceFile, mine, true)
 	if p := a.tl.places["com.example.tooly"]["fake"]; p.Source != plugin.SourceFile || p.Path != mine || len(a.plugins) != 1 {

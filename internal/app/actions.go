@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -206,6 +205,10 @@ func (a *App) runAction(p *plugin.Plugin, act *plugin.Action, ids []int64) {
 		cancel()
 		a.post(func() {
 			a.busy, a.act.cancel, a.act.form = "", nil, nil
+			if a.lib != lib {
+				out.files.discard()
+				return
+			}
 			a.reload(func() { a.actionDone(p, act, ids, out, err) })
 		})
 	})
@@ -246,11 +249,8 @@ func actionCovers(lib *calibre.Library, act *plugin.Action, books []*calibre.Boo
 	return out
 }
 
-// metaUndo puts a book's details back as they were.
-type metaUndo struct {
-	id  int64
-	old calibre.Metadata
-}
+// metaUndo only reverts the exact revision written by the action.
+type metaUndo func() error
 
 // actionOutcome is what an action came to, once what it returned was
 // written into the library.
@@ -326,14 +326,15 @@ func applyActionTo(ctx context.Context, lib *calibre.Library, res *plugin.Action
 			continue
 		}
 		if !write {
-			out.review = append(out.review, &reviewItem{id: b.ID, title: b.Title, on: true, lines: lines, old: old, now: now})
+			out.review = append(out.review, &reviewItem{book: b, on: true, lines: lines, old: old, now: now})
 			continue
 		}
-		if err := lib.UpdateMetadata(b.ID, now); err != nil {
+		undo, err := lib.UpdateMetadataWithUndo(b, old, now)
+		if err != nil {
 			out.failed = append(out.failed, fmt.Errorf("%s: %w", b.Title, err))
 			continue
 		}
-		out.undo = append(out.undo, metaUndo{b.ID, old})
+		out.undo = append(out.undo, undo)
 		touched[b.ID] = true
 	}
 	out.changed, out.touched = len(touched), slices.Sorted(maps.Keys(touched))
@@ -348,45 +349,7 @@ func putFormat(lib *calibre.Library, f plugin.NewFormat, out *runOutcome) error 
 	if err != nil {
 		return err
 	}
-	d, err := lib.Details(b)
-	if err != nil {
-		return err
-	}
-	if out.undoDir == "" {
-		if out.undoDir, err = os.MkdirTemp("", "dalibre-undo-"); err != nil {
-			return err
-		}
-	}
-	step := undoStep{id: b.ID, format: f.Format}
-	for _, have := range d.Files {
-		if have.Format != f.Format {
-			continue
-		}
-		step.prev = filepath.Join(out.undoDir, fmt.Sprintf("%d.%s", b.ID, strings.ToLower(f.Format)))
-		if err := copyFileTo(have.Path, step.prev); err != nil {
-			return err
-		}
-		if !slices.Contains(b.Formats, "ORIGINAL_"+f.Format) {
-			orig := filepath.Join(out.undoDir, fmt.Sprintf("%d.original_%s", b.ID, strings.ToLower(f.Format)))
-			if err := copyFileTo(have.Path, orig); err != nil {
-				return err
-			}
-			if err := lib.AddFormat(b.ID, orig); err != nil {
-				return err
-			}
-			step.original = "ORIGINAL_" + f.Format
-		}
-	}
-	// The file goes in under its format's name; the library names it.
-	named := filepath.Join(filepath.Dir(f.File), "book."+strings.ToLower(f.Format))
-	if err := os.Rename(f.File, named); err != nil {
-		return err
-	}
-	if err := lib.AddFormat(b.ID, named); err != nil {
-		return fmt.Errorf("%s: %w", b.Title, err)
-	}
-	out.undo = append(out.undo, step)
-	return nil
+	return out.install(lib, b, f.Format, f.File, true)
 }
 
 // changeLine is one detail of a book an action changes.
@@ -508,8 +471,8 @@ func (a *App) actionDone(p *plugin.Plugin, act *plugin.Action, ids []int64, out 
 		lib, undo, files := a.lib, out.undo, out.files
 		a.toastPluginUndo(title, out.changed, files.undoDir, func() { a.undoAction(lib, undo, files) })
 		said = true
-	} else if out.files.undoDir != "" {
-		go os.RemoveAll(out.files.undoDir)
+	} else {
+		out.files.discard()
 	}
 	if n := len(out.added); n > 0 {
 		first := out.added[0]
@@ -537,10 +500,15 @@ func (a *App) showBook(id int64) {
 // undoAction puts back what an action changed: the books' details and
 // the files it replaced.
 func (a *App) undoAction(lib *calibre.Library, undo []metaUndo, files runOutcome) {
+	if a.lib != lib {
+		files.discard()
+		a.toastError(calibre.ErrBookChanged)
+		return
+	}
 	a.run(func() {
 		var errs []error
-		for _, u := range undo {
-			if err := lib.UpdateMetadata(u.id, u.old); err != nil {
+		for _, u := range slices.Backward(undo) {
+			if err := u(); err != nil {
 				errs = append(errs, err)
 			}
 		}
@@ -552,7 +520,10 @@ func (a *App) undoAction(lib *calibre.Library, undo []metaUndo, files runOutcome
 				a.undoRun(lib, files.undo, files.undoDir) // reloads
 				return
 			}
-			a.reload(nil)
+			files.discard()
+			if a.lib == lib {
+				a.reload(nil)
+			}
 		})
 	})
 }
@@ -732,8 +703,7 @@ type changeReview struct {
 
 // reviewItem is the changes to one book.
 type reviewItem struct {
-	id       int64
-	title    string
+	book     *calibre.Book
 	on       bool
 	lines    []changeLine
 	old, now calibre.Metadata
@@ -753,13 +723,17 @@ func (a *App) applyChangeReview() {
 			if !it.on {
 				continue
 			}
-			if err := lib.UpdateMetadata(it.id, it.now); err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", it.title, err))
+			revert, err := lib.UpdateMetadataWithUndo(it.book, it.old, it.now)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", it.book.Title, err))
 				continue
 			}
-			undo = append(undo, metaUndo{it.id, it.old})
+			undo = append(undo, revert)
 		}
 		a.post(func() {
+			if a.lib != lib {
+				return
+			}
 			a.reload(func() {
 				for _, e := range errs {
 					a.toastError(e)

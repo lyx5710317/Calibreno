@@ -279,17 +279,17 @@ func (a *App) reviewDialog(c *ui.Context) {
 		ui.Column(c).Padding(theme.Space24).AlignItems(ui.Stretch).Children(func() {
 			ui.Column(c).Radius(theme.RadiusLG).Border(1, pal().BorderSubtle).Background(pal().Surface).Clip().AlignItems(ui.Stretch).Children(func() {
 				for i, it := range rv.items {
-					row := ui.Row(c.Key(it.id)).Padding(theme.Space12).Gap(theme.Space12).AlignItems(ui.Start)
+					row := ui.Row(c.Key(it.book.ID)).Padding(theme.Space12).Gap(theme.Space12).AlignItems(ui.Start)
 					if i < len(rv.items)-1 {
 						row.BorderWidth(0, 0, 1, 0).BorderColor(pal().BorderSubtle)
 					}
 					row.Children(func() {
-						ui.Checkbox(c, &it.on, "").Label(it.title)
-						if b := a.byID[it.id]; b != nil {
+						ui.Checkbox(c, &it.on, "").Label(it.book.Title)
+						if b := a.byID[it.book.ID]; b != nil && b.UUID == it.book.UUID {
 							a.coverView(c, b, 28, 40, true)
 						}
 						ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
-							ui.Text(c, it.title).FontWeight(500).FontSize(13).SingleLine()
+							ui.Text(c, it.book.Title).FontWeight(500).FontSize(13).SingleLine()
 							for j, l := range it.lines {
 								ui.Row(c.Key(j)).Gap(theme.Space8).AlignItems(ui.Baseline).Children(func() {
 									ui.Text(c, l.field()).Width(84).Shrink(0).FontSize(12).TextColor(pal().TextTertiary).SingleLine()

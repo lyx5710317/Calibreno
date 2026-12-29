@@ -204,7 +204,7 @@ func (a *App) saveEditor(nextID int64) {
 		case typesChanged:
 			err = lib.UpdateMetadataAndBookTypes(old, m, edit)
 		default:
-			err = lib.UpdateMetadata(old.ID, m)
+			err = lib.UpdateMetadataChecked(old, m)
 		}
 		if err == nil && len(cover) > 0 {
 			coverErr = lib.SetCover(old.ID, cover)
@@ -215,6 +215,9 @@ func (a *App) saveEditor(nextID int64) {
 			}
 			a.edit.saving = false
 			if err != nil {
+				if errors.Is(err, calibre.ErrBookChanged) {
+					a.reload(nil)
+				}
 				if a.editOpen {
 					a.edit.err = presentError(err)
 				} else {
