@@ -124,8 +124,11 @@ func TestBookFileLifecycle(t *testing.T) {
 	if e != nil || answer.Text != "林荔" || out.String() != answer.Text {
 		t.Fatal("bad stream", e)
 	}
-	if b.Close(ctx) != nil || b.Close(ctx) != nil || b.Available() || b.VerifyRemoved(ctx) != nil {
-		t.Fatal("deletion failed")
+	if err := b.Close(ctx); err != nil {
+		t.Fatal("deletion failed", err)
+	}
+	if b.Close(ctx) != nil || b.Available() || b.VerifyRemoved(ctx) != nil {
+		t.Fatal("repeated close must be idempotent")
 	}
 	if _, e = p.Send(ctx, nil); !errors.Is(e, ErrBookUnavailable) {
 		t.Fatal("closed preview sent")

@@ -219,3 +219,114 @@ func TestBookDialogEffortControl(t *testing.T) {
 		t.Fatal("mode change reset effort")
 	}
 }
+
+func TestHistoryOptOutSurvivesReaderNavigation(t *testing.T) {
+	r, _ := bookDialogFixture(t)
+	a := &r.tools
+	a.bound = r.positionKey()
+	a.pending = &pendingQuestion{material: assistantMaterial{Scope: readingai.Document}}
+	a.addReply(readingai.Preview{Mode: readingai.Ask, Question: "第一章", Requests: 1}, readingai.Answer{Text: "答复"})
+	r.saveAssistantItem(readingstate.Conversation)
+	item := a.item
+	if item.ID == "" {
+		t.Fatal(a.message)
+	}
+	r.newConversation()
+	a.question = "未发送的问题"
+	r.parkDraft()
+	a.question = ""
+	a.keep = false
+	r.restoreDraft(0)
+	if a.keep || a.question != "未发送的问题" {
+		t.Error("restoring a draft changed history opt-out or draft text")
+	}
+	a.keep = false
+	r.openAssistantItemKind(readingstate.Conversation, item)
+	if a.keep || a.item.ID != item.ID {
+		t.Error("opening a saved conversation changed history opt-out")
+	}
+	a.keep = false
+	r.browseAssistant(readingstate.Conversation)
+	r.removeAssistant(item)
+	if a.keep || a.item.ID != "" {
+		t.Error("deleting the current conversation changed history opt-out")
+	}
+}
+
+func TestBookDialogRefreshAfterModelChange(t *testing.T) {
+	for _, state := range []string{"open", "notes", "hidden", "saving", "plain"} {
+		t.Run(state, func(t *testing.T) {
+			r, _ := bookDialogFixture(t)
+			a := r.a
+			a.readers.ai.sessionSecret = "new-test-credential"
+			want, err := a.access(sectionAI).bookClient()
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.history.account = "previous"
+			r.tools.question = "保留草稿"
+			var notes, save toolTask
+			switch state {
+			case "notes":
+				r.toggleTools(sectionNotes)
+				notes = r.startTool()
+			case "hidden":
+				r.hideTools()
+			case "saving":
+				save = r.startTool()
+				r.tools.saving = true
+			case "plain":
+				r.chooseBookMode(false)
+			}
+			a.refreshReaderTools(sectionAI)
+			if state == "saving" {
+				if save.ctx.Err() != nil || r.history.account != "" {
+					t.Fatal("reconnect interrupted local save")
+				}
+				save.post(true, func(t *readerTools) { t.saving = false })
+			}
+			if state == "notes" && (r.tools.panel != sectionNotes || notes.ctx.Err() != nil) {
+				t.Fatal("reconnect interrupted notes")
+			}
+			if state == "plain" {
+				if r.history.account != "" || r.tools.inBook {
+					t.Fatal("plain chat reconnected book")
+				}
+				return
+			}
+			at := r.assistantTools()
+			if r.history.account != want.BookAccount() || at.question != "保留草稿" || at.checking || at.pending != nil || r.history.document != nil {
+				t.Fatal("wrong account or lost draft after reconnect")
+			}
+		})
+	}
+}
+
+func TestBookDialogReconnectKnownUploadBeforeReadingBook(t *testing.T) {
+	r, _ := bookDialogFixture(t)
+	a := r.a
+	a.readers.ai.sessionSecret = "synthetic"
+	client, err := a.access(sectionAI).bookClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// This deliberately invalid local reference cannot produce a provider request.
+	u, err := a.readers.store.RecordUpload(t.Context(), r.positionKey(), readingstate.Upload{Account: client.BookAccount(), Reference: "invalid", Title: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var queue []func()
+	a.run = func(fn func()) { queue = append(queue, fn) }
+	r.authorizeBook()
+	if len(queue) != 1 {
+		t.Fatal("missing local lookup")
+	}
+	queue[0]()
+	if len(queue) != 2 || !r.tools.checking {
+		t.Fatal("existing upload was not rechecked")
+	}
+	queue[1]()
+	if !r.history.checkFailed || r.history.link != u || r.tools.checking || r.bookAvailable() {
+		t.Fatal("invalid file reference treated as a new upload grant")
+	}
+}

@@ -196,9 +196,6 @@ func (d *readerModelConfig) view(c *ui.Context) {
 				})
 			}
 			labeled(c, locales.PdfAIModel(), func() { ui.TextInput(c, &f.Model).Label(locales.PdfAIModel()).Disabled(busy) })
-			if *f != before || e.password != key {
-				e.resetTest()
-			}
 			if d.pdf.UseAssistant {
 				serviceMessage(c, locales.AiLinkedAddress(), false)
 			}
@@ -208,6 +205,9 @@ func (d *readerModelConfig) view(c *ui.Context) {
 				}
 				ui.Checkbox(c, &e.remember, locales.ReadingRemember()).Disabled(busy || e.editing && !e.session.Enabled)
 			})
+			if *f != before || e.password != key {
+				e.resetTest()
+			}
 			switch {
 			case e.message != "":
 				serviceMessage(c, e.message, true)

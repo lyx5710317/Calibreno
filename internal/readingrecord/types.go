@@ -9,10 +9,8 @@ import (
 
 type Mode string
 
-const (
-	Ask         Mode = "ask"
-	MaxQuestion      = 2000
-)
+const Ask Mode = "ask"
+const MaxQuestion = 2000
 
 type Exchange struct {
 	Mode     Mode   `json:"mode"`

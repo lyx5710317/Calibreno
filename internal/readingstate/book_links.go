@@ -27,20 +27,24 @@ type Upload struct {
 	Uploaded                          int64
 }
 
-func (s *Store) RecordUpload(ctx context.Context, key Key, u Upload) error {
+func (s *Store) RecordUpload(ctx context.Context, key Key, u Upload) (Upload, error) {
 	scope, e := itemScope(key, Conversation)
 	if e != nil {
-		return e
+		return Upload{}, e
 	}
 	if u.Account == "" || u.Reference == "" || strings.TrimSpace(u.Title) == "" {
-		return errors.New("incomplete upload record")
+		return Upload{}, errors.New("incomplete upload record")
 	}
 	db, e := s.database()
 	if e != nil {
-		return e
+		return Upload{}, e
 	}
-	_, e = db.ExecContext(ctx, `INSERT INTO reader_uploads(account,scope,reference,title,format,uploaded) VALUES(?,?,?,?,?,?)`, u.Account, scope, u.Reference, u.Title, strings.ToUpper(key.Format), time.Now().UnixNano())
-	return e
+	u.Format, u.Uploaded = strings.ToUpper(key.Format), time.Now().UnixNano()
+	_, e = db.ExecContext(ctx, `INSERT INTO reader_uploads(account,scope,reference,title,format,uploaded) VALUES(?,?,?,?,?,?)`, u.Account, scope, u.Reference, u.Title, u.Format, u.Uploaded)
+	if e != nil {
+		return Upload{}, e
+	}
+	return u, nil
 }
 
 // ListUploads never calls a provider's account-wide file listing.
@@ -99,8 +103,11 @@ func (s *Store) RememberDialog(ctx context.Context, key Key, account string, boo
 	if e != nil {
 		return e
 	}
-	_, e = db.ExecContext(ctx, `INSERT INTO reader_last_dialog(account,scope,book,dialog) VALUES(?,?,?,?)
- ON CONFLICT(account,scope,book) DO UPDATE SET dialog=excluded.dialog`, account, scope, book, item.ID)
+	// A delayed callback for a removed or superseded revision must not
+	// overwrite the pointer to a newer conversation.
+	_, e = db.ExecContext(ctx, `INSERT INTO reader_last_dialog(account,scope,book,dialog)
+ SELECT ?,scope,?,id FROM assistant_items WHERE scope=? AND kind=? AND id=? AND updated=?
+ ON CONFLICT(account,scope,book) DO UPDATE SET dialog=excluded.dialog`, account, book, scope, Conversation, item.ID, item.Updated)
 	return e
 }
 

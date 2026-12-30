@@ -44,6 +44,15 @@ type NoteIndex struct {
 	Chapter, Locator, Preview string
 	FromAI                    bool
 	Excerpt, SearchText       string
+	// Local search only. Never expose the editable copy as a book excerpt.
+	noteText string
+}
+
+// MatchesText searches the full editable note independently of its short
+// preview. The caller normalizes the query once for the entire list.
+func (n NoteIndex) MatchesText(query string) bool {
+	return query == "" || strings.Contains(n.SearchText, query) || strings.Contains(n.noteText, query) ||
+		strings.Contains(strings.ToLower(n.Chapter), query) || strings.Contains(strings.ToLower(n.Preview), query)
 }
 
 var ErrInvalidNote = errors.New("invalid reading note")
@@ -135,6 +144,7 @@ func (s *Store) NoteIndex(ctx context.Context, key Key) ([]NoteIndex, error) {
         CASE WHEN json_valid(body) THEN coalesce(json_extract(body,'$.Sources[0].Chapter'),json_extract(body,'$.Turns[0].Sources[0].Chapter'),'') ELSE '' END,
         CASE WHEN json_valid(body) THEN coalesce(json_extract(body,'$.Sources[0].Range'),json_extract(body,'$.Sources[0].Locator'),json_extract(body,'$.Turns[0].Sources[0].Locator'),'') ELSE '' END,
         CASE WHEN json_valid(body) THEN substr(coalesce(nullif(json_extract(body,'$.Thoughts'),''),nullif(json_extract(body,'$.Body'),''),json_extract(body,'$.Answer'),''),1,160) ELSE '' END,
+        CASE WHEN json_valid(body) THEN coalesce(json_extract(body,'$.Body'),'') || char(10) || coalesce(json_extract(body,'$.Thoughts'),'') ELSE '' END,
 		CASE WHEN json_valid(body) AND json_extract(body,'$.Scope') IS NOT 'chat' AND json_extract(body,'$.NoteVersion')=1 THEN json_extract(body,'$.Marks') END,
 		CASE WHEN json_valid(body) AND json_extract(body,'$.Scope') IS NOT 'chat' AND json_extract(body,'$.NoteVersion')=1 AND json_extract(body,'$.Summary')=1 THEN json_extract(body,'$.ChapterHref') END,
 		CASE WHEN json_valid(body) THEN COALESCE(length(json_extract(body,'$.Answer')),length(json_extract(body,'$.Turns[0].answer')),0)>0 ELSE 0 END,
@@ -151,7 +161,7 @@ func (s *Store) NoteIndex(ctx context.Context, key Key) ([]NoteIndex, error) {
 	for rows.Next() {
 		var entry NoteIndex
 		var marks, href *string
-		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Updated, &entry.MarkStyle, &entry.MarkColor, &entry.Chapter, &entry.Locator, &entry.Preview, &marks, &href, &entry.FromAI, &entry.SearchText); err != nil {
+		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Updated, &entry.MarkStyle, &entry.MarkColor, &entry.Chapter, &entry.Locator, &entry.Preview, &entry.noteText, &marks, &href, &entry.FromAI, &entry.SearchText); err != nil {
 			return nil, err
 		}
 		if href != nil {
@@ -164,6 +174,7 @@ func (s *Store) NoteIndex(ctx context.Context, key Key) ([]NoteIndex, error) {
 		if text := []rune(entry.Excerpt); len(text) > 80 {
 			entry.Excerpt = string(text[:79]) + "…"
 		}
+		entry.noteText = strings.ToLower(entry.noteText)
 		entry.SearchText = strings.ToLower(entry.Title + " " + entry.SearchText)
 		out = append(out, entry)
 	}

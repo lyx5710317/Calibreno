@@ -437,6 +437,7 @@ func (a *App) refreshReaderTools(kind settingsSection) {
 				r.unreadReply = false
 			} else if r.parked != nil && !r.parked.saving {
 				r.parked.stopAssistant()
+				r.parked.message, r.parked.bad = "", false
 			}
 			if r.tools.panel == kind || r.tools.collapsed {
 				if !a.connection(kind).Enabled {
@@ -447,6 +448,7 @@ func (a *App) refreshReaderTools(kind settingsSection) {
 					r.tools.message, r.tools.bad = "", false
 				}
 			}
+			r.recheckBookIfReady()
 		} else if r.tools.panel == kind {
 			r.closeTools()
 		}

@@ -96,7 +96,8 @@ type assistantState struct {
 }
 
 func (t *readerTools) resetAssistant() {
-	t.assistantState = assistantState{mode: readingai.Explain, keep: true, access: t.access}
+	// History is a reader preference, not a property of the loaded thread.
+	t.assistantState = assistantState{mode: readingai.Explain, keep: t.keep, access: t.access}
 	t.message, t.bad = "", false
 }
 
@@ -428,7 +429,7 @@ func (r *bookReader) openAssistantItemKind(kind readingstate.ItemKind, item read
 				r.resumeDialog(false)
 			}
 			account, book := r.history.account, t.inBook
-			if account != "" {
+			if t.keep && account != "" {
 				r.a.run(func() { _ = store.RememberDialog(context.Background(), job.sessionKey, account, book, item) })
 			}
 			t.scroll.Y = math.MaxFloat32

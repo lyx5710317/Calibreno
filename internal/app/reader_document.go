@@ -45,11 +45,29 @@ func (r *bookReader) releaseBook() {
 	r.history.linkedService = settings.ReadingService{}
 	r.history.checkFailed = false
 	a := r.assistantTools()
+	r.history.recheckBook = a.inBook && !r.closing && !r.closed
 	a.checking, a.more, a.thinking, a.cloudPanel, a.replacing = false, false, false, false, false
 	a.confirmFile = readingstate.Upload{}
 	a.cloudFiles = nil
 	for i := range r.drafts {
 		r.drafts[i].resumeTab = false
+	}
+}
+
+// A connection change invalidates the previous handle. Wait for any local
+// save to finish before checking the new account, even behind the notes tab.
+// Never replace the current thread or authorize a fresh upload here.
+func (r *bookReader) recheckBookIfReady() {
+	if !r.history.recheckBook {
+		return
+	}
+	t := r.assistantTools()
+	if t.saving || t.cancel != nil {
+		return
+	}
+	r.history.recheckBook = false
+	if t.inBook && !t.bad {
+		r.resumeDialog(false)
 	}
 }
 
@@ -75,12 +93,12 @@ func (a serviceAccess) bookClient() (*readingai.Client, error) {
 // Entering the sidebar may read local history and check a known file.
 // This path has no book bytes, upload or completion request.
 func (r *bookReader) resumeDialog(restore bool) {
-	t := &r.tools
+	t := r.assistantTools()
 	if r.closed || r.closing || r.session == nil || !r.supportsAttachedBook() || t.cancel != nil || r.history.selecting {
 		return
 	}
 	store, access, book := r.a.readers.store, r.a.access(sectionAI), t.inBook
-	job := r.startTool()
+	job := r.startFor(t)
 	t.checking = true
 	r.a.run(func() {
 		ctx, stop := context.WithTimeout(job.ctx, 12*time.Second)
@@ -167,9 +185,8 @@ func (r *bookReader) chooseBookMode(book bool) {
 		r.drafts[before].resumeTab = true
 	}
 	r.clearCloudActions()
-	keep := t.keep
 	t.resetAssistant()
-	t.keep, t.inBook, t.focusQuestion = keep, book, !book
+	t.inBook, t.focusQuestion = book, !book
 	t.access = readingai.TemplateAccess{}
 	if !r.history.selecting {
 		for i := len(r.drafts) - 1; i >= 0; i-- {
@@ -207,7 +224,16 @@ func (r *bookReader) uploadBook(previous readingstate.Upload) {
 			account := c.BookAccount()
 			var known []readingstate.Upload
 			known, err = store.ListUploads(ctx, account, &job.sessionKey)
-			if err == nil && (replace && (len(known) == 0 || known[0].Reference != previous.Reference || previous.Account != account) || !replace && len(known) > 0) {
+			// A previous upload may have finished after its UI was closed.
+			if err == nil && !replace && len(known) > 0 {
+				job.post(true, func(a *readerTools) {
+					if a.inBook && access.config == r.a.connection(sectionAI) {
+						r.resumeDialog(false)
+					}
+				})
+				return
+			}
+			if err == nil && replace && (len(known) == 0 || known[0].Reference != previous.Reference || previous.Account != account) {
 				err = readingai.ErrBookUnavailable
 			}
 			if err == nil {
@@ -218,8 +244,8 @@ func (r *bookReader) uploadBook(previous readingstate.Upload) {
 				}
 			}
 			if err == nil {
-				u = readingstate.Upload{Account: account, Reference: uploaded.Reference(), Title: title, Format: job.sessionKey.Format}
-				err = store.RecordUpload(ctx, job.sessionKey, u)
+				u = readingstate.Upload{Account: account, Reference: uploaded.Reference(), Title: title}
+				u, err = store.RecordUpload(ctx, job.sessionKey, u)
 				if err != nil {
 					clean, cancel := context.WithTimeout(context.Background(), 18*time.Second)
 					defer cancel()
@@ -323,7 +349,7 @@ func (r *bookReader) deleteUpload() {
 			}
 			a.confirmFile = readingstate.Upload{}
 			for _, w := range r.a.readers.windows {
-				if w.history.link.Reference == u.Reference {
+				if w.history.link.Account == u.Account && w.history.link.Reference == u.Reference {
 					w.history.document = nil
 					w.history.link = readingstate.Upload{}
 					w.history.checkFailed = false

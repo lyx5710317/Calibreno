@@ -26,6 +26,7 @@ type readerHistory struct {
 	desiredMode   *bool
 	link          readingstate.Upload
 	checkFailed   bool
+	recheckBook   bool
 	copied        string
 	copiedUntil   time.Time
 
@@ -96,10 +97,10 @@ func (r *bookReader) newConversation() {
 		return
 	}
 	r.parkDraft()
-	keep, book := t.keep, t.inBook
+	book := t.inBook
 	t.resetAssistant()
 	t.inBook = book
-	t.keep, t.focusQuestion, t.access = keep, true, readingai.TemplateAccess{}
+	t.focusQuestion, t.access = true, readingai.TemplateAccess{}
 }
 
 func (r *bookReader) restoreDraft(index int) {
@@ -112,11 +113,12 @@ func (r *bookReader) restoreDraft(index int) {
 	r.parkDraft()
 	t := &r.tools
 	r.clearCloudActions()
+	draft.keep = t.keep
 	t.assistantState = draft
+	t.focusQuestion, t.message, t.bad = true, "", false
 	if t.inBook && !r.bookAvailable() {
 		r.resumeDialog(false)
 	}
-	t.focusQuestion, t.message, t.bad = true, "", false
 }
 
 func (r *bookReader) renameConversation(item readingstate.Item) {

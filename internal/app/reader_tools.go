@@ -176,6 +176,9 @@ func (job toolTask) post(done bool, apply func(*readerTools)) {
 			t.stop()
 		}
 		apply(t)
+		if done && job.assistant {
+			r.recheckBookIfReady()
+		}
 		if r.win != nil {
 			r.win.Invalidate()
 		}

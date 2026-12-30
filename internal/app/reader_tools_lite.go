@@ -13,8 +13,9 @@ import (
 type assistantState struct{ focusQuestion bool }
 type readerHistory struct{}
 
-func (*bookReader) openModelConfig() {}
-func (*bookReader) releaseBook() {}
+func (*bookReader) openModelConfig()    {}
+func (*bookReader) releaseBook()        {}
+func (*bookReader) recheckBookIfReady() {}
 
 func (r *bookReader) switchPanel(panel settingsSection) {
 	r.closeTools()

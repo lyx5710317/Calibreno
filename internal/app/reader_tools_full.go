@@ -47,6 +47,7 @@ func (r *bookReader) switchPanel(panel settingsSection) {
 			r.parked = nil
 		} else {
 			t.resetAssistant()
+			t.keep = true
 			t.inBook = r.supportsAttachedBook() && !r.history.selecting
 			if r.history.desiredMode != nil {
 				t.inBook = *r.history.desiredMode

@@ -42,3 +42,28 @@ func TestReaderNotesFilteredExport(t *testing.T) {
 		t.Fatal("bad bookmark filter")
 	}
 }
+
+func TestReaderNoteSearchBeyondPreview(t *testing.T) {
+	store := readingstate.NewStore(t.TempDir())
+	defer store.Close()
+	key := readingstate.Key{Library: "library", BookID: 4, Format: "epub", Fingerprint: "v1"}
+	data := readingstate.NoteData{NoteVersion: 1, Scope: "selection", Sources: []readingtext.Fragment{{Text: "原文", Locator: "epubcfi(/6/2)"}}, Body: "单独的正文", Thoughts: strings.Repeat("长", 180) + "MyKeyword"}
+	if _, err := store.SaveNote(t.Context(), key, readingstate.Item{Title: "书摘"}, data); err != nil {
+		t.Fatal(err)
+	}
+	items, err := store.NoteIndex(t.Context(), key)
+	if err != nil || len(items) != 1 || len([]rune(items[0].Preview)) != 160 || items[0].Excerpt != "原文" {
+		t.Fatal("unexpected excerpt", err)
+	}
+	notes := readerNotes{items: items}
+	for _, q := range []string{"单独的正文", "mykeyword", "原文", "书摘"} {
+		notes.query = q
+		if len(notes.matches()) != 1 {
+			t.Errorf("missing match for %q", q)
+		}
+	}
+	notes.query = "没有的内容"
+	if len(notes.matches()) != 0 {
+		t.Fatal("unexpected match")
+	}
+}

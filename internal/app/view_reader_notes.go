@@ -300,7 +300,7 @@ func (n *readerNotes) matches() []readingstate.NoteIndex {
 	q := strings.ToLower(strings.TrimSpace(n.query))
 	var out []readingstate.NoteIndex
 	for _, row := range n.items {
-		if n.filter != "" && !slices.Contains(row.Marks, n.filter) || !(strings.Contains(row.SearchText, q) || strings.Contains(strings.ToLower(row.Chapter), q) || strings.Contains(strings.ToLower(row.Preview), q)) {
+		if n.filter != "" && !slices.Contains(row.Marks, n.filter) || !row.MatchesText(q) {
 			continue
 		}
 		switch n.category {

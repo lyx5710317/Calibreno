@@ -10,13 +10,14 @@ func TestBookLinksSurviveReopenAndSeparateAccounts(t *testing.T) {
 	key := Key{Library: "library", BookID: 72, Format: "epub", Fingerprint: "first"}
 	s := NewStore(root)
 	u := Upload{Account: "one", Title: "渡船日志", Reference: "file-one"}
-	if err := s.RecordUpload(ctx, key, u); err != nil {
+	recorded, err := s.RecordUpload(ctx, key, u)
+	if err != nil {
 		t.Fatal(err)
 	}
 	other := u
 	other.Reference = "file-two"
 	other.Account = "two"
-	if err := s.RecordUpload(ctx, key, other); err != nil {
+	if _, err := s.RecordUpload(ctx, key, other); err != nil {
 		t.Fatal(err)
 	}
 	chat, err := s.SaveItem(ctx, key, Conversation, Item{Title: "ordinary"}, []byte(`{"Version":2,"Turns":[{"Material":{"Scope":"chat"}}]}`))
@@ -40,7 +41,7 @@ func TestBookLinksSurviveReopenAndSeparateAccounts(t *testing.T) {
 	defer s.Close()
 	key.Format = "EPUB"
 	files, err := s.ListUploads(ctx, "one", &key)
-	if err != nil || len(files) != 1 || files[0].Reference != u.Reference || files[0].Uploaded == 0 {
+	if err != nil || len(files) != 1 || files[0].Reference != u.Reference || files[0].Uploaded == 0 || files[0] != recorded || recorded.Format != "EPUB" {
 		t.Fatal(files, err)
 	}
 	labels, err := s.ConversationLabels(ctx, key)
@@ -79,5 +80,32 @@ func TestBookLinksSurviveReopenAndSeparateAccounts(t *testing.T) {
 	}
 	if files, err = s.ListUploads(ctx, "two", nil); err != nil || len(files) != 1 || files[0].Reference != "file-two" {
 		t.Fatal("wrong account affected", files, err)
+	}
+}
+
+func TestLateRememberCannotReplaceCurrentDialog(t *testing.T) {
+	s := NewStore(t.TempDir())
+	defer s.Close()
+	ctx := t.Context()
+	key := Key{Library: "library", BookID: 72, Format: "epub", Fingerprint: "first"}
+	save := func(title string) Item {
+		item, e := s.SaveItem(ctx, key, Conversation, Item{Title: title}, []byte("{}"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		return item
+	}
+	deleted, current := save("deleted"), save("current")
+	if err := s.DeleteItem(ctx, key, Conversation, deleted); err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range []Item{current, deleted} {
+		if err := s.RememberDialog(ctx, key, "one", true, it); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _, err := s.LastDialog(ctx, key, "one", true)
+	if err != nil || got != current {
+		t.Fatal("stale history callback displaced current conversation", got, err)
 	}
 }

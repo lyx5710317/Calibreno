@@ -103,3 +103,22 @@ func TestReaderModelTitleAndClose(t *testing.T) {
 		t.Fatal("close must discard untested edits")
 	}
 }
+
+func TestReaderModelLocalChangeInvalidatesTest(t *testing.T) {
+	a, _, url, _, calls := aiServiceFixture(t)
+	d := a.newReaderModelConfig()
+	d.provider(false)
+	d.editor.draft = settings.ReadingService{Endpoint: url, Local: true, Model: "reader"}
+	d.editor.password = "shared-test-key"
+	v := ui.NewTester(d.view, 520, 610)
+	v.SetLocale("zh-Hans")
+	v.Frame()
+	clickBatch(t, v, locales.ReadingTest())
+	if !d.editor.verified || calls.Load() != 1 {
+		t.Fatal("fixture did not verify")
+	}
+	clickBatch(t, v, locales.ReadingLocal())
+	if d.editor.verified || d.editor.draft.Local || v.HasText(locales.ReadingTestOK()) {
+		t.Fatal("changing loopback access retained an outdated test")
+	}
+}
