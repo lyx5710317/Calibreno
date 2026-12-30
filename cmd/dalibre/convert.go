@@ -13,6 +13,7 @@ import (
 
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/calibre"
+	"dalibre/internal/edition"
 	"dalibre/internal/settings"
 )
 
@@ -24,25 +25,33 @@ func convertBook(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("convert", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: Calibreno convert [options] INPUT OUTPUT")
-		fmt.Fprintln(stderr, "       Calibreno convert -workspace DIR -pages 1,3-5 [options] INPUT.pdf")
+		if edition.Lite {
+			fmt.Fprintln(stderr, "Usage: Calibreno Lite convert INPUT.epub OUTPUT.azw3")
+		} else {
+			fmt.Fprintln(stderr, "Usage: Calibreno convert [options] INPUT OUTPUT")
+			fmt.Fprintln(stderr, "       Calibreno convert -workspace DIR -pages 1,3-5 [options] INPUT.pdf")
+		}
 		fmt.Fprintln(stderr, "       Calibreno convert -library DIR -book ID -from FORMAT -to FORMAT [options]")
 		flags.PrintDefaults()
 	}
-	flags.StringVar(&engine.Directory, "runtime", "", "location of the conversion runtime")
+	if !edition.Lite {
+		flags.StringVar(&engine.Directory, "runtime", "", "location of the conversion runtime")
+	}
 	flags.StringVar(&library, "library", "", "Calibre library for converting a book by ID")
 	flags.Int64Var(&book, "book", 0, "book ID in the selected library")
 	flags.StringVar(&from, "from", "", "source format of the selected library book")
 	flags.StringVar(&to, "to", "", "new format to add to the selected library book")
-	flags.StringVar(&req.Layout, "layout", "", "EPUB output orientation (horizontal or vertical-rtl)")
-	flags.StringVar(&req.SourceLayout, "pdf-layout", "", "PDF source orientation (horizontal or vertical-rtl)")
-	flags.StringVar(&req.PDFLanguage, "pdf-language", "", "PDF recognition language (auto, zh-Hant, or ja)")
-	flags.BoolVar(&req.OCR, "ocr", false, "use OCR on all PDF pages")
-	flags.StringVar(&req.Workspace, "workspace", "", "directory for resumable PDF recognition")
-	flags.StringVar(&pages, "pages", "", "PDF pages to recognize and preview without generating EPUB")
-	flags.StringVar(&req.Title, "title", "", "book title for text and PDF conversions")
-	flags.StringVar(&req.Author, "author", "", "book author for text and PDF conversions")
-	flags.StringVar(&req.Language, "language", "", "book language for text and PDF conversions")
+	if !edition.Lite {
+		flags.StringVar(&req.Layout, "layout", "", "EPUB output orientation (horizontal or vertical-rtl)")
+		flags.StringVar(&req.SourceLayout, "pdf-layout", "", "PDF source orientation (horizontal or vertical-rtl)")
+		flags.StringVar(&req.PDFLanguage, "pdf-language", "", "PDF recognition language (auto, zh-Hant, or ja)")
+		flags.BoolVar(&req.OCR, "ocr", false, "use OCR on all PDF pages")
+		flags.StringVar(&req.Workspace, "workspace", "", "directory for resumable PDF recognition")
+		flags.StringVar(&pages, "pages", "", "PDF pages to recognize and preview without generating EPUB")
+		flags.StringVar(&req.Title, "title", "", "book title for text and PDF conversions")
+		flags.StringVar(&req.Author, "author", "", "book author for text and PDF conversions")
+		flags.StringVar(&req.Language, "language", "", "book language for text and PDF conversions")
+	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil

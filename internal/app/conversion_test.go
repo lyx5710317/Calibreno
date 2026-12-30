@@ -12,6 +12,7 @@ import (
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/calibre"
+	"dalibre/internal/edition"
 	"dalibre/internal/taskhistory"
 )
 
@@ -43,7 +44,7 @@ func TestDesktopConversionBookMenu(t *testing.T) {
 func conversionTestEngine(t *testing.T) bookconvert.Engine {
 	t.Helper()
 	root := os.Getenv("CALIBRENO_TEST_CONVERSION_RUNTIME")
-	if root == "" || !bookconvert.Supported() {
+	if edition.Lite || root == "" || !bookconvert.Supported() {
 		t.Skip("requires CALIBRENO_TEST_CONVERSION_RUNTIME on Windows x64")
 	}
 	return bookconvert.Engine{Directory: root, KindleCache: t.TempDir()}
@@ -142,6 +143,12 @@ func TestConversionMissingWorkerBlocksRetryAndSubmit(t *testing.T) {
 	input := writeTemp(t, "source.txt", "test")
 	a.openLocalConversion(input)
 	s := a.conversion
+	if edition.Lite {
+		if s != nil && s.form.open || a.conversionRoutes().Supports("TXT", "EPUB") || !a.conversionRoutes().Supports("EPUB", "AZW3") {
+			t.Fatal("unavailable conversion opened in Lite")
+		}
+		return
+	}
 	if s == nil || s.form.selectedTarget(s.routes.OutputFormats) != "EPUB" {
 		t.Fatal("TXT route missing")
 	}

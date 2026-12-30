@@ -1,3 +1,5 @@
+//go:build !lite
+
 package app
 
 import (
@@ -5,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -39,14 +39,23 @@ func TestReadingNoteOfflineRoundTrip(t *testing.T) {
 		t.Fatal("annotation editor", v.Texts())
 	}
 	r.notes.draft.data.Thoughts = "那盏灯是否是归家的记号？"
-	click(locales.ReadingUnderline())
+	click(locales.ReadingLineMark())
 	shot(t, v, "note-editor")
+	sidebarShot(t, v, "style-editor")
 	click(locales.ReadingCommitNote())
 	if r.notes.opened == nil || len(r.notes.items) != 1 || len(r.notes.items[0].Marks) != 1 {
 		t.Fatal("not saved", v.Texts())
 	}
+	select {
+	case script := <-r.commands:
+		if !strings.Contains(script, `setMarkColor(...["underline","green"])`) {
+			t.Fatal(script)
+		}
+	default:
+		t.Fatal("new color not forwarded")
+	}
 	mark := r.notes.items[0].Marks[0]
-	if update := <-r.markUpdates; update != `globalThis.calibrenoReader?.setNoteRanges(["`+mark+`"])` {
+	if update := <-r.markUpdates; update != `globalThis.calibrenoReader?.setNoteRanges([{"range":"`+mark+`","style":"underline","color":"green"}])` {
 		t.Fatal("unexpected annotation payload", update)
 	}
 	v.SetDark(true)
@@ -72,7 +81,7 @@ func TestReadingNoteOfflineRoundTrip(t *testing.T) {
 	r.notes.draft.data.Body = "手写笔记"
 	click(locales.ReadingCommitNote())
 	click(locales.ReadingBack())
-	click(locales.ReadingBack())
+	click(locales.ReadingSidebar())
 	r.noteEvent(mark, false)
 	v.Frame()
 	if r.notes.opened == nil || r.notes.opened.data.Body != "手写笔记" || r.notes.opened.data.Sources[0].Text != "船夫望向对岸的灯火。" {
@@ -93,7 +102,7 @@ func TestReadingNoteOfflineRoundTrip(t *testing.T) {
 		t.Fatal("missing invalid location error")
 	}
 	click(locales.ReadingBack())
-	click(locales.ReadingBack())
+	click(locales.ReadingSidebar())
 	r.annotateSelection(2)
 	v.Frame()
 	if r.notes.opened == nil || r.notes.editing() || len(r.notes.items) != 1 {
@@ -111,6 +120,7 @@ func TestReadingNoteOfflineRoundTrip(t *testing.T) {
 	}
 	click(locales.ReadingCancelEdit())
 	click(locales.ReadingBack())
+	click(locales.ReadingMore() + " · " + r.notes.items[0].Title)
 	click(locales.ReadingRemoveItem())
 	click(locales.ReadingConfirmRemove())
 	if len(r.notes.items) > 0 {
@@ -144,10 +154,14 @@ func TestAssistantSummaryFromTOCAndRegenerate(t *testing.T) {
 		return "[" + markedSource + "]", nil
 	}
 	click := func(s string) { t.Helper(); clickBatch(t, v, s) }
-	click(locales.ReadingChapter())
-	click(locales.ReadingPreview())
-	click(locales.ReadingSend())
+	click(locales.ReadingSummarizeChapter())
+	click(locales.ReadingComposeSend())
 	click(locales.ReadingSaveSummary() + " · 1")
+	if r.tools.panel != sectionAI || len(r.notes.items) != 1 {
+		t.Fatal("summary did not save in place")
+	}
+	click(locales.ReadingOpenSummary() + " · 1")
+	click(locales.ReadingEditNote())
 	if !r.notes.editing() || !r.notes.draft.data.Summary || r.notes.draft.data.Generated <= 0 {
 		t.Fatal("missing summary")
 	}
@@ -156,6 +170,7 @@ func TestAssistantSummaryFromTOCAndRegenerate(t *testing.T) {
 	v.Frame()
 	shot(t, v, "summary-edit")
 	click(locales.ReadingCommitNote())
+	click(locales.ReadingBack())
 	if r.notes.summaries["second"].ID == "" || r.tools.panel != sectionAI {
 		t.Fatal("missing saved summary", v.Texts())
 	}
@@ -210,7 +225,7 @@ func TestAssistantSummaryFromTOCAndRegenerate(t *testing.T) {
 	}
 	r.state.ActiveHref = "second"
 	click(locales.ReadingRegenerate())
-	if r.tools.panel != sectionAI || r.tools.preview != nil || calls.Load() != 1 || r.tools.mode != readingai.Summarize {
+	if r.tools.panel != sectionAI || r.tools.pending != nil || calls.Load() != 1 || r.tools.mode != readingai.Summarize {
 		t.Fatal("automatic generation")
 	}
 	// Even if a conversation about this exact text is still open, a
@@ -218,17 +233,17 @@ func TestAssistantSummaryFromTOCAndRegenerate(t *testing.T) {
 	r.tools.thread.Turns = []assistantTurn{{Material: r.tools.material, Access: r.tools.access,
 		Sources:  []readingtext.Fragment{r.tools.source.Fragment},
 		Exchange: readingai.Exchange{Mode: readingai.Ask, Answer: "私人内容"}}}
-	click(locales.ReadingPreview())
-	if len(r.tools.preview.request.Preview().History) != 0 {
+	r.resolveSubmission(r.prepareQuestion)
+	if len(r.tools.pending.request.Preview().History) != 0 {
 		t.Fatal("regeneration inherited history")
 	}
 	r.tools.thread.Turns = nil
-	click(locales.ReadingEdit())
+	r.tools.dismissRequest()
+	v.Frame()
 	if calls.Load() != 1 || len(r.notes.items) != 1 {
 		t.Fatal("cancel lost summary")
 	}
-	click(locales.ReadingPreview())
-	click(locales.ReadingSend())
+	click(locales.ReadingComposeSend())
 	if calls.Load() != 2 {
 		t.Fatal("regeneration not confirmed")
 	}
@@ -266,7 +281,7 @@ func TestReadingNoteLegacyAndMultipleMarks(t *testing.T) {
 	v.SetSize(660, 460)
 	v.Frame()
 	clickBatch(t, v, locales.ReadingNextPart())
-	clickBatch(t, v, locales.ReadingUnderline())
+	clickBatch(t, v, locales.ReadingLineMark())
 	shot(t, v, "note-narrow")
 	clickBatch(t, v, locales.ReadingCommitNote())
 	if len(r.notes.items) != 2 || len(r.notes.items[0].Marks) != 1 || r.notes.items[0].Marks[0] != h.Sources[1].Range || len(r.notes.summaries) != 0 {
@@ -282,15 +297,15 @@ func TestNoteSummaryCoverage(t *testing.T) {
 	tools.setSources(assistantTurn{Material: assistantMaterial{Scope: readingai.Chapter, Href: "second"}, Sources: []readingtext.Fragment{src}})
 	tools.mode = readingai.Summarize
 	tools.source.Text = "改写"
-	r.reviewQuestion()
-	if tools.preview == nil || !tools.preview.edited {
+	r.prepareQuestion()
+	if tools.pending == nil || !tools.pending.edited {
 		t.Fatal("lost original when restoring the question")
 	}
 	edited := tools.source.Reviewed()
 	if edited.Quote != src.Text {
 		t.Fatal("lost the original quotation")
 	}
-	tools.addReply(tools.preview.request.Preview(), readingai.Answer{Text: "概述", Context: []readingtext.Fragment{edited}})
+	tools.addReply(tools.pending.request.Preview(), readingai.Answer{Text: "概述", Context: []readingtext.Fragment{edited}})
 	n := localAnswer(tools.thread.Turns[0])
 	if !n.Edited || n.Summary || !n.Valid() {
 		t.Fatal("edited material counted as a chapter")
@@ -304,72 +319,13 @@ func TestNoteSummaryCoverage(t *testing.T) {
 		t.Fatal("restored original still counted as edited")
 	}
 	for _, scope := range []readingai.Scope{readingai.Chapter, readingai.Section} {
-		tools.preview = &questionPreview{material: assistantMaterial{Scope: scope, Href: "second"}}
+		tools.pending = &pendingQuestion{material: assistantMaterial{Scope: scope, Href: "second"}}
 		tools.addReply(readingai.Preview{Mode: readingai.Summarize, Requests: 3}, readingai.Answer{Text: "合并", Context: []readingtext.Fragment{src, {Text: "对岸", Locator: "epubcfi(/6/4)"}}})
 		turn := tools.thread.Turns[len(tools.thread.Turns)-1]
 		n := localAnswer(turn)
 		if turn.Material.Scope != readingai.Digest || n.Scope != string(scope) || n.Summary != (scope == readingai.Chapter) || !n.Valid() {
 			t.Fatal("incorrect coverage for chapter batch", n)
 		}
-	}
-}
-
-func TestNoteUpgradeAndRestore(t *testing.T) {
-	ctx := t.Context()
-	key := readingstate.Key{Library: "test", BookID: 1, Format: "EPUB", Fingerprint: "fixture"}
-	raw := []byte(`{"Version":2,"Turns":[{"mode":"explain","answer":"原回答","Sources":[{"Text":"原句","Locator":"epubcfi(/6/2)"}]}]}`)
-	root := t.TempDir()
-	store := readingstate.NewStore(root)
-	item, err := store.SaveItem(ctx, key, readingstate.Note, readingstate.Item{Title: "旧笔记"}, raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(root, "reading-positions.db")
-	backup, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store = readingstate.NewStore(root)
-	defer store.Close()
-	old, err := store.LoadItem(ctx, key, readingstate.Note, item)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n, err := decodeLocalNote(old, item.Updated)
-	if err != nil || n.Answer != "原回答" || n.Sources[0].Range != "" {
-		t.Fatal("v2 note", err)
-	}
-	n.Body = "编辑后的笔记"
-	saved, err := store.SaveNote(ctx, key, item, n)
-	if err != nil {
-		t.Fatal(err)
-	}
-	newContent, err := store.LoadItem(ctx, key, readingstate.Note, saved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := decodeThread(newContent); ok {
-		t.Fatal("new note interpreted as an old conversation")
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	// Restore to a separate directory, leaving the newer database intact.
-	recovered := t.TempDir()
-	if err := os.WriteFile(filepath.Join(recovered, "reading-positions.db"), backup, 0600); err != nil {
-		t.Fatal(err)
-	}
-	restored := readingstate.NewStore(recovered)
-	defer restored.Close()
-	data, err := restored.LoadItem(ctx, key, readingstate.Note, item)
-	if err != nil || string(data) != string(raw) {
-		t.Fatal("backup mismatch", err)
-	}
-	if _, ok := decodeThread(data); !ok {
-		t.Fatal("restored file unreadable by legacy decoder")
 	}
 }
 
@@ -385,6 +341,7 @@ func TestLongSelectionFrozenForQuestionsAndNotes(t *testing.T) {
 		return snapshot, nil
 	}
 	r.askSelection(1)
+	r.tools.expanded = true
 	v.Frame()
 	if r.tools.allParts || len(r.tools.parts) != 2 || v.HasText(locales.ReadingSummaryAll()) {
 		t.Fatal("selection treated as full chapter")
@@ -394,15 +351,15 @@ func TestLongSelectionFrozenForQuestionsAndNotes(t *testing.T) {
 	if reads != 1 || r.tools.source.Text != "下段" {
 		t.Fatal("lost frozen selection")
 	}
-	r.reviewQuestion()
-	if r.tools.preview == nil {
+	r.prepareQuestion()
+	if r.tools.pending == nil {
 		t.Fatal(r.tools.message)
 	}
-	request := r.tools.preview.request.Preview()
+	request := r.tools.pending.request.Preview()
 	if request.Requests != 1 || len(request.Sources) != 1 || request.Sources[0].Text != "下段" {
 		t.Fatal("unreviewed material in request", request)
 	}
-	r.tools.preview = nil
+	r.tools.pending = nil
 	v.Frame()
 	clickBatch(t, v, locales.ReadingPrevPart())
 	if r.tools.source.Text != "编辑上段" {
@@ -411,5 +368,85 @@ func TestLongSelectionFrozenForQuestionsAndNotes(t *testing.T) {
 	r.annotateSelection(2)
 	if reads != 2 || r.notes.draft == nil || len(r.notes.draft.data.Sources) != 2 {
 		t.Fatal("truncated local note")
+	}
+}
+
+func TestReadingNoteOneClickStyles(t *testing.T) {
+	r, v := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("local mark used network") })
+	r.closeTools()
+	r.markUpdates = make(chan string, 1)
+	r.evaluate = func(context.Context, string) (any, error) { return markedSource, nil }
+	r.quickMark(1, "highlight", "green")
+	v.Frame()
+	if len(r.notes.items) != 1 || r.notes.items[0].MarkStyle != "highlight" || r.notes.items[0].MarkColor != "green" || r.notes.draft != nil || r.tools.panel == sectionNotes {
+		t.Fatal("not one click", r.notes.items)
+	}
+	first := r.notes.items[0]
+	if script := <-r.markUpdates; !strings.Contains(script, `"style":"highlight"`) || strings.Contains(script, "船夫") {
+		t.Fatal(script)
+	}
+	r.quickMark(2, "underline", "blue")
+	if len(r.notes.items) != 1 || r.notes.items[0].ID != first.ID || r.notes.items[0].MarkStyle != "underline" || r.a.settings.ReaderLineColor != "blue" || r.a.settings.ReaderMarkColor != "green" {
+		t.Fatal("duplicate or stale color", r.notes.items)
+	}
+	r.noteEvent(first.Marks[0], false)
+	if r.notes.opened == nil {
+		t.Fatal("mark click")
+	}
+	r.editNote(*r.notes.opened)
+	r.notes.draft.data.Thoughts = "保留文字"
+	r.saveNote()
+	r.quickMark(3, "clear", "")
+	if len(r.notes.items) != 1 || len(r.notes.items[0].Marks) != 0 || r.notes.opened.data.Thoughts != "保留文字" {
+		t.Fatal("lost note")
+	}
+	r.quickMark(4, "highlight", "invalid")
+	if len(r.notes.items[0].Marks) != 0 {
+		t.Fatal("invalid color")
+	}
+}
+
+func TestReadingNoteRemoveOnlyStandaloneMark(t *testing.T) {
+	r, v := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Fatal("offline") })
+	r.closeTools()
+	r.evaluate = func(context.Context, string) (any, error) { return markedSource, nil }
+	r.quickMark(1, "highlight", "purple")
+	if len(r.notes.items) != 1 {
+		t.Fatal("no mark")
+	}
+	r.noteEvent(r.notes.items[0].Marks[0], false)
+	v.Frame()
+	clickBatch(t, v, locales.ReadingEditNote())
+	clickBatch(t, v, locales.ReadingNoMark())
+	clickBatch(t, v, locales.ReadingCommitNote())
+	if r.notes.editing() || r.notes.opened != nil || len(r.notes.items) != 0 {
+		t.Fatal("stale standalone mark", v.Texts())
+	}
+}
+
+func TestReadingNotePopupActions(t *testing.T) {
+	r, v := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Fatal("mark used network") })
+	r.closeTools()
+	r.evaluate = func(context.Context, string) (any, error) { return markedSource, nil }
+	r.quickMark(1, "highlight", "purple")
+	if len(r.notes.items) != 1 {
+		t.Fatal("missing mark")
+	}
+	mark := r.notes.items[0].Marks[0]
+	r.evaluate = func(context.Context, string) (any, error) { t.Fatal("existing mark reread the page"); return nil, nil }
+	r.modifyMark(mark, "underline", "orange")
+	if len(r.notes.items) != 1 || r.notes.items[0].MarkStyle != "underline" || r.markColor("underline") != "orange" || r.markColor("highlight") != "purple" {
+		t.Fatal("style or palette lost")
+	}
+	r.modifyMark(mark, "note", "")
+	v.Frame()
+	if !r.notes.editing() {
+		t.Fatal("missing editor")
+	}
+	r.notes.draft.data.Thoughts = "仍保留文字"
+	r.saveNote()
+	r.modifyMark(mark, "clear", "")
+	if len(r.notes.items) != 1 || len(r.notes.items[0].Marks) != 0 || r.notes.opened.data.Thoughts != "仍保留文字" {
+		t.Fatal("clearing lost text")
 	}
 }

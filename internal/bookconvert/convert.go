@@ -21,8 +21,8 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"dalibre/internal/edition"
 	"dalibre/internal/kindleconvert"
-	"dalibre/internal/pdfai"
 	"dalibre/internal/proc"
 	"dalibre/internal/sysproxy"
 )
@@ -30,19 +30,19 @@ import (
 // Request describes a conversion from a file. Select PDF pages to save or
 // rerun recognition in Workspace without generating an EPUB.
 type Request struct {
-	Input        string        `json:"input"`
-	Output       string        `json:"output,omitempty"`
-	Workspace    string        `json:"workspace,omitempty"`
-	Layout       string        `json:"layout,omitempty"`
-	SourceLayout string        `json:"sourceLayout,omitempty"`
-	PDFLanguage  string        `json:"pdfLanguage,omitempty"`
-	Title        string        `json:"title,omitempty"`
-	Author       string        `json:"author,omitempty"`
-	Language     string        `json:"language,omitempty"`
-	OCR          bool          `json:"ocr,omitempty"`
-	Pages        []int         `json:"pages,omitempty"`
-	PDFAI        *pdfai.Config `json:"pdfAI,omitempty"`
-	PDFAIKey     string        `json:"-"`
+	Input        string       `json:"input"`
+	Output       string       `json:"output,omitempty"`
+	Workspace    string       `json:"workspace,omitempty"`
+	Layout       string       `json:"layout,omitempty"`
+	SourceLayout string       `json:"sourceLayout,omitempty"`
+	PDFLanguage  string       `json:"pdfLanguage,omitempty"`
+	Title        string       `json:"title,omitempty"`
+	Author       string       `json:"author,omitempty"`
+	Language     string       `json:"language,omitempty"`
+	OCR          bool         `json:"ocr,omitempty"`
+	Pages        []int        `json:"pages,omitempty"`
+	PDFAI        *PDFAIConfig `json:"pdfAI,omitempty"`
+	PDFAIKey     string       `json:"-"`
 	// BeforePublish checkpoints the prepared output before the engine publishes it.
 	BeforePublish func(string) error `json:"-"`
 	sourceFormat  string
@@ -107,13 +107,8 @@ func (r Request) validate() error {
 	if from != "PDF" && (r.OCR || r.SourceLayout != "" || r.PDFLanguage != "" || r.Workspace != "" || len(r.Pages) > 0 || r.PDFAI != nil) {
 		return errors.New("PDF options require a PDF source")
 	}
-	if r.PDFAI != nil {
-		if conf, err := pdfai.Prepare(r.PDFAI.Endpoint, r.PDFAI.Model); err != nil || conf != *r.PDFAI {
-			return errors.New("invalid custom API configuration")
-		}
-		if err := pdfai.ValidateKey(r.PDFAIKey); err != nil {
-			return err
-		}
+	if err := r.validatePDFService(); err != nil {
+		return err
 	}
 	if r.SourceLayout != "" && !slices.Contains([]string{"horizontal", "vertical-rtl"}, r.SourceLayout) {
 		return errors.New("PDF source layout must be horizontal or vertical-rtl")
@@ -248,6 +243,9 @@ func (e Engine) Convert(ctx context.Context, req Request, progress io.Writer) (R
 		}
 		req.Output, result.Warnings, err = convert(ctx, req.Input, work)
 	} else {
+		if edition.Lite {
+			return Result{}, errors.New("the required conversion runtime is unavailable")
+		}
 		// All worker modes read a stable copy, including EPUB routes that
 		// may revisit several archive entries while writing the output.
 		input := filepath.Join(work, "source."+strings.ToLower(req.inputFormat()))

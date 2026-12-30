@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"dalibre/internal/edition"
 )
 
 type fakeUpdater struct {
@@ -39,12 +41,17 @@ func TestAppUpdateCheckInSettings(t *testing.T) {
 	a := newTestApp(t)
 	a.au.version = "0.1.0"
 	f := &fakeUpdater{}
-	a.au.updater = f
 	tt := ui.NewTester(a.View, 1440, 900)
 
 	a.openSettings(sectionGeneral)
 	tt.Frame()
-	for _, s := range []string{"Calibreno 0.1.0", "Not checked yet", "Check for updates automatically", "Include beta versions"} {
+	label := "Calibreno " + versionLabel("0.1.0")
+	if !tt.HasText(label) || tt.HasText("Check for updates") || f.checks != 0 {
+		t.Fatal("unexpected update action in an unsigned build", tt.Texts())
+	}
+	a.au.updater = f
+	tt.Frame()
+	for _, s := range []string{label, "Not checked yet", "Check for updates automatically", "Include beta versions"} {
 		if !tt.HasText(s) {
 			t.Fatalf("misses %q: %q", s, tt.Texts())
 		}
@@ -76,7 +83,7 @@ func TestAppUpdateCheckInSettings(t *testing.T) {
 	a.au.relaunch = func() { relaunched++ }
 	a.checkAppUpdate(true)
 	tt.Frame()
-	if a.au.dialog || !tt.HasText("Calibreno 0.2.0 is available") || !tt.HasText("Install and restart") {
+	if a.au.dialog || !tt.HasText("Calibreno "+versionLabel("0.2.0")+" is available") || !tt.HasText("Install and restart") {
 		t.Fatalf("available: dialog %v, %q", a.au.dialog, tt.Texts())
 	}
 	shot(t, tt, "app-update-available")
@@ -84,7 +91,7 @@ func TestAppUpdateCheckInSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.au.status != auReady || relaunched != 1 || !tt.HasText("Calibreno 0.2.0 is ready") || !tt.HasText("Restart now") {
+	if a.au.status != auReady || relaunched != 1 || !tt.HasText("Calibreno "+versionLabel("0.2.0")+" is ready") || !tt.HasText("Restart now") {
 		t.Fatalf("ready: status %v, relaunched %d, %q", a.au.status, relaunched, tt.Texts())
 	}
 	// Checking again does nothing once an update waits for the restart.
@@ -99,7 +106,7 @@ func TestAppUpdateDialog(t *testing.T) {
 	a.au.version = "0.1.0"
 	f := &fakeUpdater{release: newRelease(errors.New("signature mismatch"))}
 	a.au.updater = f
-	a.settings.AppUpdates.Beta = true
+	a.updatePrefs().Beta = true
 	tt := ui.NewTester(a.View, 1440, 900)
 
 	// A background check offers the version in the dialog.
@@ -108,7 +115,7 @@ func TestAppUpdateDialog(t *testing.T) {
 	if !f.beta || !a.au.dialog {
 		t.Fatalf("beta %v, dialog %v", f.beta, a.au.dialog)
 	}
-	for _, s := range []string{"Calibreno 0.2.0 is available", "WHAT’S NEW", "Series shelves: books in a series stand together", "Faster import of large folders", "Skip this version", "Later"} {
+	for _, s := range []string{"Calibreno " + versionLabel("0.2.0") + " is available", "WHAT’S NEW", "Series shelves: books in a series stand together", "Faster import of large folders", "Skip this version", "Later"} {
 		if !tt.HasText(s) {
 			t.Fatalf("dialog misses %q: %q", s, tt.Texts())
 		}
@@ -127,10 +134,10 @@ func TestAppUpdateDialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.au.dialog || a.settings.AppUpdates.Skipped != "0.2.0" {
-		t.Fatalf("skip: dialog %v, skipped %q", a.au.dialog, a.settings.AppUpdates.Skipped)
+	if a.au.dialog || a.updatePrefs().Skipped != "0.2.0" {
+		t.Fatalf("skip: dialog %v, skipped %q", a.au.dialog, a.updatePrefs().Skipped)
 	}
-	a.settings.AppUpdates.Checked = time.Time{}
+	a.updatePrefs().Checked = time.Time{}
 	a.checkAppUpdate(false)
 	if a.au.dialog {
 		t.Fatal("skipped version offered again")
@@ -145,8 +152,8 @@ func TestAppUpdateDialog(t *testing.T) {
 	}
 
 	// Manual turns the background checks off.
-	a.settings.AppUpdates.Manual = true
-	a.settings.AppUpdates.Checked = time.Time{}
+	a.updatePrefs().Manual = true
+	a.updatePrefs().Checked = time.Time{}
 	n := f.checks
 	a.checkAppUpdate(false)
 	if f.checks != n {
@@ -165,14 +172,14 @@ func TestUpdateChannelInvalidatesOffersAndPendingChecks(t *testing.T) {
 	a := newTestApp(t)
 	f := &fakeUpdater{release: newRelease(nil)}
 	a.au.updater = f
-	a.settings.AppUpdates.Manual = true
-	a.settings.AppUpdates.Beta = true
+	a.updatePrefs().Manual = true
+	a.updatePrefs().Beta = true
 	a.checkAppUpdate(true)
 	if !f.beta || a.au.release == nil {
 		t.Fatal("missing beta offer")
 	}
 	a.setBetaUpdates(false)
-	if a.au.release != nil || a.au.status != auIdle || !a.settings.AppUpdates.Checked.IsZero() || f.checks != 1 {
+	if a.au.release != nil || a.au.status != auIdle || !a.updatePrefs().Checked.IsZero() || f.checks != 1 {
 		t.Fatal("stale beta offer or unexpected background check")
 	}
 	var finish func()
@@ -186,7 +193,113 @@ func TestUpdateChannelInvalidatesOffersAndPendingChecks(t *testing.T) {
 	}
 	a.au.status = auDownloading
 	a.setBetaUpdates(true)
-	if a.settings.AppUpdates.Beta || a.au.status != auDownloading {
+	if a.updatePrefs().Beta || a.au.status != auDownloading {
 		t.Fatal("changed channel while installing")
+	}
+}
+
+func TestEditionUpdateIsolation(t *testing.T) {
+	a := newTestApp(t)
+	a.settings.AppUpdates.Skipped = "full-skip"
+	a.settings.LiteUpdates.Skipped = "lite-skip"
+	other := &a.settings.LiteUpdates
+	if edition.Lite {
+		other = &a.settings.AppUpdates
+	}
+	before := *other
+	if a.updatePrefs() == other {
+		t.Fatal("wrong update channel")
+	}
+	f := &fakeUpdater{release: newRelease(nil)}
+	a.au.updater = f
+	a.checkAppUpdate(true)
+	a.skipAppUpdate()
+	if a.updatePrefs().Skipped != "0.2.0" || a.updatePrefs().Checked.IsZero() || *other != before {
+		t.Fatal("update state leaked between editions")
+	}
+}
+
+func TestAppUpdateQuietRefresh(t *testing.T) {
+	a := newTestApp(t)
+	f := &fakeUpdater{release: newRelease(nil)}
+	a.au.updater = f
+	// A clock correction should not postpone checks until the old date.
+	a.updatePrefs().Checked = time.Now().Add(24 * time.Hour)
+	a.checkAppUpdate(false)
+	if !a.au.dialog || f.checks != 1 {
+		t.Fatal("no offer after clock correction")
+	}
+	refresh := func() {
+		a.updatePrefs().Checked = time.Time{}
+		a.checkAppUpdate(false)
+	}
+	refresh()
+	if f.checks != 1 || !a.au.dialog {
+		t.Fatal("an active offer was interrupted")
+	}
+	a.au.dialog = false // Later
+	refresh()
+	if f.checks != 2 || a.au.dialog || a.au.status != auAvailable {
+		t.Fatal("same release offered again")
+	}
+	a.au.status, a.au.err = auInstallFailed, "download interrupted"
+	f.err = errors.New("offline")
+	refresh()
+	f.err = nil
+	refresh()
+	if a.au.err != "download interrupted" || a.au.status != auInstallFailed || a.au.dialog {
+		t.Fatal("a background refresh erased the retry state")
+	}
+	f.release = newRelease(nil)
+	f.release.Version = "0.3.0"
+	refresh()
+	if !a.au.dialog || a.au.status != auAvailable || a.au.err != "" {
+		t.Fatal("newer release not offered")
+	}
+	a.au.dialog = false
+	var finish func()
+	a.post = func(fn func()) { finish = fn }
+	f.release = nil
+	refresh()
+	a.updatePrefs().Manual = true
+	finish()
+	if a.au.release == nil || a.au.dialog || !a.updatePrefs().Checked.IsZero() {
+		t.Fatal("late automatic check changed the offer after opt-out")
+	}
+}
+
+func TestAppUpdateStallCancelAndRetry(t *testing.T) {
+	a := newTestApp(t)
+	u := &a.au
+	u.status, u.release = auAvailable, newRelease(nil)
+	restarts := 0
+	u.relaunch = func() { restarts++ }
+	u.release.Install = func(ctx context.Context, progress func(int64, int64)) error {
+		progress(1, 100)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			t.Fatal("no idle timeout")
+			return nil
+		}
+	}
+	a.installAppUpdateWithTimeout(20 * time.Millisecond)
+	if u.status != auInstallFailed || u.err != presentError(context.DeadlineExceeded) || u.cancel != nil || restarts != 0 {
+		t.Fatalf("timeout did not leave retry available: %v %q", u.status, u.err)
+	}
+	u.release.Install = func(ctx context.Context, progress func(int64, int64)) error {
+		progress(1, 100)
+		a.cancelAppUpdate()
+		return ctx.Err()
+	}
+	a.installAppUpdate()
+	if u.status != auAvailable || u.cancel != nil || restarts != 0 || u.err != "" {
+		t.Fatal("cancel reported as a failure or restart")
+	}
+	u.release = newRelease(nil)
+	a.installAppUpdate()
+	if u.status != auReady || restarts != 1 || u.cancel != nil {
+		t.Fatal("retry did not restore the normal restart flow")
 	}
 }

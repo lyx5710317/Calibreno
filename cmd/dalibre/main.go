@@ -13,6 +13,7 @@ import (
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/app"
 	"dalibre/internal/app/theme"
+	"dalibre/internal/edition"
 	"dalibre/internal/settings"
 )
 
@@ -35,10 +36,8 @@ func main() {
 	if err := theme.RegisterFonts(); err != nil {
 		log.Fatal(err)
 	}
-	if runtime.GOOS == "windows" && !mygo.IsDev() {
-		// The portable zip has no installer to register the schemes.
-		_ = mygo.App.RegisterURLScheme(app.LinkScheme)
-		_ = mygo.App.RegisterURLScheme(app.LegacyLinkScheme)
+	if !edition.Lite && !mygo.IsDev() {
+		registerUnclaimedLinks()
 	}
 	a := app.New(settings.DefaultPath())
 	app.ApplyAppearance(a.Appearance())
@@ -46,8 +45,12 @@ func main() {
 	mygo.App.WhenReady(func() {
 		setMenu(a)
 		mygo.App.OnLocaleChanged(func(string) { setMenu(a) })
+		title := app.Name
+		if edition.Lite {
+			title += " Lite"
+		}
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:           app.Name,
+			Title:           title,
 			Width:           1440,
 			Height:          900,
 			MinWidth:        1040,
@@ -111,7 +114,7 @@ func keepRunningOnClose(win *mygo.Window) {
 // and checks. Other systems have no menu bar by default, so they keep
 // none; Settings checks there.
 func setMenu(a *app.App) {
-	if runtime.GOOS != "darwin" {
+	if edition.Lite || runtime.GOOS != "darwin" {
 		return
 	}
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{

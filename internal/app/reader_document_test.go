@@ -1,0 +1,221 @@
+//go:build !lite
+
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/ui"
+
+	"dalibre/cmd/dalibre/locales"
+	"dalibre/internal/readingai"
+	"dalibre/internal/readingstate"
+	"dalibre/internal/settings"
+)
+
+func bookDialogFixture(t *testing.T) (*bookReader, *ui.Tester) {
+	t.Helper()
+	a := newTestApp(t)
+	a.settings.Assistant = settings.ReadingService{Enabled: true, Endpoint: "https://api.deepseek.com", Model: "deepseek-flash", RequiresSecret: true}
+	r := serviceReader(t, a)
+	r.toggleTools(sectionAI)
+	v := ui.NewTester(r.view, 1050, 750)
+	v.SetLocale("zh-Hans")
+	v.Frame()
+	return r, v
+}
+
+func TestBookDialogConsentAndDrafts(t *testing.T) {
+	r, v := bookDialogFixture(t)
+	a := &r.tools
+	if !a.inBook || r.bookAvailable() || a.cancel != nil {
+		t.Fatal("open must wait for consent")
+	}
+	sidebarShot(t, v, "book-authorization")
+	if _, ok := v.Find(locales.ReadingBookApprove()); !ok {
+		t.Fatal("missing consent action")
+	}
+	a.question = "意外按下回车"
+	r.submitComposer()
+	if !a.bad || a.pending != nil || r.bookAvailable() || a.cancel != nil {
+		t.Fatal("enter cannot authorize")
+	}
+	clickBatch(t, v, locales.ReadingSimpleDialog())
+	if a.inBook || a.question != "" || len(r.drafts) != 1 || r.history.document != nil {
+		t.Fatal("book draft crossed modes")
+	}
+	sidebarShot(t, v, "simple")
+	if _, ok := v.Find(locales.ReadingBookApprove()); ok {
+		t.Fatal("upload in plain chat")
+	}
+	r.fillPrompt(a, "custom:test", "问题 {{book_content}}", readingai.Ask, readingai.WholeBook)
+	if a.pendingScope != "" || a.source.Locator != "" {
+		t.Fatal("custom prompt can read a book in ordinary chat")
+	}
+	a.onQuestionEdit(a.question, "这是普通问题")
+	r.resolveSubmission(r.prepareQuestion)
+	if a.pending == nil || a.pending.material.Scope != readingai.Chat || len(a.pending.request.Preview().History) != 0 || a.pending.request.Preview().Requests != 1 {
+		t.Fatal("wrong ordinary chat", a.message)
+	}
+	a.dismissRequest()
+	clickBatch(t, v, locales.ReadingBookDialog())
+	if !a.inBook || a.question != "意外按下回车" || len(r.drafts) != 1 || r.bookAvailable() {
+		t.Fatal("mode must recover only its draft, without an upload grant")
+	}
+	clickBatch(t, v, locales.ReadingPlainNav())
+	if a.inBook || a.question != "这是普通问题" || r.history.document != nil {
+		t.Fatal("plain draft restore failed")
+	}
+}
+
+func TestBookDialogOfflineHistory(t *testing.T) {
+	r, v := bookDialogFixture(t)
+	a := &r.tools
+	a.bound = r.positionKey()
+	a.pending = &pendingQuestion{material: assistantMaterial{Scope: readingai.Document}}
+	a.addReply(readingai.Preview{Mode: readingai.Ask, Question: "签收人是谁？", Requests: 1}, readingai.Answer{Text: "林荔。"})
+	if !a.inBook || !a.canFollowUp() || a.thread.Version != documentThreadVersion || !localAnswer(*a.lastTurn()).Valid() {
+		t.Fatal("invalid book reply")
+	}
+	r.saveAssistantItem(readingstate.Conversation)
+	item := a.item
+	if item.ID == "" {
+		t.Fatal("unsaved conversation", a.message)
+	}
+	data, err := r.a.readers.store.LoadItem(t.Context(), r.positionKey(), readingstate.Conversation, item)
+	if err != nil || strings.Contains(string(data), "file_id") {
+		t.Fatal("unexpected saved document", err)
+	}
+	mixed, ok := decodeThread(data)
+	if !ok {
+		t.Fatal("book history decode")
+	}
+	mixed.Turns[0].Material.Scope = readingai.Chat
+	corrupt, _ := json.Marshal(mixed)
+	if _, ok = decodeThread(corrupt); ok {
+		t.Fatal("a book answer became generic chat")
+	}
+	r.chooseBookMode(false)
+	r.openAssistantItemKind(readingstate.Conversation, item)
+	if !a.inBook || r.bookAvailable() || len(a.thread.Turns) != 1 || a.lastTurn().Answer != "林荔。" {
+		t.Fatal("history must restore without remote access")
+	}
+	v.Frame()
+	sidebarShot(t, v, "reconnect")
+	if _, ok := v.Find(locales.ReadingBookReconnect()); !ok {
+		t.Fatal("no reconnect control")
+	}
+	a.question = "追问"
+	r.submitComposer()
+	if !a.bad || a.pending != nil || r.history.document != nil || a.question != "追问" {
+		t.Fatal("disconnected send lost draft or uploaded book")
+	}
+	r.chooseBookMode(false)
+	if len(a.thread.Turns) != 0 || a.inBook {
+		t.Fatal("ordinary chat inherited remote answers")
+	}
+}
+
+func TestBookDialogPresets(t *testing.T) {
+	r, _ := bookDialogFixture(t)
+	for _, id := range []string{"chapter", "foreshadow", "people", "roles", "book", "annotate"} {
+		r.applyQuickPrompt(id)
+		a := &r.tools
+		if a.question == "" || a.question != r.documentPrompt(id) || a.pendingScope != "" || a.pending != nil || a.cancel != nil || a.lookup.open || strings.Contains(a.question, "抽样") {
+			t.Fatalf("unexpected preset %q", id)
+		}
+	}
+	r.a.settings.Assistant.Endpoint = "https://example.org"
+	if r.supportsAttachedBook() {
+		t.Fatal("accepted custom provider")
+	}
+}
+
+func TestBookDialogHighlightUsesOrdinaryChat(t *testing.T) {
+	r, v := bookDialogFixture(t)
+	r.evaluate = func(_ context.Context, script string) (any, error) {
+		if !strings.HasSuffix(script, ".takeSelection(7)") {
+			t.Fatal("unexpected read", script)
+		}
+		return `{"chapter":"第三段","locator":"epubcfi(/6/2)","part":0,"parts":1,"text":"若夫霪雨霏霏"}`, nil
+	}
+	r.askSelection(7)
+	v.Frame()
+	if r.tools.inBook || r.tools.source.Text != "若夫霪雨霏霏" || r.tools.question != "" || r.history.document != nil {
+		t.Fatal("highlight did not become a standalone question")
+	}
+	clickReaderPrompt(t, v, locales.ReadingTranslate())
+	if r.tools.question != locales.ReadingQuickTranslateText() || r.tools.source.Text != "若夫霪雨霏霏" || r.tools.pending != nil {
+		t.Fatal("translation should be editable")
+	}
+	r.resolveSubmission(r.prepareQuestion)
+	p := r.tools.pending
+	if p == nil || p.material.Scope != readingai.Selection || len(p.request.Preview().Sources) != 1 || len(p.request.Preview().History) != 0 {
+		t.Fatal("selection crossed modes", r.tools.message)
+	}
+	r.tools.dismissRequest()
+	r.file.Size = readingai.MaxBookBytes + 1
+	if r.supportsAttachedBook() {
+		t.Fatal("oversize file offered for upload")
+	}
+}
+
+func TestBookDialogCompactControls(t *testing.T) {
+	r, v := bookDialogFixture(t)
+	v.SetSize(660, 460)
+	for _, lang := range []string{"zh-Hans", "zh-Hant", "en"} {
+		i18n.SetLocaleFunc(func() string { return lang })
+		v.SetLocale(lang)
+		for _, scale := range []float32{1, 1.25, 1.5} {
+			v.SetScale(scale)
+			r.chooseBookMode(true)
+			v.Frame()
+			for _, label := range []string{locales.ReadingBookNav(), locales.ReadingPlainNav(), locales.ReadingBookApprove()} {
+				b, ok := v.Find(label)
+				if !ok || b.X < 300 || b.X+b.W > 660 || b.Y < 56 || b.Y+b.H > 460 {
+					t.Errorf("consent %s %g %q %v", lang, scale, label, b)
+				}
+			}
+			r.chooseBookMode(false)
+			v.Frame()
+			var edge float32
+			for _, label := range []string{locales.ReadingThink(), locales.ReadingPrompts(), locales.ReadingComposeSend()} {
+				b, ok := v.Find(label)
+				if !ok || b.X < edge || b.X+b.W > 660 || b.Y < 56 || b.Y+b.H > 460 {
+					t.Errorf("actions %s %g %q %v", lang, scale, label, b)
+				}
+				edge = b.X + b.W
+			}
+		}
+	}
+}
+func TestBookDialogEffortControl(t *testing.T) {
+	r, v := bookDialogFixture(t)
+	clickBatch(t, v, locales.ReadingSimpleDialog())
+	clickBatch(t, v, locales.ReadingThink())
+	sidebarShot(t, v, "thinking")
+	clickBatch(t, v, locales.ReadingEffort()+" · "+locales.ReadingEffortLow())
+	v.Frame()
+	if r.a.settings.ReadingEffort != "low" {
+		t.Fatal("effort choice not retained")
+	}
+	clickBatch(t, v, locales.ReadingThink()+" · "+locales.ReadingEffortOff())
+	if r.a.settings.ReadingEffort != "off" || v.HasText(locales.ReadingEffort()) {
+		t.Fatal("off should hide effort choices")
+	}
+	clickBatch(t, v, locales.ReadingThink()+" · "+locales.ReadingThinkOn())
+	if r.a.settings.ReadingEffort != "on" {
+		t.Fatal("toggle on")
+	}
+	clickBatch(t, v, locales.ReadingEffort()+" · "+locales.ReadingEffortLow())
+	r.chooseBookMode(true)
+	r.chooseBookMode(false)
+	v.Frame()
+	if r.a.settings.ReadingEffort != "low" {
+		t.Fatal("mode change reset effort")
+	}
+}

@@ -1,3 +1,5 @@
+//go:build !lite
+
 package app
 
 import (
@@ -17,68 +19,6 @@ import (
 	"dalibre/internal/readingtext"
 )
 
-// Keep citation maps local. Only Exchange enters a follow-up request.
-// Chapter batches retain the summaries with their original CFIs.
-type assistantTurn struct {
-	readingai.Exchange
-	Sources        []readingtext.Fragment
-	Material       assistantMaterial
-	Access         readingai.TemplateAccess
-	Template       string          `json:",omitempty"`
-	Generated      int64           `json:",omitempty"`
-	Coverage       readingai.Scope `json:",omitempty"`
-	Edited         bool            `json:",omitempty"`
-	ChapterSummary bool            `json:",omitempty"`
-	noteID         string          // derived locally once, never part of a saved conversation
-}
-
-type assistantThread struct {
-	Version int
-	Turns   []assistantTurn
-}
-
-const threadVersion = 2
-
-// Older threads shared a single citation map. Expand it in memory without
-// rewriting the database. Never interpret newer records as editable threads.
-func decodeThread(data []byte) (assistantThread, bool) {
-	var wire struct {
-		assistantThread
-		Sources []readingtext.Fragment
-	}
-	if json.Unmarshal(data, &wire) != nil {
-		return assistantThread{}, false
-	}
-	switch wire.Version {
-	case 0:
-		for i := range wire.Turns {
-			if wire.Turns[i].Sources != nil {
-				return assistantThread{}, false
-			}
-			wire.Turns[i].Sources = wire.Sources
-		}
-		wire.Version = threadVersion
-	case threadVersion:
-		if wire.Sources != nil {
-			return assistantThread{}, false
-		}
-	default:
-		return assistantThread{}, false
-	}
-	for i, turn := range wire.Turns {
-		if len(turn.Sources) == 0 || len(turn.Sources) > readingai.MaxParts || strings.TrimSpace(turn.Answer) == "" {
-			return assistantThread{}, false
-		}
-		for _, source := range turn.Sources {
-			if !source.Valid() {
-				return assistantThread{}, false
-			}
-		}
-		wire.Turns[i].noteID = localAnswer(turn).Identity()
-	}
-	return wire.assistantThread, len(wire.Turns) > 0
-}
-
 func (turn assistantTurn) matches(sources []readingtext.Fragment, material assistantMaterial, access readingai.TemplateAccess) bool {
 	return turn.Access == access && turn.Material == material && slices.Equal(turn.Sources, sources)
 }
@@ -87,12 +27,15 @@ func (turn assistantTurn) matches(sources []readingtext.Fragment, material assis
 // an excerpt starts a new context without removing previous replies on screen.
 func (th assistantThread) history(sources []readingtext.Fragment, material assistantMaterial, access readingai.TemplateAccess) []readingai.Exchange {
 	start := len(th.Turns)
-	for start > 0 && len(th.Turns)-start < readingai.MaxTurns {
+	for start > 0 {
 		turn := th.Turns[start-1]
 		if !turn.matches(sources, material, access) {
 			break
 		}
 		start--
+		if turn.ContextStart || (turn.Material.Scope.IsSearch() && len(turn.ContextRanges) == 0) {
+			break
+		}
 	}
 	var recent []readingai.Exchange
 	for _, turn := range th.Turns[start:] {
@@ -102,6 +45,13 @@ func (th assistantThread) history(sources []readingtext.Fragment, material assis
 }
 
 type assistantState struct {
+	resumeTab           bool
+	inBook              bool
+	more, thinking      bool
+	cloudPanel          bool
+	cloudFiles          []readingstate.Upload
+	confirmFile         readingstate.Upload
+	replacing, checking bool
 	lookup              bookLookup
 	bound               readingstate.Key
 	source              readingtext.Passage
@@ -110,9 +60,19 @@ type assistantState struct {
 	parts               []readingtext.Passage
 	allParts            bool
 	question            string
+	quickID, quickText  string
+	parkedQuestion      bool
+	pendingScope        readingai.Scope
+	link                followLink
+	scopeNarrowed       bool
+	automatic           bool
+	replaceAll          bool
+	layout              *promptLayoutEditor
+	composerHeight      float32
+	language, wordCount string
 	mode                readingai.Mode
-	preview             *questionPreview
-	reviewIndex         int
+	pending             *pendingQuestion
+
 	streaming, progress string
 	retry               bool
 
@@ -123,15 +83,16 @@ type assistantState struct {
 	scroll        ui.ScrollState
 	focusQuestion bool
 	expanded      bool
-	reviewDetails bool
-	showModes     bool
-	explicitMode  bool
-	freshSummary  bool
+
+	showModes              bool
+	showScope, showPrompts bool
+	confirmNew             bool
+	explicitMode           bool
+	freshSummary           bool
 
 	shelf    readingstate.ItemKind
 	entries  []readingstate.Item
 	removing string
-	saving   bool
 }
 
 func (t *readerTools) resetAssistant() {
@@ -143,13 +104,19 @@ func (t *readerTools) resetAssistant() {
 // request. A visible conversation does not imply an attached context.
 func (t *readerTools) canFollowUp() bool {
 	turns := t.thread.Turns
-	if len(turns) == 0 || t.source.Locator == "" || t.material.Scope.IsSearch() || t.allParts || t.freshSummary {
+	if t.link.turnID != "" {
+		return !t.link.chapter && t.linkedTurn() != nil && t.linkedTurn().Material.Scope == readingai.ReadSoFar
+	}
+	if len(turns) == 0 || t.source.Locator == "" && !dialogScope(t.material.Scope) || t.material.Scope.IsSearch() || t.allParts || t.freshSummary {
 		return false
 	}
 	return turns[len(turns)-1].matches(t.turnSources(), t.activeMaterial(), t.access)
 }
 
 func (t *readerTools) turnSources() []readingtext.Fragment {
+	if dialogScope(t.material.Scope) {
+		return nil
+	}
 	if len(t.digest) != 0 {
 		return t.digest
 	}
@@ -158,9 +125,14 @@ func (t *readerTools) turnSources() []readingtext.Fragment {
 
 func (t *readerTools) clearMaterial() {
 	t.source = readingtext.Passage{}
-	t.parts, t.digest, t.preview = nil, nil, nil
+	t.parts, t.digest, t.pending = nil, nil, nil
 	t.material = assistantMaterial{}
 	t.lookup = bookLookup{}
+	t.quickID, t.quickText, t.pendingScope = "", "", ""
+	t.scopeNarrowed = false
+	t.link = followLink{}
+	t.automatic, t.replaceAll = false, false
+	t.parkedQuestion = false
 	t.allParts, t.expanded, t.showModes = false, false, false
 	t.message, t.bad = "", false
 	t.mode = readingai.Ask
@@ -176,6 +148,11 @@ func (t *readerTools) setSources(turn assistantTurn) {
 		return
 	}
 	t.material = turn.Material
+	if dialogScope(turn.Material.Scope) {
+		t.inBook = turn.Material.Scope == readingai.Document
+		t.access = readingai.TemplateAccess{}
+		return
+	}
 	sources := turn.Sources
 	t.source = readingtext.Restore(sources[0])
 	if len(sources) > 1 {
@@ -183,16 +160,24 @@ func (t *readerTools) setSources(turn assistantTurn) {
 	}
 }
 
+func (turn assistantTurn) draftQuestion() string {
+	if turn.Template != "" {
+		return turn.Template
+	}
+	return turn.Question
+}
+
 func (t *readerTools) restartQuestion(index int) {
 	current := t.thread.Turns[index]
 	t.setSources(current)
-	t.mode, t.question = current.Mode, current.Question
-	if current.Template != "" {
-		t.question = current.Template
-	}
+	t.mode, t.question = current.Mode, current.draftQuestion()
 	if current.Material.Scope.IsSearch() {
-		t.beginLookup()
-		return
+		// Re-asking never opens a search form or restores a whole-book grant.
+		t.pendingScope = readingai.ReadSoFar
+		t.scopeNarrowed = current.Material.Scope == readingai.WholeBook
+		if t.question == "" {
+			t.question = assistantMode(current.Mode)
+		}
 	}
 	t.explicitMode = true
 	t.focusQuestion = true
@@ -201,9 +186,11 @@ func (t *readerTools) restartQuestion(index int) {
 
 func (t *readerTools) addReply(v readingai.Preview, result readingai.Answer) {
 	turn := assistantTurn{Generated: time.Now().UnixNano(), Exchange: readingai.Exchange{Mode: v.Mode, Question: v.Question, Answer: result.Text}, Sources: slices.Clone(result.Context)}
-	if reviewed := t.preview; reviewed != nil {
+	if reviewed := t.pending; reviewed != nil {
 		turn.Material, turn.Access, turn.Template = reviewed.material, reviewed.access, reviewed.template
 		turn.Edited = reviewed.edited
+		turn.ContextStart = len(v.History) == 0
+		turn.ContextRanges = slices.Clone(reviewed.ranges)
 		turn.ChapterSummary = v.Mode == readingai.Summarize && reviewed.material.Scope == readingai.Chapter &&
 			reviewed.material.Href != "" && !reviewed.edited
 	}
@@ -212,23 +199,38 @@ func (t *readerTools) addReply(v readingai.Preview, result readingai.Answer) {
 		turn.Material.Scope = readingai.Digest
 	}
 	turn.noteID = localAnswer(turn).Identity()
-	t.thread.Version = threadVersion
+	if turn.Material.Scope == readingai.Document {
+		t.thread.Version = documentThreadVersion
+	} else if len(turn.ContextRanges) > 0 {
+		t.thread.Version = linkedThreadVersion
+	} else if t.thread.Version != linkedThreadVersion {
+		t.thread.Version = threadVersion
+	}
 	t.thread.Turns = append(t.thread.Turns, turn)
 	query := t.lookup.query
+	continueRead := t.link.turnID != "" && !t.link.chapter && turn.Material.Scope == readingai.ReadSoFar
 	t.setSources(turn)
+	if continueRead {
+		t.link = followLink{turnID: turn.noteID, generated: turn.Generated}
+		t.pendingScope, t.explicitMode = readingai.ReadSoFar, true
+	}
 	if turn.Material.Scope.IsSearch() {
 		// Only the editable search terms survive in this window. No hits,
 		// whole-book permission or previous answer accompany a new search.
 		t.lookup.query = query
 	}
 	t.question = ""
-	if len(t.thread.Turns) == 1 || t.scroll.Y >= t.scroll.MaxY-1 {
+	t.followIfAtEnd()
+}
+
+func (t *readerTools) followIfAtEnd() {
+	if t.scroll.Y >= t.scroll.MaxY-1 {
 		t.scroll.Y = math.MaxFloat32
 	}
 }
 
 func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
-	t := &r.tools
+	t := r.assistantTools()
 	if t.cancel != nil {
 		return
 	}
@@ -249,8 +251,15 @@ func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
 		thread := t.thread
 		item = t.item
 		first := thread.Turns[0]
-		item.Title = shortReadingTitle(first.Question)
-		if item.Title == "" {
+		for _, turn := range thread.Turns {
+			if !turn.validRecord() {
+				return
+			}
+		}
+		if item.ID == "" {
+			item.Title = conversationTitle(first.Question)
+		}
+		if item.Title == "" && len(first.Sources) > 0 {
 			item.Title = shortReadingTitle(assistantMode(first.Mode) + " · " + first.Sources[0].Text)
 		}
 		payload = thread
@@ -258,7 +267,10 @@ func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
 		return
 	}
 	store := r.a.readers.store
-	job := r.startTool()
+	account, book := r.history.account, t.inBook
+	access := r.a.access(sectionAI)
+	remember := r.supportsAttachedBook()
+	job := r.startFor(t)
 	t.saving = true
 	// The payload holds only immutable completed turns or a prompt string.
 	r.a.run(func() {
@@ -267,9 +279,18 @@ func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
 		// Closing the sidebar after a completed reply must not undo a save.
 		if err == nil {
 			saved, err = store.SaveItem(context.Background(), job.sessionKey, kind, item, data)
+			if err == nil && kind == readingstate.Conversation && remember {
+				if account == "" {
+					if client, e := access.bookClient(); e == nil {
+						account = client.BookAccount()
+					}
+				}
+				_ = store.RememberDialog(context.Background(), job.sessionKey, account, book, saved)
+			}
 		}
 		job.post(true, func(t *readerTools) {
 			t.saving = false
+			t.followIfAtEnd()
 			if err != nil {
 				t.message, t.bad = locales.ReadingStorageError(), true
 				if kind == readingstate.Conversation {
@@ -278,9 +299,22 @@ func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
 				return
 			}
 			if kind == readingstate.Conversation {
+				// A draft can be parked while the same conversation is
+				// reopened and extended. Advance the revision and its turns
+				// together, leaving the unsent question and material intact.
+				if item.ID != "" {
+					for i := range r.drafts {
+						d := &r.drafts[i]
+						if d.item == item {
+							d.item, d.thread = saved, t.thread
+							d.thread.Turns = slices.Clip(d.thread.Turns)
+						}
+					}
+				}
 				t.item = saved
 				return
 			}
+			r.invalidateQuickPrompts()
 			t.message = locales.ReadingSaved()
 		})
 	})
@@ -288,15 +322,27 @@ func (r *bookReader) saveAssistantItem(kind readingstate.ItemKind) {
 
 func (r *bookReader) browseAssistant(kind readingstate.ItemKind) {
 	store := r.a.readers.store
-	job := r.startTool()
+	job := r.startFor(r.assistantTools())
 	r.a.run(func() {
 		items, err := store.ListItems(job.ctx, job.sessionKey, kind)
+		var labels map[string]readingstate.ConversationLabel
+		if err == nil && kind == readingstate.Conversation {
+			labels, err = store.ConversationLabels(job.ctx, job.sessionKey)
+		}
 		job.post(true, func(t *readerTools) {
 			if err != nil {
 				t.message, t.bad = locales.ReadingStorageError(), true
 				return
 			}
+			if kind == readingstate.Conversation && r.supportsAttachedBook() {
+				items = slices.DeleteFunc(items, func(it readingstate.Item) bool { return labels[it.ID].Document != t.inBook })
+			}
 			t.shelf, t.entries, t.removing = kind, items, ""
+			if kind == readingstate.Conversation {
+				r.history.menu = readerListMenu{}
+				r.history.labels = labels
+				r.history.renaming = ""
+			}
 		})
 	})
 }
@@ -305,15 +351,33 @@ func (r *bookReader) removeAssistant(item readingstate.Item) {
 	kind := r.tools.shelf
 	store := r.a.readers.store
 	job := r.startTool()
+	r.tools.saving = true
 	r.a.run(func() {
 		err := store.DeleteItem(job.ctx, job.sessionKey, kind, item)
 		job.post(true, func(t *readerTools) {
+			t.saving = false
 			if err != nil {
 				t.message, t.bad = locales.ReadingStorageError(), true
 				return
 			}
 			if item.ID == t.item.ID {
+				r.parkDraft()
+				book := t.inBook
 				t.resetAssistant()
+				t.inBook = book
+				t.access = readingai.TemplateAccess{}
+			}
+			if kind == readingstate.Conversation {
+				delete(r.history.positions, item.ID)
+				for i := range r.drafts {
+					if r.drafts[i].item.ID == item.ID {
+						r.drafts[i].item = readingstate.Item{}
+						r.drafts[i].thread = assistantThread{}
+					}
+				}
+			}
+			if kind == readingstate.Prompt {
+				r.invalidateQuickPrompts()
 			}
 			r.browseAssistant(kind)
 		})
@@ -321,7 +385,14 @@ func (r *bookReader) removeAssistant(item readingstate.Item) {
 }
 
 func (r *bookReader) openAssistantItem(item readingstate.Item) {
-	kind := r.tools.shelf
+	r.openAssistantItemKind(r.tools.shelf, item)
+}
+
+func (r *bookReader) openAssistantItemKind(kind readingstate.ItemKind, item readingstate.Item) {
+	if kind == readingstate.Conversation && item.ID == r.tools.item.ID {
+		r.tools.shelf, r.tools.entries, r.tools.removing = "", nil, ""
+		return
+	}
 	store := r.a.readers.store
 	job := r.startTool()
 	r.a.run(func() {
@@ -340,57 +411,76 @@ func (r *bookReader) openAssistantItem(item readingstate.Item) {
 				return
 			}
 			if kind == readingstate.Prompt {
-				t.question, t.focusQuestion = prompt, true
-				if !t.allParts {
-					t.mode = readingai.Ask
+				scope := templateScope(prompt)
+				if scope == t.material.Scope && t.source.Locator != "" && !t.automatic {
+					scope = ""
 				}
+				r.fillPrompt(t, customQuickPrefix+item.ID, prompt, readingai.Ask, scope)
 				t.shelf, t.entries, t.removing = "", nil, ""
 				return
 			}
+			r.parkDraft()
 			t.resetAssistant()
+			t.access = readingai.TemplateAccess{}
 			t.item, t.thread, t.bound = item, thread, job.sessionKey
 			t.setSources(thread.Turns[len(thread.Turns)-1])
+			if t.inBook && !r.bookAvailable() {
+				r.resumeDialog(false)
+			}
+			account, book := r.history.account, t.inBook
+			if account != "" {
+				r.a.run(func() { _ = store.RememberDialog(context.Background(), job.sessionKey, account, book, item) })
+			}
 			t.scroll.Y = math.MaxFloat32
+			if y, ok := r.history.positions[item.ID]; ok {
+				t.scroll.Y = y
+			}
 		})
 	})
 }
 
-// The adapter copies a single completed turn. No link to its conversation
-// is required for offline use. Old notes also stored just one turn.
-func localAnswer(h assistantTurn) readingstate.NoteData {
-	m := h.Material
-	data := readingstate.NoteData{
-		NoteVersion: 1, Sources: slices.Clone(h.Sources), Question: h.Question, Answer: h.Answer, Body: h.Answer,
-		Scope: string(m.Scope), Part: m.Part, Parts: m.Parts, ChapterHref: m.Href, Template: h.Template,
-		Summary: h.ChapterSummary, TemplateVersion: 1, Generated: h.Generated, Edited: h.Edited, Sample: m.Sample, Partial: m.Partial,
+// Save a copy without navigating away from the answer. A duplicate is
+// opened, never updated with the old AI output.
+func (r *bookReader) saveAnswer(h assistantTurn) {
+	t := &r.tools
+	if t.panel != sectionAI || t.cancel != nil || t.bound != r.positionKey() || !h.validRecord() {
+		return
 	}
-	if h.Coverage != "" {
-		data.Scope = string(h.Coverage)
+	data := localAnswer(h)
+	if _, found := r.notes.byID[data.Identity()]; found {
+		r.noteFromAnswer(h)
+		return
 	}
-	return data
-}
-
-func decodeLocalNote(raw []byte, updated int64) (readingstate.NoteData, error) {
-	var n readingstate.NoteData
-	if json.Unmarshal(raw, &n) != nil {
-		return n, readingstate.ErrInvalidNote
+	title := strings.TrimSpace(data.Question)
+	if title == "" && len(data.Sources) > 0 {
+		title = assistantMode(h.Mode) + " · " + data.Sources[0].Text
 	}
-	if n.NoteVersion == 0 {
-		th, ok := decodeThread(raw)
-		if !ok || len(th.Turns) != 1 {
-			return n, readingstate.ErrInvalidNote
-		}
-		n = localAnswer(th.Turns[0])
-		n.Created = updated
+	if h.ChapterSummary && len(data.Sources) > 0 && data.Sources[0].Chapter != "" {
+		title = data.Sources[0].Chapter
 	}
-	if !n.Valid() {
-		return n, readingstate.ErrInvalidNote
-	}
-	return n, nil
+	item := readingstate.Item{Title: shortReadingTitle(title)}
+	job, store := r.startTool(), r.a.readers.store
+	t.saving = true
+	r.a.run(func() {
+		saved, err := store.SaveNote(context.Background(), job.sessionKey, item, data)
+		job.post(true, func(t *readerTools) {
+			t.saving = false
+			t.followIfAtEnd()
+			if err != nil {
+				t.message, t.bad = noteError(err), true
+			} else {
+				if r.notes.byID == nil {
+					r.notes.byID = map[string]readingstate.Item{}
+				}
+				r.notes.byID[saved.ID] = saved
+			}
+			r.refreshNotes()
+		})
+	})
 }
 
 func (r *bookReader) noteFromAnswer(h assistantTurn) {
-	if len(h.Sources) == 0 || r.tools.bound != r.positionKey() || !r.enterNotes() {
+	if !h.validRecord() || r.tools.bound != r.positionKey() || !r.enterNotes() {
 		return
 	}
 	r.newNote(localAnswer(h))
@@ -410,11 +500,16 @@ func (r *bookReader) regenerateSummary() {
 		r.tools.message, r.tools.bad = locales.ReadingSummaryGoFirst(), true
 		return
 	}
-	if r.parked != nil && (r.parked.question != "" || r.parked.preview != nil || r.parked.source.Locator != "" && r.parked.expanded) {
+	if r.parked != nil && (r.parked.cancel != nil || r.parked.question != "" || r.parked.pending != nil || r.parked.source.Locator != "" && r.parked.expanded) {
 		r.tools.message, r.tools.bad = locales.ReadingNoteBusy(), true
 		return
 	}
+	r.history.selecting = true
+	defer func() { r.history.selecting = false }()
 	r.toggleTools(sectionAI)
+	if r.tools.inBook {
+		r.chooseBookMode(false)
+	}
 	t := &r.tools
 	t.question = b.data.Template
 	if t.question == "" {

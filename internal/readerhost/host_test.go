@@ -71,6 +71,7 @@ func TestSessionServesBookAssetsAndPersistsPosition(t *testing.T) {
 	response = call(t, open(), http.MethodGet, "/config.json", "")
 	var config struct {
 		Book        string
+		Size        int64
 		Position    readingstate.Position
 		FontSize    int
 		PageMode    string
@@ -79,7 +80,7 @@ func TestSessionServesBookAssetsAndPersistsPosition(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &config); err != nil {
 		t.Fatal(err)
 	}
-	if config.Book != "book.epub" || config.Position.Locator != "epubcfi(/6/4)" || config.Position.Fraction != 0.4 ||
+	if config.Book != "book.epub" || config.Size != int64(len("book bytes")) || config.Position.Locator != "epubcfi(/6/4)" || config.Position.Fraction != 0.4 ||
 		config.FontSize != 110 || config.PageMode != "double" || config.WritingMode != "vertical" {
 		t.Fatalf("unexpected config: %+v", config)
 	}
@@ -88,6 +89,34 @@ func TestSessionServesBookAssetsAndPersistsPosition(t *testing.T) {
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("invalid position of length %d = %d", len(invalid), response.Code)
 		}
+	}
+}
+
+func TestRangesRefuseChangedBook(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "large.epub")
+	if err := os.WriteFile(path, []byte("first revision"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(t.Context(), Source{Path: path, Format: "EPUB"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	get := func() *httptest.ResponseRecorder {
+		res := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/book.epub", nil)
+		req.Header.Set("Range", "bytes=0-4")
+		s.serve(res, req)
+		return res
+	}
+	if r := get(); r.Code != http.StatusPartialContent || r.Header().Get("Content-Range") != "bytes 0-4/14" || r.Body.String() != "first" {
+		t.Fatal("wrong initial range", r.Code, r.Header(), r.Body.String())
+	}
+	if err := os.WriteFile(path, []byte("second revision"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if r := get(); r.Code != http.StatusConflict || strings.Contains(r.Body.String(), "second") {
+		t.Fatal("served a changed book", r.Code)
 	}
 }
 

@@ -1,3 +1,5 @@
+//go:build !lite
+
 package app
 
 import (
@@ -55,8 +57,7 @@ func (r *bookReader) evidenceCard(c *ui.Context) {
 				variant = widgets.Primary
 			}
 			widgets.ButtonSized(c.Key(mode), variant, nil, assistantMode(mode), theme.ControlS).OnClick(func() {
-				t.mode = mode
-				t.focusQuestion = true
+				r.evidenceTask(mode)
 			})
 		}
 	})
@@ -65,7 +66,7 @@ func (r *bookReader) evidenceCard(c *ui.Context) {
 		src := s.hits.Sources[s.index]
 		ui.Row(c.Key("jump")).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, fmt.Sprintf("%s %d", locales.ReadingSection(), src.Section)).FontSize(12).TextColor(pal().TextSecondary).Grow(1)
-			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingCheckHit(), theme.ControlS).OnClick(func() { r.visitCitation(src.Locator) })
+			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingCheckHit(), theme.ControlS).OnClick(func() { r.visitSource(src.Locator, src.Range) })
 		})
 		ui.Text(c.Key(s.index), src.Text).FontSize(13).Selectable()
 		ui.Checkbox(c.Key(fmt.Sprintf("pick/%d", s.index)), &s.include[s.index], locales.ReadingIncludeHit())
@@ -73,17 +74,5 @@ func (r *bookReader) evidenceCard(c *ui.Context) {
 	ui.Row(c.Key("count")).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, fmt.Sprintf("%s %d / %d", locales.ReadingSelectedHits(), len(s.selected()), len(s.include))).FontSize(13).Grow(1).TextColor(pal().TextSecondary)
 		widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingFindAgain(), theme.ControlS).OnClick(t.beginLookup)
-	})
-}
-
-func (r *bookReader) reviewEvidence(c *ui.Context) {
-	t := &r.tools
-	if !t.preview.material.Scope.IsSearch() {
-		return
-	}
-	src := t.preview.origins[t.reviewIndex]
-	ui.Row(c.Key("origin")).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprintf("[%d] %s %d", t.reviewIndex+1, locales.ReadingSection(), src.Section)).FontSize(12).TextColor(pal().TextSecondary).Grow(1)
-		widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingCheckHit(), theme.ControlS).OnClick(func() { r.visitCitation(src.Locator) })
 	})
 }

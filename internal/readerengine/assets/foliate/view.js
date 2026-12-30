@@ -11,9 +11,8 @@ const isZip = async file => {
 }
 
 const makeZipLoader = async file => {
-    const { configure, ZipReader, BlobReader, TextWriter, BlobWriter } =
-        await import('./vendor/zip.js')
-    const { Inflate } = await import('./vendor/fflate.js')
+    const [{ configure, ZipReader, BlobReader, TextWriter, BlobWriter }, { Inflate }] =
+        await Promise.all([import('./vendor/zip.js'), import('./vendor/fflate.js')])
     class ZIPDecompressionStream extends TransformStream {
         constructor(format) {
             if (format !== 'deflate-raw') throw new Error('Unsupported EPUB compression')
@@ -87,8 +86,7 @@ export const makeBook = async file => {
     }
     else if (!file.size) throw new NotFoundError('File not found')
     else if (await isZip(file)) {
-        const loader = await makeZipLoader(file)
-        const { EPUB } = await import('./epub.js')
+        const [loader, { EPUB }] = await Promise.all([makeZipLoader(file), import('./epub.js')])
         book = await new EPUB(loader).init()
     }
     else {

@@ -14,6 +14,7 @@ import (
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/calibre"
+	"dalibre/internal/edition"
 	"dalibre/internal/readerengine"
 	"dalibre/internal/readerhost"
 	"dalibre/internal/readingstate"
@@ -40,12 +41,13 @@ func (k readerKey) writingPreferenceKey() string {
 }
 
 type appReaders struct {
-	ai, dav  serviceEditor
-	windows  map[readerKey]*bookReader
-	store    *readingstate.Store
-	setupErr error
-	offQuit  func()
-	quitting bool
+	modelWindow *mygo.Window
+	ai, dav     serviceEditor
+	windows     map[readerKey]*bookReader
+	store       *readingstate.Store
+	setupErr    error
+	offQuit     func()
+	quitting    bool
 }
 
 type readerChapter struct {
@@ -55,11 +57,17 @@ type readerChapter struct {
 }
 
 type readerViewState struct {
-	NoteSelection bool `json:"noteSelection"`
-	NoteEvent     struct {
-		Serial  uint64
-		Range   string
-		Invalid bool
+	Locator         string `json:"locator"`
+	CitationError   uint64 `json:"citationError"`
+	InvalidBookmark string `json:"invalidBookmark"`
+	SelectionAction string `json:"selectionAction"`
+	SelectionColor  string `json:"selectionColor"`
+	NoteSelection   bool   `json:"noteSelection"`
+	NoteEvent       struct {
+		Serial        uint64
+		Action, Color string
+		Range         string
+		Invalid       bool
 	} `json:"noteEvent"`
 	SelectionID       uint64          `json:"selectionID"`
 	CanReturn         bool            `json:"canReturn"`
@@ -78,30 +86,37 @@ type readerViewState struct {
 }
 
 type bookReader struct {
-	notes    readerNotes
-	tools    readerTools
-	parked   *assistantState
-	a        *App
-	key      readerKey
-	book     *calibre.Book
-	file     calibre.FormatFile
-	format   string
-	win      *mygo.Window
-	web      *mygo.WebView
-	evaluate func(context.Context, string) (any, error)
+	notes             readerNotes
+	tools             readerTools
+	parked            *readerTools
+	lastTab, tabFocus settingsSection
+	unreadReply       bool
+	drafts            []assistantState
+	history           readerHistory
+	bookmarks         readerBookmarks
+	a                 *App
+	key               readerKey
+	book              *calibre.Book
+	file              calibre.FormatFile
+	format            string
+	win               *mygo.Window
+	web               *mygo.WebView
+	evaluate          func(context.Context, string) (any, error)
 
-	state        readerViewState
-	showContents bool
-	showLayout   bool
-	session      *readerhost.Session
-	cancelOpen   context.CancelFunc
-	cancel       context.CancelFunc
-	commands     chan string
-	markUpdates  chan string
-	flushDone    chan struct{}
-	closing      bool
-	flushed      bool
-	closed       bool
+	state                        readerViewState
+	sidebarDrag                  float32 // Uncommitted width in logical pixels, local to this reader.
+	showContents                 bool
+	showLayout                   bool
+	askDiscard, quitAfterDiscard bool
+	session                      *readerhost.Session
+	cancelOpen                   context.CancelFunc
+	cancel                       context.CancelFunc
+	commands                     chan string
+	markUpdates                  chan string
+	flushDone                    chan struct{}
+	closing                      bool
+	flushed                      bool
+	closed                       bool
 }
 
 func (a *App) initReader(settingsPath string) {
@@ -261,16 +276,35 @@ func (r *bookReader) attach(s *readerhost.Session) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	r.win.Invalidate()
-	label, _ := json.Marshal(locales.ReadingAskAI())
-	annotate, _ := json.Marshal(locales.ReadingAnnotate())
+	ask := ""
+	if !edition.Lite {
+		ask = locales.ReadingAskAI()
+	}
+	label, _ := json.Marshal(ask)
+	annotate, _ := json.Marshal(map[string]any{
+		"note": locales.ReadingAnnotate(), "highlight": locales.ReadingHighlight(), "underline": locales.ReadingLineMark(),
+		"more": locales.ReadingMore(), "copy": locales.ReadingCopySelected(), "clear": locales.ReadingClearMark(),
+		"highlightColor": r.markColor("highlight"), "underlineColor": r.markColor("underline"), "colors": markColorLabels(),
+	})
 	go r.watch(ctx, page, string(label), string(annotate))
+}
+
+// WebView2 can take longer than a normal heartbeat to initialize a new profile.
+// Apply the shorter silence budget only once the book is actually readable.
+func readerTimedOut(status string, loading, silence time.Duration) bool {
+	if status != readerReady {
+		return loading >= time.Minute
+	}
+	return silence >= 15*time.Second
 }
 
 // watch synchronizes native controls with the WebView. Once read, the potentially
 // large table of contents does not need to cross the bridge again.
 func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annotateLabel string) {
-	tick := time.NewTicker(350 * time.Millisecond)
+	// Detect the first usable page promptly without increasing idle polling.
+	tick := time.NewTicker(60 * time.Millisecond)
 	defer tick.Stop()
+	starting := true
 	var last readerViewState
 	var lastCompact string
 	full := fmt.Sprintf("globalThis.calibrenoReader?.snapshot(true,%s,%s)", askLabel, annotateLabel)
@@ -319,14 +353,31 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annot
 						if state.Status == readerReady {
 							if previous.Status != readerReady {
 								r.refreshNotes()
+								r.loadBookmarks()
+							}
+							if state.CitationError != previous.CitationError && state.CitationError != 0 {
+								t := r.assistantTools()
+								if t.panel == sectionAI || t.collapsed {
+									t.message, t.bad = locales.ReadingNoCitation(), true
+								}
+							}
+							if state.InvalidBookmark != previous.InvalidBookmark {
+								r.bookmarks.invalid = state.InvalidBookmark
 							}
 							if state.NoteEvent.Serial != previous.NoteEvent.Serial {
-								r.noteEvent(state.NoteEvent.Range, state.NoteEvent.Invalid)
+								evt := state.NoteEvent
+								if evt.Action != "" && !evt.Invalid {
+									r.modifyMark(evt.Range, evt.Action, evt.Color)
+								} else {
+									r.noteEvent(evt.Range, evt.Invalid)
+								}
 							}
 							if state.SelectionID != 0 && previous.SelectionID != state.SelectionID {
-								if state.NoteSelection {
+								if state.SelectionAction != "" {
+									r.quickMark(state.SelectionID, state.SelectionAction, state.SelectionColor)
+								} else if state.NoteSelection {
 									r.annotateSelection(state.SelectionID)
-								} else {
+								} else if !edition.Lite {
 									r.askSelection(state.SelectionID)
 								}
 							}
@@ -344,7 +395,12 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annot
 				return
 			}
 		}
-		if time.Since(lastResponse) > 15*time.Second || (last.Status != readerReady && time.Since(started) > time.Minute) {
+		now := time.Now()
+		if starting && (last.Status == readerReady || now.Sub(started) > 3*time.Second) {
+			tick.Reset(350 * time.Millisecond)
+			starting = false
+		}
+		if readerTimedOut(last.Status, now.Sub(started), now.Sub(lastResponse)) {
 			r.win.Update(func() {
 				if !r.closed && !r.closing {
 					r.fail(context.DeadlineExceeded)
@@ -392,8 +448,17 @@ func (r *bookReader) goTo(href string) {
 	r.action("goTo(" + string(arg) + ")")
 }
 
-func (r *bookReader) visitCitation(locator string) {
+func (r *bookReader) visitSource(locator, rangeLocator string) {
+	// A second citation starts a fresh attempt. Keep unrelated provider
+	// and storage errors visible.
+	if t := r.assistantTools(); t.bad && t.message == locales.ReadingNoCitation() {
+		t.message, t.bad = "", false
+	}
 	arg, _ := json.Marshal(locator)
+	if rangeLocator != "" {
+		span, _ := json.Marshal(rangeLocator)
+		arg = append(append(arg, ','), span...)
+	}
 	r.action("visitCitation(" + string(arg) + ")")
 }
 
@@ -495,8 +560,13 @@ func (r *bookReader) releaseResources() {
 }
 
 func (r *bookReader) stopWatching() {
+	r.releaseBook()
 	r.closeTools()
-	r.parked = nil
+	if r.parked != nil {
+		r.parked.stop()
+		r.parked = nil
+	}
+	r.drafts, r.history, r.bookmarks = nil, readerHistory{}, readerBookmarks{}
 	if r.notes.cancelIndex != nil {
 		r.notes.cancelIndex()
 	}
@@ -549,7 +619,7 @@ func (r *bookReader) needsNoteDecision() bool {
 }
 
 func (r *bookReader) beforeClose(event *mygo.CloseEvent) {
-	if r.needsNoteDecision() {
+	if r.needsNoteDecision() || r.needsDraftDecision(false) {
 		event.PreventDefault()
 		return
 	}
@@ -606,7 +676,7 @@ func (a *App) flushReadersBeforeQuit(event *mygo.QuitEvent) {
 		return
 	}
 	for _, r := range a.readers.windows {
-		if r.needsNoteDecision() {
+		if r.needsNoteDecision() || r.needsDraftDecision(true) {
 			event.PreventDefault()
 			return
 		}

@@ -156,6 +156,34 @@ func TestStoreDeduplicatesConcurrentSuggestions(t *testing.T) {
 	}
 }
 
+func TestConcurrentFirstOpenAndConfirmation(t *testing.T) {
+	root := t.TempDir()
+	start := make(chan struct{})
+	var group sync.WaitGroup
+	for i := range 4 {
+		group.Go(func() {
+			s := NewStore(root)
+			defer s.Close()
+			<-start
+			source := Agent
+			if i == 1 {
+				source = Manual
+			}
+			if _, err := s.Add(t.Context(), "mine", Rule, "Read in order", source); err != nil {
+				t.Errorf("first write: %v", err)
+			}
+		})
+	}
+	close(start)
+	group.Wait()
+	reopened := NewStore(root)
+	defer reopened.Close()
+	entries, err := reopened.List(t.Context(), "mine")
+	if err != nil || len(entries) != 1 || !entries[0].Confirmed {
+		t.Fatalf("concurrent confirmation was lost: %+v, %v", entries, err)
+	}
+}
+
 func TestStoreClosePreservesSuccessfulWrites(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()

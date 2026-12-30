@@ -1,14 +1,18 @@
+//go:build !lite
+
 package app
 
 import (
 	"context"
 	"errors"
 	"math"
+	"regexp"
 	"strings"
 	"time"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/readingai"
+	"dalibre/internal/readingstate"
 	"dalibre/internal/readingtext"
 )
 
@@ -43,12 +47,31 @@ func (t *readerTools) beginLookup() {
 	t.scroll.Y = math.MaxFloat32
 }
 
-func (r *bookReader) searchBook() {
+func (r *bookReader) searchBook() { r.searchThen(nil) }
+
+// An explicit final name list narrows the two character prompts locally.
+// Don't guess names from prose or send a second request to extract them.
+var characterNames = regexp.MustCompile(`(?i)(?:^|[。！？!?\n]|\.\s+)\s*(?:人物|角色|characters?)\s*[:：]\s*([^。！？!?\n]+?)[。.]?\s*$`)
+
+func characterQuery(question string) string {
+	if m := characterNames.FindStringSubmatch(question); m != nil {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
+func (r *bookReader) searchThen(ready func(*readerTools)) {
 	t := &r.tools
-	if r.closed || r.closing || t.panel != sectionAI || !t.lookup.open || t.cancel != nil || r.session == nil {
+	if r.closed || r.closing || t.panel != sectionAI || (!t.lookup.open && ready == nil) || t.cancel != nil || r.session == nil {
 		return
 	}
 	query, whole, eval := t.lookup.query, t.lookup.whole, r.evaluate
+	if ready != nil {
+		query, whole = "", t.pendingScope == readingai.WholeBook
+		if t.pendingScope == readingai.ReadSoFar && t.mode == readingai.Characters {
+			query = characterQuery(t.question)
+		}
+	}
 	t.lookup.whole = false
 	job := r.startTool()
 	r.a.run(func() {
@@ -70,24 +93,31 @@ func (r *bookReader) searchBook() {
 				}
 				return
 			}
-			s := &t.lookup
-			s.open, s.hits, s.index = false, result, 0
-			s.include = make([]bool, len(result.Sources))
-			for i := range s.include {
-				s.include[i] = true
-			}
-			scope := readingai.ReadSoFar
-			if whole {
-				scope = readingai.WholeBook
-			}
-			t.material = assistantMaterial{Scope: scope, Sample: strings.TrimSpace(query) == "", Partial: result.Partial}
-			t.source = readingtext.Restore(result.Sources[0])
-			t.bound = job.sessionKey
-			t.expanded, t.explicitMode, t.focusQuestion = true, true, true
-			if t.material.Sample && t.mode == readingai.Ask && strings.TrimSpace(t.question) == "" {
-				t.mode = readingai.Outline
-			}
+			t.attachHits(result, query, whole, job.sessionKey)
 			t.scroll.Y = math.MaxFloat32
+			if ready != nil {
+				ready(t)
+			}
 		})
 	})
+}
+
+func (t *readerTools) attachHits(result readingtext.Evidence, query string, whole bool, key readingstate.Key) {
+	s := &t.lookup
+	s.open, s.hits, s.index = false, result, 0
+	s.include = make([]bool, len(result.Sources))
+	for i := range s.include {
+		s.include[i] = true
+	}
+	scope := readingai.ReadSoFar
+	if whole {
+		scope = readingai.WholeBook
+	}
+	t.material = assistantMaterial{Scope: scope, Sample: strings.TrimSpace(query) == "", Partial: result.Partial}
+	t.source = readingtext.Restore(result.Sources[0])
+	t.bound = key
+	t.expanded, t.explicitMode, t.focusQuestion = true, true, true
+	if t.material.Sample && t.mode == readingai.Ask && strings.TrimSpace(t.question) == "" {
+		t.mode = readingai.Outline
+	}
 }

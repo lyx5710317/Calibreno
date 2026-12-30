@@ -382,7 +382,7 @@ func TestSendPreservesUnindexedAndAnonymousBooks(t *testing.T) {
 
 type afterCopyStorage struct {
 	device.Storage
-	after func()
+	after func(string)
 }
 
 type afterCopyFile struct {
@@ -398,8 +398,8 @@ func (f afterCopyFile) Close() error {
 
 func (s afterCopyStorage) Create(name string) (io.WriteCloser, error) {
 	f, err := s.Storage.Create(name)
-	if err == nil && strings.HasSuffix(name, ".part") {
-		return afterCopyFile{f, s.after}, nil
+	if err == nil && strings.HasPrefix(name, "documents/") && strings.HasSuffix(name, ".part") {
+		return afterCopyFile{f, func() { s.after(name) }}, nil
 	}
 	return f, err
 }
@@ -420,16 +420,21 @@ func TestSendChecksBeforeReplacingBook(t *testing.T) {
 		t.Fatal(sent, err)
 	}
 	dst := filepath.Join(root, filepath.FromSlash(sent[0].LPath))
-	for _, mode := range []string{"cancel", "changed"} {
+	for _, mode := range []string{"cancel", "changed", "truncated-target"} {
 		t.Run(mode, func(t *testing.T) {
 			if err := os.WriteFile(src, []byte("new"), 0644); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			d.st = afterCopyStorage{v, func() {
+			d.st = afterCopyStorage{v, func(part string) {
 				if mode == "cancel" {
 					cancel()
+				} else if mode == "truncated-target" {
+					// Simulate a volume that reports success but keeps only part of the file.
+					if err := os.Truncate(v.LocalPath(part), 1); err != nil {
+						t.Fatal(err)
+					}
 				} else if err := os.Truncate(src, 1); err != nil {
 					t.Fatal(err)
 				}

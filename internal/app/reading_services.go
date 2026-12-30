@@ -7,12 +7,25 @@ import (
 	"strings"
 
 	"dalibre/cmd/dalibre/locales"
+	"dalibre/internal/edition"
 	"dalibre/internal/readingservice"
 	"dalibre/internal/readingstate"
 	"dalibre/internal/readingsync"
 	"dalibre/internal/settings"
 	"dalibre/internal/webdav"
 )
+
+type pdfAIEdit struct {
+	baseURL, model, key  string
+	independentURL       string
+	useAssistant         bool
+	busy, saving, failed bool
+	status               string
+}
+
+func readingServiceAvailable(kind settingsSection) bool {
+	return kind == sectionDAV || !edition.Lite && kind == sectionAI
+}
 
 type serviceEditor struct {
 	draft          settings.ReadingService
@@ -37,6 +50,9 @@ func (a *App) service(kind settingsSection) (*serviceEditor, *settings.ReadingSe
 }
 
 func (a *App) connection(kind settingsSection) settings.ReadingService {
+	if !readingServiceAvailable(kind) {
+		return settings.ReadingService{}
+	}
 	e, saved := a.service(kind)
 	if e.session.Enabled {
 		return e.session
@@ -96,7 +112,14 @@ func (e *serviceEditor) resetTest() {
 }
 
 func (a *App) probeReading(kind settingsSection) {
+	if !readingServiceAvailable(kind) {
+		return
+	}
 	e, _ := a.service(kind)
+	a.probeEditor(kind, e, nil)
+}
+
+func (a *App) probeEditor(kind settingsSection, e *serviceEditor, notify func()) {
 	e.resetTest()
 	d := e.draft
 	d.Model = strings.TrimSpace(d.Model)
@@ -159,6 +182,9 @@ func (a *App) probeReading(kind settingsSection) {
 				return
 			}
 			e.cancel = nil
+			if notify != nil {
+				defer notify()
+			}
 			if err != nil {
 				if kind == sectionAI {
 					e.message = assistantError(err)
@@ -174,19 +200,28 @@ func (a *App) probeReading(kind settingsSection) {
 }
 
 func (a *App) enableReading(kind settingsSection) {
-	e, _ := a.service(kind)
-	editing := kind == sectionAI && e.editing
-	if !e.verified || e.cancel != nil || a.connection(kind).Enabled != editing {
+	if !readingServiceAvailable(kind) {
 		return
 	}
+	e, _ := a.service(kind)
+	a.enableEditor(kind, e)
+}
+
+// The settings page and reader own independent drafts. Publish only a
+// successfully tested connection, leaving either draft intact on failure.
+func (a *App) enableEditor(kind settingsSection, e *serviceEditor) bool {
+	editing := kind == sectionAI && e.editing
+	if !e.verified || e.cancel != nil || a.connection(kind).Enabled != editing {
+		return false
+	}
 	if editing && (a.pdfAIEdit.busy || a.settings.PDFAI.UseAssistant && e.draft.Endpoint != a.settings.Assistant.Endpoint) {
-		return
+		return false
 	}
 	conf := e.draft
 	ep, err := readingservice.New(conf.Endpoint, conf.Local)
 	if err != nil {
 		e.message = locales.ReadingErrorURL()
-		return
+		return false
 	}
 	conf.Enabled = true
 	shared := kind == sectionAI && conf.UsePDFAPI
@@ -194,7 +229,7 @@ func (a *App) enableReading(kind settingsSection) {
 		if a.pdfAIEdit.busy || !matchesPDFService(conf, a.settings.PDFAI) {
 			e.resetTest()
 			e.message = locales.AiChanged()
-			return
+			return false
 		}
 	} else if !editing || !e.reuseKey(a.connection(kind)) {
 		conf.RequiresSecret = e.password != ""
@@ -203,16 +238,16 @@ func (a *App) enableReading(kind settingsSection) {
 		a.settings.ReadingDevice = readingsync.NewID()
 	}
 	if editing && a.settings.Assistant.Enabled {
-		if !a.replaceAssistant(conf, ep) {
-			return
+		if !a.replaceAssistant(e, conf, ep) {
+			return false
 		}
 	} else if e.remember {
 		secret := e.password
 		if editing && e.reuseKey(e.session) {
 			secret = e.sessionSecret
 		}
-		if !a.persistConnection(kind, conf, ep, secret) {
-			return
+		if !a.persistConnection(kind, e, conf, ep, secret) {
+			return false
 		}
 	} else {
 		if !editing || !e.reuseKey(e.session) {
@@ -236,13 +271,21 @@ func (a *App) enableReading(kind settingsSection) {
 			}
 		}
 	}
+	if live, _ := a.service(kind); live != e {
+		live.resetTest()
+		*live = serviceEditor{generation: live.generation, session: e.session, sessionSecret: e.sessionSecret}
+	}
 	a.refreshReaderTools(kind)
+	return true
 }
 
 // Only replace the saved connection after checking the draft. Never move a
 // credential between endpoints, or delete one owned by PDF recognition.
-func (a *App) replaceAssistant(next settings.ReadingService, ep readingservice.Endpoint) bool {
-	e, old := &a.readers.ai, a.settings.Assistant
+func (a *App) replaceAssistant(e *serviceEditor, next settings.ReadingService, ep readingservice.Endpoint) bool {
+	if edition.Lite {
+		return false
+	}
+	old := a.settings.Assistant
 	reuse := e.reuseKey(old)
 	var previousKey, newKey string
 	if old.RequiresSecret && !old.UsePDFAPI && !reuse {
@@ -278,8 +321,11 @@ func (a *App) replaceAssistant(next settings.ReadingService, ep readingservice.E
 
 // Persist an already checked connection. A session is not a credential source
 // for another feature until the user explicitly chooses to remember it.
-func (a *App) persistConnection(kind settingsSection, conf settings.ReadingService, ep readingservice.Endpoint, secret string) bool {
-	e, saved := a.service(kind)
+func (a *App) persistConnection(kind settingsSection, e *serviceEditor, conf settings.ReadingService, ep readingservice.Endpoint, secret string) bool {
+	if !readingServiceAvailable(kind) {
+		return false
+	}
+	_, saved := a.service(kind)
 	if saved.Enabled {
 		return false
 	}
@@ -304,6 +350,9 @@ func (a *App) persistConnection(kind settingsSection, conf settings.ReadingServi
 }
 
 func (a *App) rememberReading(kind settingsSection) {
+	if !readingServiceAvailable(kind) {
+		return
+	}
 	e, _ := a.service(kind)
 	conf := e.session
 	if !conf.Enabled {
@@ -314,10 +363,13 @@ func (a *App) rememberReading(kind settingsSection) {
 		e.message = locales.ReadingErrorURL()
 		return
 	}
-	a.persistConnection(kind, conf, ep, e.sessionSecret)
+	a.persistConnection(kind, e, conf, ep, e.sessionSecret)
 }
 
 func (a *App) disconnectReading(kind settingsSection) {
+	if !readingServiceAvailable(kind) {
+		return
+	}
 	e, saved := a.service(kind)
 	if saved.Enabled {
 		var secretKey string
@@ -375,8 +427,16 @@ func (a *App) refreshReaderTools(kind settingsSection) {
 	}
 	for _, r := range a.readers.windows {
 		if kind == sectionAI {
+			r.releaseBook()
 			if !a.connection(kind).Enabled {
-				r.parked = nil
+				if r.parked != nil {
+					r.parked.stop()
+					r.parked = nil
+				}
+				r.drafts = nil
+				r.unreadReply = false
+			} else if r.parked != nil && !r.parked.saving {
+				r.parked.stopAssistant()
 			}
 			if r.tools.panel == kind || r.tools.collapsed {
 				if !a.connection(kind).Enabled {
@@ -408,13 +468,16 @@ type serviceAccess struct {
 }
 
 func (a *App) access(kind settingsSection) serviceAccess {
+	if !readingServiceAvailable(kind) {
+		return serviceAccess{kind: kind}
+	}
 	e, _ := a.service(kind)
 	return serviceAccess{config: a.connection(kind), kind: kind, store: a.secrets,
 		sessionSecret: e.sessionSecret, checked: e.checked, pdf: a.settings.PDFAI}
 }
 func (s serviceAccess) credentials() (readingservice.Endpoint, string, error) {
 	ep, err := readingservice.New(s.config.Endpoint, s.config.Local)
-	if err != nil || !s.config.Enabled {
+	if !readingServiceAvailable(s.kind) || err != nil || !s.config.Enabled {
 		return ep, "", readingservice.ErrEndpoint
 	}
 	if s.kind == sectionAI && s.config.UsePDFAPI {

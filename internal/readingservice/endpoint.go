@@ -136,6 +136,29 @@ var client = func() *http.Client {
 // Do never forwards credentials on redirects, nor returns the server's
 // response body, request URL or a transport error as user-facing text.
 func (e Endpoint) Do(ctx context.Context, method string, parts []string, headers http.Header, body []byte, limit int64, read func(http.Header, io.Reader) error) error {
+	return e.do(ctx, method, parts, headers, body, limit, read, nil)
+}
+
+// ReadMetadata limits a file lookup and lets a provider distinguish its
+// specific missing-file response from authorization and transient errors.
+func (e Endpoint) ReadMetadata(ctx context.Context, parts []string, headers http.Header, read func(http.Header, io.Reader) error, missing func([]byte) bool) error {
+	return e.do(ctx, http.MethodGet, parts, headers, nil, 64<<10, read, missing)
+}
+
+// VerifyAbsent accepts a 404 or a provider-specific missing-resource
+// response. A generic bad request is never proof of deletion.
+func (e Endpoint) VerifyAbsent(ctx context.Context, parts []string, headers http.Header, missing func([]byte) bool) error {
+	err := e.do(ctx, http.MethodGet, parts, headers, nil, 64<<10, nil, missing)
+	if errors.Is(err, Status(http.StatusNotFound)) {
+		return nil
+	}
+	if err == nil {
+		return ErrInvalid
+	}
+	return err
+}
+
+func (e Endpoint) do(ctx context.Context, method string, parts []string, headers http.Header, body []byte, limit int64, read func(http.Header, io.Reader) error, missing func([]byte) bool) error {
 	target, err := e.URL(parts...)
 	if err != nil {
 		return err
@@ -161,6 +184,16 @@ func (e Endpoint) Do(ctx context.Context, method string, parts []string, headers
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		if res.StatusCode == http.StatusBadRequest && missing != nil {
+			const maxError = 4096
+			b, err := io.ReadAll(io.LimitReader(res.Body, maxError+1))
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err == nil && len(b) <= maxError && missing(b) {
+				return Status(http.StatusNotFound)
+			}
+		}
 		return Status(res.StatusCode)
 	}
 	if res.ContentLength > limit {

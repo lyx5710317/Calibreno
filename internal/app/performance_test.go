@@ -16,7 +16,7 @@ import (
 
 // Use the same 10k metadata rows for all measurements, without real files
 // or network services. The fixture uses the non-macOS SQLite driver.
-func benchmarkLibrary(b *testing.B) string {
+func benchmarkLibrary(b testing.TB) string {
 	b.Helper()
 	root := filepath.Join(b.TempDir(), "library")
 	lib, err := calibre.Create(root)
@@ -48,7 +48,7 @@ func benchmarkLibrary(b *testing.B) string {
 	return root
 }
 
-func benchmarkDesktop(b *testing.B, root string) *App {
+func benchmarkDesktop(b testing.TB, root string) *App {
 	b.Helper()
 	a := New("")
 	a.run = func(fn func()) { fn() }
@@ -64,7 +64,7 @@ func closeBenchmarkDesktop(a *App) {
 	a.ShutdownReader()
 	a.batchStore.Close()
 	a.taskHistory.Close()
-	a.aiMemory.Close()
+	a.ShutdownAIMemory()
 }
 
 func BenchmarkDesktop(b *testing.B) {

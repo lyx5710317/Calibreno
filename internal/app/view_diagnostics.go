@@ -7,6 +7,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/edition"
 )
 
 func (a *App) diagnosticsPane(c *ui.Context) {
@@ -39,7 +40,9 @@ func (a *App) diagnosticsPane(c *ui.Context) {
 		widgets.Hairline(c)
 		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space8).Children(func() {
 			heading(c, locales.DiagNetwork(), locales.DiagNetworkHelp())
-			widgets.Button(c, widgets.Secondary, nil, locales.DiagTestAi()).Disabled(busy || !d.ai.Enabled).OnClick(func() { a.networkCheck(sectionAI) })
+			if !edition.Lite {
+				widgets.Button(c, widgets.Secondary, nil, locales.DiagTestAi()).Disabled(busy || !d.ai.Enabled).OnClick(func() { a.networkCheck(sectionAI) })
+			}
 			widgets.Button(c, widgets.Secondary, nil, locales.DiagTestDav()).Disabled(busy || !d.dav.Enabled).OnClick(func() { a.networkCheck(sectionDAV) })
 		})
 		diagnosticRows(c.Key("network"), d, checkAI, checkCount)
@@ -48,10 +51,15 @@ func (a *App) diagnosticsPane(c *ui.Context) {
 
 func diagnosticRows(c *ui.Context, d *diagnostics, start, end checkID) {
 	ui.Column(c).Border(1, pal().BorderSubtle).Radius(theme.RadiusMD).Clip().AlignItems(ui.Stretch).Children(func() {
+		shown := false
 		for id := start; id < end; id++ {
-			if id != start {
+			if !id.available() {
+				continue
+			}
+			if shown {
 				widgets.Hairline(c)
 			}
+			shown = true
 			r := d.results[id]
 			label, hint := r.describe(id)
 			fg := pal().TextTertiary

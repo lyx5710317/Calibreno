@@ -16,6 +16,7 @@ import (
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/device/mtp"
+	"dalibre/internal/edition"
 	"dalibre/internal/settings"
 )
 
@@ -66,10 +67,16 @@ func TestDiagnosticsFlow(t *testing.T) {
 	if leftovers, _ := filepath.Glob(filepath.Join(a.lib.Root, ".calibreno-check-*")); len(leftovers) > 0 {
 		t.Fatal(leftovers)
 	}
-	clickBatch(t, tt, locales.DiagTestAi())
+	if !edition.Lite {
+		clickBatch(t, tt, locales.DiagTestAi())
+	}
 	clickBatch(t, tt, locales.DiagTestDav())
 	tt.Frame()
-	if calls.Load() != 1 || d.results[checkAI].state != passed || d.results[checkDAV].state != passed {
+	if edition.Lite {
+		if calls.Load() != 0 || d.results[checkAI].state != notChecked || d.results[checkDAV].state != passed {
+			t.Fatal("unexpected lite checks", d.results)
+		}
+	} else if calls.Load() != 1 || d.results[checkAI].state != passed || d.results[checkDAV].state != passed {
 		t.Fatal(d.results)
 	}
 	mu.Lock()
@@ -102,7 +109,11 @@ func TestDiagnosticsFlow(t *testing.T) {
 	if err != nil || string(got) != report {
 		t.Fatal(err)
 	}
-	a.readers.ai.session.Model = "other"
+	if edition.Lite {
+		a.readers.dav.session.Space = "other"
+	} else {
+		a.readers.ai.session.Model = "other"
+	}
 	if a.currentChecks().results[checkAI].state != notChecked || d.preview {
 		t.Fatal("stale result")
 	}

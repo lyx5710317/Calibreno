@@ -41,10 +41,15 @@ type Settings struct {
 	EditorSidebar float32 `json:"editorSidebar,omitempty"`
 	// ReaderFontSize is the last reading text scale in percent, with 0 using the default.
 	ReaderFontSize       int               `json:"readerFontSize,omitempty"`
+	ReaderSidebarWidth   int               `json:"readerSidebarWidth,omitempty"`
 	ReaderContentsHidden bool              `json:"readerContentsHidden,omitempty"`
 	ReaderPageMode       string            `json:"readerPageMode,omitempty"`
 	ReaderWritingModes   map[string]string `json:"readerWritingModes,omitempty"`
+	ReaderLineColor      string            `json:"readerLineColor,omitempty"`
+	ReaderMarkColor      string            `json:"readerMarkColor,omitempty"`
+	ReadingEffort        string            `json:"readingEffort,omitempty"`
 	Assistant            ReadingService    `json:"assistant,omitzero"`
+	PromptLayout         PromptLayout      `json:"promptLayout,omitzero"`
 	WebDAV               ReadingService    `json:"webdav,omitzero"`
 	ReadingDevice        string            `json:"readingDevice,omitempty"`
 	// Language is the language the user chose Dalibre to show, a tag of
@@ -68,6 +73,8 @@ type Settings struct {
 	OPDS OPDS `json:"opds,omitzero"`
 	// AppUpdates is how Dalibre keeps itself up to date.
 	AppUpdates AppUpdates `json:"appUpdates,omitzero"`
+	// Keep skipped releases and the last successful check independent per feed.
+	LiteUpdates AppUpdates `json:"liteUpdates,omitzero"`
 	// MCP is serving the library to the user's agents.
 	MCP MCP `json:"mcp,omitzero"`
 	// AIMemoryLibraries contains the library UUIDs whose AI memories the user

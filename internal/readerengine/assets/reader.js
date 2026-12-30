@@ -1,8 +1,9 @@
 import { makeBook } from './foliate/view.js'
 import { Overlayer } from './foliate/overlayer.js'
 import { restrictBookContent } from './book-content.js'
+import { bookSource } from './reader-file.js'
 import { canScrollInside, createWheelPager } from './reader-wheel.js'
-import { findEvidence, withinReadBoundary } from './reader-search.js'
+import { findEvidence, rangesRead, withinReadBoundary } from './reader-search.js'
 import { passage, selectionSnapshot, visiblePage } from './reader-passage.js'
 
 const view = document.createElement('foliate-view')
@@ -28,12 +29,29 @@ let rightToLeft = false
 let navigation = Promise.resolve()
 let turningWithKeyboard = false
 let returnPoint = ''
+let invalidBookmark = ''
+let citationError = 0
+let clearCitation
 let askLabel = ''
 let selectionID = 0
 let pendingSelection = null
 let selectionMenu = null
 let noteLabel = ''
-let noteRanges = new Set()
+const annotationColor = '#526ce1'
+let noteRanges = new Map()
+let markLabels
+const chosenColors = { highlight: null, underline: null }
+const markPalette = { yellow: '#e8b528', green: '#40b778', blue: '#5d87ef', orange: '#ef8b42', purple: '#af80e8' }
+function setMarkColor(kind, color) {
+    if (Object.hasOwn(chosenColors, kind) && Object.hasOwn(markPalette, color)) chosenColors[kind] = color
+}
+function markNotice(text) {
+    const notice = document.createElement('div')
+    notice.className = 'mark-notice'
+    notice.textContent = text
+    document.body.append(notice)
+    setTimeout(() => notice.remove(), 2600)
+}
 let noteEvent
 let noteSerial = 0
 let searchID
@@ -96,16 +114,26 @@ function schedulePositionSave() {
     }, 350)
 }
 
+// A different column count can put earlier text at the top of the new
+// spread. Keep the pre-resize CFI until an actual scroll or navigation.
+// The paginator reuses its own DOM anchor to keep that text in view.
+globalThis.addEventListener('resize', () => {
+    if (state !== 'ready' || reflowing || view.isFixedLayout || finishing) return
+    view.renderer?.flushWheelPosition?.()
+    if (position?.locator) layoutAnchor ??= position
+})
+
 view.addEventListener('relocate', ({ detail }) => {
     selectionMenu?.remove()
     const fraction = Number.isFinite(detail.fraction)
         ? Math.min(1, Math.max(0, detail.fraction))
         : 0
     if (!reflowing && detail.reason !== 'anchor') layoutAnchor = null
+    const previous = position
     position = layoutAnchor ?? { locator: detail.cfi ?? '', fraction }
     activeHref = detail.tocItem?.href ?? ''
     // Initialization can relocate more than once while resolving a saved CFI.
-    if (state === 'ready' && !reflowing) savePosition()
+    if (state === 'ready' && !reflowing && position !== previous) savePosition()
 })
 
 function savePosition() {
@@ -189,25 +217,32 @@ bindInput(document)
 function paintNotes() {
     for (const { index, doc, overlayer } of view.renderer?.getContents() ?? []) {
         if (!overlayer || !doc) continue
-        for (const value of noteRanges) {
+        for (const [value, style] of noteRanges) {
             try {
                 const resolved = view.resolveCFI(value)
                 if (resolved?.index !== index) continue
                 const range = resolved.anchor(doc)
                 if (range?.collapsed || !doc.body.contains(range?.commonAncestorContainer)) continue
                 const writingMode = doc.defaultView.getComputedStyle(doc.body).writingMode
-                overlayer.add(value, range, Overlayer.underline, { color: '#526ce1', writingMode })
+                const [kind, name] = style.split('/')
+                const color = Object.hasOwn(markPalette, name) ? markPalette[name] : annotationColor
+                const draw = kind === 'highlight' ? Overlayer.highlight : Overlayer.underline
+                overlayer.add(value, range, draw, { color, writingMode })
             } catch { /* A stale anchor must not stop the other notes. */ }
         }
     }
 }
 
 function setNoteRanges(ranges) {
-    const next = new Set(ranges)
-    if (next.size === noteRanges.size && ranges.every(value => noteRanges.has(value))) return
+    const next = new Map()
+    for (const mark of ranges) {
+        const key = typeof mark === 'string' ? mark : mark.range
+        if (!next.has(key)) next.set(key, (mark.style || 'underline') + '/' + (mark.color || ''))
+    }
+    if (next.size === noteRanges.size && [...next].every(([k, v]) => noteRanges.get(k) === v)) return
     for (const { overlayer } of view.renderer?.getContents() ?? []) {
         if (!overlayer) continue
-        for (const old of noteRanges) overlayer.remove(old)
+        for (const old of noteRanges.keys()) overlayer.remove(old)
     }
     noteRanges = next
     paintNotes()
@@ -217,54 +252,136 @@ view.addEventListener('create-overlay', () => Promise.resolve().then(paintNotes)
 
 // Selection actions live in the trusted viewport, outside the book iframe.
 // Only a real click reads text. Selection changes just position the menu.
+const selectionIcons = {
+    copy: 'M9 9h12v12H9z M15 6V3H3v12h3',
+    highlight: 'm10 17-4-4 9-10 6 6-10 9-1-1ZM3 21l2-5 3 3Z',
+    underline: 'M6 3v7a6 6 0 0 0 12 0V3M4 21h16',
+    note: 'M4 16 17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5ZM15 5l4 4M13 21h8',
+    ask: 'M4 3h16q2 0 2 2v11q0 2-2 2H8l-6 4V5q0-2 2-2ZM12 7l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1Z',
+}
+function selectionIcon(kind) {
+    const ns = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(ns, 'svg')
+    svg.setAttribute('aria-hidden', 'true')
+    svg.setAttribute('viewBox', '0 0 24 24')
+    const path = document.createElementNS(ns, 'path')
+    path.setAttribute('d', selectionIcons[kind])
+    svg.append(path)
+    return svg
+}
+
 function bindSelection(doc) {
-    doc.addEventListener('click', event => {
-        if (!event.isTrusted || !noteRanges.size || !doc.defaultView.getSelection()?.isCollapsed) return
-        const content = view.renderer?.getContents()?.find(x => x.doc === doc)
-        const [value] = content?.overlayer?.hitTest(event) ?? []
-        if (noteRanges.has(value)) noteEvent = { serial: ++noteSerial, range: value }
-    })
-    const hide = () => selectionMenu?.remove()
+    const hide = () => {
+        selectionMenu?.remove()
+        selectionMenu = null
+    }
     doc.addEventListener('pointerdown', hide)
     doc.addEventListener('keydown', event => {
         if (event.key === 'Escape') hide()
     })
+    doc.addEventListener('click', event => {
+        if (!event.isTrusted || !noteRanges.size || !doc.defaultView.getSelection()?.isCollapsed) return
+        const content = view.renderer?.getContents()?.find(x => x.doc === doc)
+        const [value, range] = content?.overlayer?.hitTest(event) ?? []
+        if (range && noteRanges.has(value)) show(range, value)
+    })
     doc.addEventListener('selectionchange', () => {
         const active = view.renderer?.getContents()?.find(x => x.index === view.lastLocation?.index)
         if (active?.doc !== doc) return
-        hide()
         const sel = doc.defaultView.getSelection()
-        if (!askLabel || state !== 'ready' || reflowing || !sel?.rangeCount || sel.isCollapsed) return
-        const range = sel.getRangeAt(0)
+        if (!sel?.rangeCount || sel.isCollapsed) {
+            if (!selectionMenu?.existingMark) hide()
+            return
+        }
+        show(sel.getRangeAt(0))
+    })
+    function show(range, mark) {
+        hide()
+        if ((!askLabel && !noteLabel) || state !== 'ready' || reflowing) return
         if (!doc.body.contains(range.commonAncestorContainer)) return
         const rect = range.getBoundingClientRect()
         const frame = doc.defaultView.frameElement?.getBoundingClientRect()
         if (!frame || (!rect.width && !rect.height)) return
         const button = document.createElement('div')
         button.className = 'ask-selection'
-        const add = (label, note) => {
+        button.existingMark = mark
+        const [original, color] = (noteRanges.get(mark) || '').split('/')
+        let style = original
+        const pickers = new Map(), dots = new Map()
+        const palette = document.createElement('div')
+        palette.className = 'mark-palette'
+        palette.hidden = true
+        function layout() {
+            palette.hidden = !style
+            for (const [kind, el] of pickers) el.setAttribute('aria-pressed', String(kind === style))
+            const current = style === original && color ? color : chosenColors[style]
+            for (const [name, el] of dots) el.setAttribute('aria-pressed', String(name === current))
+            const x = frame.left + rect.left + (rect.width - button.offsetWidth) / 2
+            const above = frame.top + rect.top - button.offsetHeight - 8
+            const below = frame.top + rect.bottom + 8
+            const y = above >= 6 || (below + button.offsetHeight > innerHeight - 6 && above + button.offsetHeight > innerHeight - below) ? above : below
+            button.style.left = Math.max(6, Math.min(innerWidth - button.offsetWidth - 6, x)) + 'px'
+            button.style.top = Math.max(6, Math.min(innerHeight - button.offsetHeight - 6, y)) + 'px'
+        }
+        function commit(kind, choice) {
+            if (mark && kind !== 'ask' && kind !== 'copy') {
+                if (noteRanges.has(mark)) noteEvent = { serial: ++noteSerial, range: mark, action: kind, color: choice }
+            } else {
+                const selected = selectionSnapshot(view, 8000, mark ? range : null)
+                const extra = kind === 'note' || kind === 'ask' ? undefined : kind
+                pendingSelection = { id: ++selectionID, value: selected, note: kind === 'note', action: extra, color: choice }
+            }
+            hide()
+            if (kind !== 'note' && kind !== 'ask') doc.defaultView.getSelection()?.removeAllRanges?.()
+        }
+        const add = (label, kind, parent = button) => {
             const action = document.createElement('button')
-            action.textContent = label
+            action.title = label
+            action.setAttribute('aria-label', label)
+            action.className = kind
+            if (parent === button) action.append(selectionIcon(kind))
+            if (Object.hasOwn(markPalette, kind)) {
+                action.style.backgroundColor = markPalette[kind]
+                dots.set(kind, action)
+            } else {
+                const text = document.createElement('span')
+                text.textContent = label
+                action.append(text)
+            }
+            if (Object.hasOwn(chosenColors, kind)) pickers.set(kind, action)
             action.addEventListener('pointerdown', e => e.preventDefault())
             action.addEventListener('mousedown', e => e.preventDefault())
             action.addEventListener('click', event => {
                 if (!event.isTrusted || state !== 'ready' || reflowing || button !== selectionMenu) return
-                const selected = selectionSnapshot(view)
-                pendingSelection = { id: ++selectionID, value: selected, note }
-                hide()
+                if (pickers.has(kind)) {
+                    style = kind
+                    layout()
+                } else if (dots.has(kind)) {
+                    if (!style) return
+                    setMarkColor(style, kind)
+                    commit(style, kind)
+                } else commit(kind)
             })
-            button.append(action)
+            parent.append(action)
         }
-        add(askLabel, false)
-        if (noteLabel) add(noteLabel, true)
+        if (markLabels) {
+            add(markLabels.copy, 'copy')
+            add(markLabels.highlight, 'highlight')
+            add(markLabels.underline, 'underline')
+        }
+        if (askLabel && !markLabels) add(askLabel, 'ask')
+        if (noteLabel) add(noteLabel, 'note')
+        if (askLabel && markLabels) add(askLabel, 'ask')
+        if (markLabels) {
+            button.append(palette)
+            Object.keys(markPalette).forEach((name, i) => add(markLabels.colors[i], name, palette))
+            if (mark) add(markLabels.clear, 'clear', palette)
+        }
+        button.addEventListener('keydown', e => { if (e.key === 'Escape') hide() })
         selectionMenu = button
         document.body.append(button)
-        const x = frame.left + rect.left + (rect.width - button.offsetWidth) / 2
-        const above = frame.top + rect.top - button.offsetHeight - 7
-        const y = above >= 6 ? above : frame.top + rect.bottom + 7
-        button.style.left = Math.max(6, Math.min(innerWidth - button.offsetWidth - 6, x)) + 'px'
-        button.style.top = Math.max(6, Math.min(innerHeight - button.offsetHeight - 6, y)) + 'px'
-    })
+        layout()
+    }
 }
 view.addEventListener('load', ({ detail }) => {
     bindInput(detail.doc)
@@ -379,32 +496,72 @@ function finish() {
     return finishing
 }
 
+// Foliate may relocate to a chapter before resolving its text anchor.
+// Only commit the new reading position after the mounted document agrees.
+async function moveToLocation(locator, fraction, resume = false) {
+    const approximate = Number.isFinite(fraction) && fraction >= 0 && fraction <= 1
+    const target = approximate ? null : view.resolveCFI(locator)
+    if (!approximate && !view.book.sections[target?.index]) throw Error('Missing section')
+    view.renderer?.flushWheelPosition?.()
+    const previous = position, anchor = layoutAnchor, href = activeHref
+    reflowing = true
+    layoutAnchor = null
+    try {
+        let content
+        if (approximate) {
+            await view.goToFraction(fraction)
+        } else {
+            if (!(await view.goTo(locator))) throw Error('Missing location')
+            if (!view.isFixedLayout) {
+                content = view.renderer.getContents().find(x => x.index === target.index)
+                if (!content?.doc || !target.anchor(content.doc)?.startContainer) throw Error('Missing text')
+            }
+        }
+        if (!resume) returnPoint ||= previous?.locator || ''
+        if (position !== previous && (!resume || approximate)) savePosition()
+        return content
+    } catch (err) {
+        try {
+            if (previous?.locator) await view.goTo(previous.locator)
+        } finally {
+            position = previous
+            layoutAnchor = anchor
+            activeHref = href
+        }
+        throw err
+    } finally {
+        reflowing = false
+    }
+}
+
 async function restore(saved) {
     if (saved?.locator) {
         try {
-            const target = await view.goTo(saved.locator)
-            if (target && position?.locator) {
+            await moveToLocation(saved.locator, null, true)
+            if (position?.locator) {
                 position = layoutAnchor = saved
-                return
+                return true
             }
         } catch (err) {
             console.warn('Could not restore the saved locator', err)
         }
     }
-    if (saved?.fraction > 0) {
+    if (saved && (saved.locator || saved.fraction > 0) &&
+        Number.isFinite(saved.fraction) && saved.fraction >= 0 && saved.fraction <= 1) {
         try {
-            await view.goToFraction(saved.fraction)
-            if (position?.locator) return
+            const before = position
+            await moveToLocation(null, saved.fraction, true)
+            return position !== before && !!position?.locator
         } catch (err) {
             console.warn('Could not restore the saved reading fraction', err)
         }
     }
-    await view.init({ showTextStart: true })
+    return false
 }
 
 async function start() {
     const config = await (await request('./config.json')).json()
-    const book = await makeBook(config.book)
+    const book = await makeBook(await bookSource(config.book, config.size))
     restrictBookContent(book)
     await view.open(book)
     if (!view.isFixedLayout) {
@@ -416,17 +573,26 @@ async function start() {
     }
     toc = tableOfContents(book.toc ?? [])
     applyDirection()
-    await restore(config.position)
+    if (!await restore(config.position)) await view.init({ showTextStart: true })
     state = 'ready'
 }
 
 function snapshot(includeTOC, label, annotate) {
-    if (typeof annotate === 'string') noteLabel = annotate
+    if (typeof annotate === 'string') {
+        noteLabel = annotate
+        markLabels = undefined
+    } else if (annotate?.note) {
+        markLabels = annotate
+        noteLabel = annotate.note
+        if (!chosenColors.highlight) setMarkColor('highlight', annotate.highlightColor || 'yellow')
+        if (!chosenColors.underline) setMarkColor('underline', annotate.underlineColor || 'green')
+    }
     if (typeof label === 'string') askLabel = label
     return JSON.stringify({
         status: state, error, toc: includeTOC && state === 'ready' ? toc : undefined,
         noteEvent, noteSelection: pendingSelection?.note,
-        progress: position?.fraction, selectionID: pendingSelection?.id, canReturn: !!returnPoint,
+        selectionAction: pendingSelection?.action, selectionColor: pendingSelection?.color,
+        locator: position?.locator, invalidBookmark, citationError, progress: position?.fraction, selectionID: pendingSelection?.id, canReturn: !!returnPoint,
         fontSize, fixedLayout: view.isFixedLayout, activeHref, rightToLeft,
         pageMode, writingMode, canSetWritingMode, doubleSpread: !!view.renderer?.doubleSpread,
     })
@@ -435,18 +601,26 @@ function snapshot(includeTOC, label, annotate) {
 globalThis.calibrenoReader = Object.freeze({
     snapshot,
     checkpoint,
-    setNoteRanges,
+    setNoteRanges, setMarkColor, markNotice,
+    bookmarkExcerpt: locator => {
+        if (state !== 'ready' || reflowing || !locator || position?.locator !== locator) return ''
+        const page = visiblePage(view)
+        if (position?.locator !== locator || !page?.text) return ''
+        return Array.from(page.text.trim().replace(/\s+/g, ' ')).slice(0, 72).join('')
+    },
+    visitBookmark: (locator, fraction) => navigate(async () => {
+        invalidBookmark = ''
+        try {
+            await moveToLocation(locator, fraction)
+        } catch {
+            invalidBookmark = locator
+        }
+    }),
+    dismissBookmarkError: () => { invalidBookmark = '' },
     visitNote: locator => navigate(async () => {
         try {
-            const previous = position?.locator
-            const resolved = view.resolveCFI(locator)
-            if (view.book.sections[resolved?.index] && await view.goTo(locator)) {
-                const content = view.renderer.getContents().find(x => x.index === resolved.index)
-                if (content?.doc && resolved.anchor(content.doc)?.startContainer) {
-                    returnPoint ||= previous || ''
-                    return true
-                }
-            }
+            await moveToLocation(locator)
+            return true
         } catch { /* report an invalid location without altering the note */ }
         noteEvent = { serial: ++noteSerial, invalid: true }
         return false
@@ -457,11 +631,33 @@ globalThis.calibrenoReader = Object.freeze({
         pendingSelection = null
         return JSON.stringify(value)
     },
-    visitCitation: locator => navigate(async () => {
-        const previous = position?.locator
-        if (await view.goTo(locator)) returnPoint ||= previous || ''
+    visitCitation: (locator, span) => navigate(async () => {
+        clearCitation?.()
+        try {
+            const content = await moveToLocation(locator)
+            if (!content?.overlayer || !span) return
+            const { doc, overlayer, index } = content
+            // A missing text range must not invalidate an otherwise valid location.
+            try {
+                const resolved = view.resolveCFI(span)
+                if (resolved.index !== index) return
+                const range = resolved.anchor(doc)
+                if (!range || range.collapsed || !doc.body.contains(range.commonAncestorContainer)) return
+                const id = 'calibreno-citation'
+                overlayer.add(id, range, Overlayer.highlight, { color: annotationColor })
+                const timer = setTimeout(() => clearCitation?.(), 1800)
+                clearCitation = () => {
+                    clearTimeout(timer)
+                    clearCitation = null
+                    overlayer.remove(id)
+                }
+            } catch { /* Older citations may not have a complete range. */ }
+        } catch {
+            citationError++
+        }
     }),
     returnFromCitation: () => navigate(async () => {
+        clearCitation?.()
         if (returnPoint && await view.goTo(returnPoint)) returnPoint = ''
     }),
     searchBook: async (id, terms, whole) => {
@@ -474,6 +670,7 @@ globalThis.calibrenoReader = Object.freeze({
     cancelSearch: id => { if (searchID === id) searchID = undefined },
     withinReadBoundary: locator => state === 'ready' && !reflowing && !finishing &&
         withinReadBoundary(view, locator),
+    rangesRead: ranges => rangesRead(view, ranges, () => state !== 'ready' || !!reflowing || !!finishing),
     visiblePage: () => JSON.stringify(state === 'ready' && !reflowing ? visiblePage(view) : null),
     passage: (chapter, part) => {
         if (state !== 'ready' || reflowing) return null
@@ -495,15 +692,7 @@ globalThis.calibrenoReader = Object.freeze({
         view.renderer?.flushWheelPosition?.()
         if (position !== checkpointPosition || pendingPosition || saving) return false
         checkpointPosition = undefined
-        reflowing = true
-        try {
-            const target = await view.goTo(saved.locator)
-            if (!target) await view.goToFraction(saved.fraction)
-            position = layoutAnchor = saved
-            return true
-        } finally {
-            reflowing = false
-        }
+        return restore(saved)
     }),
     next: () => navigate(() => view.next()),
     prev: () => navigate(() => view.prev()),

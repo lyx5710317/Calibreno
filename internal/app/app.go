@@ -18,7 +18,6 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"dalibre/cmd/dalibre/locales"
-	"dalibre/internal/aimemory"
 	"dalibre/internal/app/icons"
 	"dalibre/internal/batch"
 	"dalibre/internal/bookconvert"
@@ -54,10 +53,8 @@ type App struct {
 	backups         *backupDialog
 	clips           *clipDialog
 
-	settings      *settings.Settings
-	aiMemory      *aimemory.Store
-	aiMemoryView  aiMemoryView
-	aiMemoryGrant atomic.Pointer[string] // current library authorized for MCP
+	agentServices
+	settings *settings.Settings
 
 	lib     *calibre.Library
 	libID   string // lib's id, as in its book links
@@ -198,17 +195,13 @@ type App struct {
 	transferTab  transferTarget
 	catEdit      catalogEdit  // the Add or Edit catalog sheet
 	shareEdit    shareEdit    // Settings › OPDS's sharing fields
-	mcpEdit      mcpEdit      // Settings › MCP's port field
 	wirelessEdit wirelessEdit // Settings › Wireless devices' fields
 	emailEdit    emailEdit    // Settings › Email's port and password
-	mcpTab       int          // the agent Connect an agent shows
-	mcpTicking   bool         // a rebuild is due to keep MCP's status current
 
 	// emailTestState is Settings › Email's last test email.
 	emailTestState   emailTest
 	readingTransfers readingTransfers
 	weRead           weReadState
-	mcpTransfers     mcpTransferState
 
 	// OPDS: the catalogs' sources, what checking each found (by catalog
 	// id), the catalog page, and the server sharing the library.
@@ -219,8 +212,6 @@ type App struct {
 	cp                    catalogPage
 	share                 *shareState
 	libShared             atomic.Pointer[calibre.Library]
-	// mcpSrv is the server serving the library to the user's agents.
-	mcpSrv *mcpState
 	// device is the wireless connection readers connect to.
 	device *deviceState
 	// dev is the readers plugged in, each a library of its own; nil, as
@@ -296,7 +287,7 @@ func New(settingsPath string) *App {
 		sectionsOn:       map[string]bool{"formats": true},
 		covers:           newCoverCache(),
 		settings:         settings.Load(settingsPath),
-		aiMemory:         aimemory.NewStore(batchPath),
+		agentServices:    newAgentServices(batchPath),
 		batchStore:       batch.NewStore(batchPath),
 		taskHistory:      taskhistory.New(batchPath),
 		gb:               newGetBooks(),
@@ -365,9 +356,11 @@ func (a *App) Attach(win *mygo.Window) {
 	a.applyDevice()
 	a.startDevices()
 	a.checkUpdates(false)
-	a.au.updater = mygoUpdater{}
-	a.au.relaunch = mygo.App.Relaunch
-	a.watchAppUpdates()
+	if mygo.Updater.Enabled() {
+		a.au.updater = mygoUpdater{}
+		a.au.relaunch = mygo.App.Relaunch
+		a.watchAppUpdates()
+	}
 }
 
 // View builds the window from the state, every frame.
@@ -471,7 +464,7 @@ func (a *App) openLibrary(root string) {
 		a.toast("%s", locales.BooxSwitchBusy())
 		return
 	}
-	if a.weRead.busy || a.dev != nil && a.dev.sending != nil || a.device != nil && a.device.sending > 0 || a.mcpTransfers.active != nil {
+	if a.weRead.busy || a.dev != nil && a.dev.sending != nil || a.device != nil && a.device.sending > 0 || a.agentTransferActive() {
 		a.toast("%s", locales.DeviceTransferSwitchBusy())
 		return
 	}

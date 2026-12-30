@@ -17,12 +17,12 @@ import (
 // status, the check, and the two switches.
 func (a *App) updatesGroup(c *ui.Context) {
 	u := &a.au
-	s := &a.settings.AppUpdates
+	s := a.updatePrefs()
 	widgets.Hairline(c)
 	ui.Column(c.Key("app-updates")).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space4).Children(func() {
-				ui.Text(c, locales.AppUpdatesVersion(u.version)).FontSize(13).FontWeight(600)
+				ui.Text(c, locales.AppUpdatesVersion(versionLabel(u.version))).FontSize(13).FontWeight(600)
 				ui.Row(c).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
 					a.updateStatus(c)
 				})
@@ -63,7 +63,7 @@ func (a *App) updatesGroup(c *ui.Context) {
 // updateStatus is the line under the version.
 func (a *App) updateStatus(c *ui.Context) {
 	u := &a.au
-	checked := a.settings.AppUpdates.Checked
+	checked := a.updatePrefs().Checked
 	switch u.status {
 	case auChecking:
 		ui.Spinner(c).Size(12, 12).Label(locales.AppUpdatesChecking())
@@ -106,18 +106,18 @@ func (a *App) updateBannerApp(c *ui.Context) {
 				var title, body string
 				switch u.status {
 				case auAvailable:
-					title = locales.AppUpdatesAvailable(r.Version)
+					title = locales.AppUpdatesAvailable(versionLabel(r.Version))
 					body = locales.AppUpdatesReleased(ago(r.Date))
 					if n := releaseNotes(r.Notes, 2); len(n) > 0 {
 						body += " " + strings.Join(n, " · ")
 					}
 				case auDownloading:
-					title = locales.AppUpdatesDownloading(r.Version)
+					title = locales.AppUpdatesDownloading(versionLabel(r.Version))
 				case auReady:
-					title = locales.AppUpdatesReady(r.Version)
+					title = locales.AppUpdatesReady(versionLabel(r.Version))
 					body = locales.AppUpdatesReadyBody()
 				case auInstallFailed:
-					title = locales.AppUpdatesInstallFailed(r.Version)
+					title = locales.AppUpdatesInstallFailed(versionLabel(r.Version))
 					body = u.err + " " + locales.AppUpdatesNothingChanged()
 				}
 				ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(fg)
@@ -149,7 +149,7 @@ func (a *App) updateActions(c *ui.Context, size float32, dialog bool) {
 			a.installAppUpdate()
 		}
 		if !dialog && widgets.ButtonSized(c, widgets.Ghost, icons.External, locales.AppUpdatesWhatsNew(), size).Clicked() {
-			openURL(releasesURL)
+			openURL(editionReleasePage())
 		}
 	case auDownloading:
 		if widgets.ButtonSized(c, ternary(dialog, widgets.Secondary, widgets.Ghost), nil, locales.CommonCancel(), size).Clicked() {
@@ -171,7 +171,7 @@ func (a *App) updateActions(c *ui.Context, size float32, dialog bool) {
 			a.installAppUpdate()
 		}
 		if widgets.ButtonSized(c, widgets.Ghost, icons.External, locales.AppUpdatesDownloadFromGitHub(), size).Clicked() {
-			openURL(releasesURL + "/latest")
+			openURL(editionReleasePage())
 		}
 	}
 }
@@ -221,10 +221,10 @@ func (a *App) appUpdateDialog(c *ui.Context) {
 					ui.Icon(c, icons.ArrowUpCircle).FontSize(24).TextColor(pal().TextAccent)
 				})
 				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space2).Children(func() {
-					ui.Text(c, locales.AppUpdatesAvailable(r.Version)).FontSize(18).FontWeight(600)
-					date := locales.AppUpdatesYouHave(u.version)
+					ui.Text(c, locales.AppUpdatesAvailable(versionLabel(r.Version))).FontSize(18).FontWeight(600)
+					date := locales.AppUpdatesYouHave(versionLabel(u.version))
 					if !r.Date.IsZero() {
-						date = locales.AppUpdatesYouHaveReleased(u.version, i18n.FormatDate(i18n.Locale(), r.Date, i18n.DateOptions{Skeleton: "yMMMd"}))
+						date = locales.AppUpdatesYouHaveReleased(versionLabel(u.version), i18n.FormatDate(i18n.Locale(), r.Date, i18n.DateOptions{Skeleton: "yMMMd"}))
 					}
 					ui.Text(c, date).FontSize(12).TextColor(pal().TextTertiary)
 				})
@@ -244,7 +244,7 @@ func (a *App) appUpdateDialog(c *ui.Context) {
 					}
 					ui.Row(c).Children(func() {
 						if widgets.ButtonSized(c, widgets.Ghost, icons.External, locales.AppUpdatesFullNotes(), theme.ControlS).Clicked() {
-							openURL(releasesURL)
+							openURL(editionReleasePage())
 						}
 					})
 				})
@@ -262,7 +262,7 @@ func (a *App) appUpdateDialog(c *ui.Context) {
 				case auDownloading:
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
 						ui.Progress(c, u.fraction()).Height(4)
-						text := locales.AppUpdatesDownloading(r.Version)
+						text := locales.AppUpdatesDownloading(versionLabel(r.Version))
 						if p := u.progressText(); p != "" {
 							text = locales.AppUpdatesDownloadingProgress(p)
 						}

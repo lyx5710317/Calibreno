@@ -19,7 +19,10 @@ func (r *bookReader) view(c *ui.Context) {
 	c.SetTheme(theme.Use(sys.Dark).Theme(sys))
 	ready := r.state.Status == readerReady
 	failed := r.state.Status == readerError
-	if ready {
+	if !ready || !isReadingTab(r.tools.panel) {
+		r.sidebarDrag = 0
+	}
+	if ready && !r.askDiscard {
 		r.shortcuts(c)
 	}
 
@@ -31,18 +34,32 @@ func (r *bookReader) view(c *ui.Context) {
 			}
 			ui.Column(c.Key("reading-pane")).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
 				r.page(c, ready, failed)
-				r.footer(c, ready)
+
+				width, _ := c.Size()
+				inset := float32(0)
+				if ready && r.tools.panel == sectionDAV && width < 336+480 {
+					inset = 336
+				}
+				ui.Column(c.Key("reading-controls")).Padding(0, inset, 0, 0).AlignItems(ui.Stretch).Children(func() {
+					if r.tools.panel != sectionBookmarks {
+						r.bookmarkNotice(c)
+					}
+					r.footer(c, ready)
+				})
 			})
 			if ready && r.tools.panel != 0 {
 				r.toolsPanel(c)
 			}
 		})
 	})
+	if r.askDiscard && ui.AlertDialog(c, &r.askDiscard, locales.ClipsDiscardTitle(), locales.ReadingDraftWarning(), locales.ReadingContinueDraft(), locales.ClipsDiscard()) == 1 {
+		r.discardAndClose()
+	}
 }
 
 func (r *bookReader) shortcuts(c *ui.Context) {
 	if r.tools.panel != 0 {
-		c.OnWindowShortcut(0, ui.KeyEscape, r.hideTools)
+		c.OnWindowShortcut(0, ui.KeyEscape, r.backInSidebar)
 		return
 	}
 	if !r.showLayout {
@@ -92,15 +109,21 @@ func (r *bookReader) toolbar(c *ui.Context, ready, failed bool) {
 			if r.tools.collapsed && r.tools.cancel != nil && !r.tools.saving {
 				widgets.ButtonSized(c.Key("stop-request"), widgets.Secondary, nil, locales.ReadingStop(), theme.ControlS).OnClick(r.stopAssistant)
 			}
-			widgets.IconButton(c.Key("notes"), icons.Bookmark, locales.ReadingNotebook(), r.tools.panel == sectionNotes).Disabled(!ready || r.tools.cancel != nil).OnClick(func() {
-				if r.tools.panel == sectionNotes {
-					r.hideTools()
-				} else {
-					r.showNotes()
-				}
-			})
-			widgets.IconButton(c.Key("assistant"), icons.Sparkle, locales.ReadingAssistant(), r.tools.panel == sectionAI).Disabled(!ready).OnClick(func() { r.toggleTools(sectionAI) })
-			widgets.IconButton(c.Key("sync"), icons.Refresh, locales.ReadingDav(), r.tools.panel == sectionDAV).Disabled(!ready || r.tools.saving).OnClick(func() { r.toggleTools(sectionDAV) })
+			_, marked := r.currentBookmark()
+			label := locales.ReadingAddBookmark()
+			if marked {
+				label = locales.ReadingRemoveBookmark()
+			}
+			widgets.IconButton(c.Key("bookmark"), icons.Bookmark, label, marked).Disabled(!ready || !r.canBookmark()).OnClick(r.toggleBookmark)
+			sidebarIcon := icons.PanelRight
+			if isReadingTab(sectionAI) {
+				sidebarIcon = icons.Sparkle
+			}
+			sidebar := widgets.IconButton(c.Key("sidebar"), sidebarIcon, locales.ReadingSidebar(), isReadingTab(r.tools.panel)).Disabled(!ready).OnClick(r.toggleSidebar)
+			if r.unreadReply {
+				sidebar.Tooltip(locales.ReadingReadReply()).Border(1, pal().Accent)
+			}
+			widgets.IconButton(c.Key("sync"), icons.Refresh, locales.ReadingDav(), r.tools.panel == sectionDAV).Disabled(!ready || r.tools.saving || r.assistantTools().saving).OnClick(func() { r.toggleTools(sectionDAV) })
 		}
 		if !failed && !r.state.FixedLayout {
 			r.layoutPopover(c, ready)

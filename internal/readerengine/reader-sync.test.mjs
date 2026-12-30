@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { bookSource } from './assets/reader-file.js'
 
 // Run the same public commands as the WebView, with a synthetic renderer and
 // local position endpoint. Keep the real navigation, timer and save queues.
-async function reader() {
+async function reader(initial) {
     const source = readFileSync(new URL('./assets/reader.js', import.meta.url), 'utf8')
         .replace(/^import .*$/gm, '')
     const saved = []
@@ -15,6 +16,7 @@ async function reader() {
         isFixedLayout: true,
         addEventListener: (name, fn) => { events[name] = fn },
         open(book) { this.book = book },
+        resolveCFI: () => ({ index: 0 }),
         init() {},
         goTo: async locator => !!locator,
         async next() {
@@ -22,17 +24,21 @@ async function reader() {
         },
     }
     const env = {
+        addEventListener(name, fn) { events[name] = fn },
         document: { createElement: () => view, body: { append() {} }, addEventListener() {} },
-        createWheelPager: () => () => {}, makeBook: async () => ({}), restrictBookContent() {},
+        createWheelPager: () => () => {}, bookSource, makeBook: async () => ({ sections: [{}] }), restrictBookContent() {},
         setTimeout(fn) { timers.add(fn); return fn },
         clearTimeout(fn) { timers.delete(fn) },
         fetch: async (path, opts) => {
-            if (path === './config.json') return { ok: true, json: async () => ({ book: 'test.epub' }) }
+            if (path === './config.json') return { ok: true, json: async () => ({ book: 'test.epub', position: initial }) }
             assert.equal(path, './position')
             if (env.fail) return { ok: false, status: 500 }
             saved.push(JSON.parse(opts.body))
             return { ok: true }
         },
+    }
+    view.goToFraction = async fraction => {
+        events.relocate({ detail: { cfi: 'epubcfi(/6/6)', fraction } })
     }
     vm.runInNewContext(source, env)
     await new Promise(resolve => setImmediate(resolve))
@@ -84,8 +90,8 @@ test('a genuine click freezes one selection before reflow and polling never expo
     let button, reads = 0
     env.innerWidth = 320
     env.innerHeight = 240
-    env.document.createElement = () => ({
-        style: {}, offsetWidth: 60, offsetHeight: 34,
+    env.document.createElementNS = env.document.createElement = () => ({
+        setAttribute() {}, style: {}, offsetWidth: 60, offsetHeight: 34,
         append(child) { this.textContent = child.textContent },
         addEventListener: (k, f) => { clicks[k] = f },
         remove() { button = null },
@@ -96,7 +102,7 @@ test('a genuine click freezes one selection before reflow and polling never expo
     events.load({ detail: { doc } })
     handlers.selectionchange()
     assert.equal(button.textContent, 'Ask AI')
-    assert.equal(button.style.top, '57px')
+    assert.equal(button.style.top, '58px')
     clicks.click({ isTrusted: false })
     assert.equal(reads, 0)
     assert.equal(JSON.parse(api.snapshot()).selectionID, undefined)
@@ -126,6 +132,8 @@ test('a genuine click freezes one selection before reflow and polling never expo
 test('multiple citation visits retain the original reading point until return', async () => {
     const { api, events, view } = await reader()
     const visits = []
+    view.book.sections = [{}, {}]
+    view.resolveCFI = locator => ({ index: locator === 'epubcfi(/6/2)' ? 0 : 1 })
     view.goTo = async locator => {
         visits.push(locator)
         events.relocate({ detail: { cfi: locator, fraction: 0.3 } })
@@ -141,6 +149,64 @@ test('multiple citation visits retain the original reading point until return', 
     assert.equal(JSON.parse(api.snapshot()).canReturn, false)
 })
 
+test('a missing text anchor cannot save a transient page or consume a previous return point', async () => {
+    for (const command of ['visitNote', 'visitCitation', 'visitBookmark']) {
+        const { api, events, saved, view, timers } = await reader()
+        await api.next()
+        const first = JSON.parse(api.snapshot()).locator
+        const good = 'epubcfi(/6/2!/4/2:0)', stale = 'epubcfi(/6/4!/4/9998:0)'
+        view.isFixedLayout = false
+        view.book.sections = [{}, {}]
+        view.renderer = { getContents: () => [{ index: 0, doc: {} }, { index: 1, doc: {} }] }
+        view.resolveCFI = loc => ({
+            index: loc === stale ? 1 : 0,
+            anchor: () => loc === stale ? null : { startContainer: {} },
+        })
+        view.goTo = async loc => {
+            events.relocate({ detail: { cfi: loc, fraction: loc === stale ? 0.9 : 0.3 } })
+            if (loc === stale) {
+                // A chapter can be mounted before its inner text position is checked.
+                for (const callback of [...timers]) callback()
+                await new Promise(resolve => setImmediate(resolve))
+            }
+            return true
+        }
+        await api.visitCitation(good)
+        await api.checkpoint()
+        await api[command](stale)
+        const after = JSON.parse(api.snapshot())
+        assert.equal(after.locator, good, command)
+        assert.equal(after.canReturn, true)
+        if (command === 'visitNote') assert.ok(after.noteEvent.invalid)
+        if (command === 'visitBookmark') assert.equal(after.invalidBookmark, stale)
+        if (command === 'visitCitation') assert.equal(after.citationError, 1)
+        await api.checkpoint()
+        assert.ok(saved.every(p => p.locator !== stale), command)
+        await api.returnFromCitation()
+        assert.equal(JSON.parse(api.snapshot()).locator, first)
+    }
+})
+
+test('a stale saved locator falls back to a valid point, including zero progress', async () => {
+    for (const fraction of [0, 0.7]) {
+        const { api, saved } = await reader({ locator: 'epubcfi(/6/9998)', fraction })
+        await api.checkpoint()
+        assert.deepEqual(saved.at(-1), { locator: 'epubcfi(/6/6)', fraction })
+    }
+})
+
+test('sync keeps the actual fallback locator when the remote chapter is missing', async () => {
+    const { api, view, saved } = await reader()
+    await api.next()
+    await api.checkpoint()
+    view.resolveCFI = () => ({ index: -1 })
+    view.goTo = async () => false
+    assert.equal(await api.syncPosition({ locator: 'epubcfi(/6/9998)', fraction: 0.6 }), true)
+    assert.equal(JSON.parse(api.snapshot()).locator, 'epubcfi(/6/6)')
+    await api.checkpoint()
+    assert.deepEqual(saved.at(-1), { locator: 'epubcfi(/6/6)', fraction: 0.6 })
+})
+
 test('notes redraw on section change and only real clicks open a local mark', async () => {
     const { api, env, events, view } = await reader()
     const handlers = {}
@@ -153,7 +219,7 @@ test('notes redraw on section change and only real clicks open a local mark', as
     const overlaySource = readFileSync(new URL('./assets/foliate/overlayer.js', import.meta.url), 'utf8')
     vm.runInNewContext(overlaySource.replace('export class Overlayer', 'globalThis.Overlayer = class Overlayer'), env)
     const rect = { left: 12, right: 42, top: 20, bottom: 32, width: 30, height: 12 }
-    const range = { collapsed: false, startContainer: {}, getClientRects: () => [rect] }
+    const range = { collapsed: false, startContainer: {}, getBoundingClientRect:()=>rect, getClientRects: () => [rect] }
     const mark = 'epubcfi(/6/4!/4,/2:1,/2:3)'
     const doc = {
         addEventListener: (name, f) => { handlers[name] = f },
@@ -174,12 +240,26 @@ test('notes redraw on section change and only real clicks open a local mark', as
     events['create-overlay']()
     await Promise.resolve()
     assert.equal(overlayer.element.children.size, 1)
+    let toolbar
+    env.innerHeight = 500
+    env.innerWidth = 700
+    env.document.createElement = () => ({
+        style: {}, events: {}, children: [], remove() {}, append(child){this.children.push(child)},
+        setAttribute() {}, addEventListener(k,fn){this.events[k]=fn},
+    })
+    env.document.body.append = el => { toolbar = el }
+    doc.defaultView.frameElement = { getBoundingClientRect:()=>rect }
+    api.snapshot(false, '', 'Note')
     const hit = { isTrusted: true, x: 15, y: 26 }
     handlers.click({ ...hit, isTrusted: false })
     handlers.click({ ...hit, x: 48 })
     assert.equal(JSON.parse(api.snapshot()).noteEvent, undefined)
     handlers.click(hit)
+    assert.equal(JSON.parse(api.snapshot()).noteEvent,undefined)
+    assert.equal(toolbar.children[0].title,'Note')
+    toolbar.children[0].events.click(hit)
     const opened = JSON.parse(api.snapshot()).noteEvent
+    assert.equal(opened.action,'note')
     assert.equal(opened.range, mark)
     api.setNoteRanges([])
     assert.equal(overlayer.element.children.size, 0)
@@ -209,4 +289,150 @@ test('a late cloud reply cannot undo a page turn after the checkpoint', async ()
     assert.equal(saved.at(-1).fraction, 0.9)
     assert.equal(await api.syncPosition(cloud), true)
     assert.equal(jumps, 1)
+})
+
+test('bookmark navigation keeps a return point and requires explicit fallback', async () => {
+    const { api, view, env } = await reader()
+    await api.next()
+    const page = JSON.parse(api.snapshot()).locator
+    env.visiblePage = () => ({ text: 'A short   line.' })
+    assert.equal(api.bookmarkExcerpt(page), 'A short line.')
+    assert.equal(api.bookmarkExcerpt('stale'), '')
+    assert.equal(api.snapshot().includes('short'), false)
+    view.book.sections = [{}]
+    view.resolveCFI = loc => ({ index: loc === 'expired' ? 1 : 0 })
+    const jumps = []
+    view.goTo = async loc => { jumps.push(loc); return true }
+    view.goToFraction = async value => jumps.push(value)
+    await api.visitBookmark('expired', null)
+    assert.equal(JSON.parse(api.snapshot()).invalidBookmark, 'expired')
+    assert.deepEqual(jumps, [])
+    await api.visitBookmark('expired', 0.43)
+    assert.equal(JSON.parse(api.snapshot()).canReturn, true)
+    await api.returnFromCitation()
+    await api.visitBookmark('epubcfi(/6/2)', null)
+    await api.returnFromCitation()
+    assert.deepEqual(jumps, [0.43, page, 'epubcfi(/6/2)', page])
+})
+
+test('citation highlights the exact source briefly, then returns or reports a stale location', async () => {
+    const { api, view, env, timers } = await reader()
+    await api.next()
+    view.isFixedLayout = false
+    view.book.sections = [{}]
+    const jumps = [], marks = new Set()
+    const doc = { body: { contains: () => true } }
+    const overlayer = { add(id) { marks.add(id) }, remove(id) { marks.delete(id) } }
+    view.renderer = { getContents() { return [{ index: 0, doc, overlayer }] } }
+    env.Overlayer = { highlight() {} }
+    view.resolveCFI = loc => ({
+        index: loc === 'expired' ? 1 : 0,
+        anchor: () => ({ startContainer: doc.body, commonAncestorContainer: doc.body }),
+    })
+    view.goTo = async loc => { jumps.push(loc); return true }
+    await api.visitCitation('source', 'full range')
+    assert.equal(marks.size, 1)
+    await api.returnFromCitation()
+    assert.equal(marks.size, 0)
+    await api.visitCitation('expired')
+    assert.equal(JSON.parse(api.snapshot()).citationError, 1)
+    assert.deepEqual(jumps, ['source', 'epubcfi(/6/8)'])
+    assert.equal(timers.size, 1) // only the normal automatic position save
+})
+
+test('selection can annotate without an assistant button in Lite', async () => {
+    const { api, env, events, view } = await reader()
+    const element = () => ({
+        events: {}, children: [], style: {}, remove() {}, setAttribute(k,v){this[k]=v},
+        append(child) { this.children.push(child) },
+        addEventListener(name, fn) { this.events[name] = fn },
+    })
+    const rect = { top: 30, left: 42, width: 120, height: 18 }
+    const doc = element()
+    doc.body = { contains: () => true }
+    doc.defaultView = {
+        frameElement: { getBoundingClientRect: () => rect },
+        getSelection: () => ({
+            rangeCount: 1, isCollapsed: false,
+            getRangeAt: () => ({ getBoundingClientRect: () => rect }),
+        }),
+    }
+    view.lastLocation = { index: 0 }
+    view.renderer = { getContents: () => [{ index: 0, doc }] }
+    env.innerHeight = 640
+    env.innerWidth = 800
+    env.document.createElementNS = env.document.createElement = element
+    env.document.body = element()
+    env.selectionSnapshot = () => ({ text: 'selected' })
+    events.load({ detail: { doc } })
+    api.snapshot(false, '', 'Note')
+    doc.events.selectionchange()
+    const menu = env.document.body.children.at(-1)
+    assert.deepEqual(menu.children.map(x => x.title), ['Note'])
+    menu.children[0].events.click({ isTrusted: true })
+    const state = JSON.parse(api.snapshot())
+    assert.equal(state.noteSelection, true)
+    assert.equal(JSON.parse(api.takeSelection(state.selectionID)).text, 'selected')
+    api.snapshot(false, 'Ask', 'Note')
+    doc.events.selectionchange()
+    assert.deepEqual(env.document.body.children.at(-1).children.map(x => x.title), ['Ask', 'Note'])
+    api.snapshot(false, '', {note:'Note',highlight:'Highlight',underline:'Underline',copy:'Copy',more:'More',colors:['Yellow','Green','Blue','Orange','Purple'],clear:'Remove'})
+    doc.events.selectionchange()
+    const list = env.document.body.children.at(-1).children
+    assert.deepEqual(list.slice(0,4).map(b=>b.title), ['Copy','Highlight','Underline','Note'])
+    const trusted = {isTrusted:true}
+    const palette = list.at(-1)
+    assert.equal(palette.hidden,true)
+    list[1].events.click(trusted)
+    assert.equal(palette.hidden,false)
+    assert.equal(palette.children.length,5)
+    list[2].events.click(trusted)
+    assert.equal(list[2]['aria-pressed'],'true')
+    list[1].events.click(trusted)
+    palette.children[1].events.click({isTrusted:false})
+    assert.equal(JSON.parse(api.snapshot()).selectionID,undefined)
+    palette.children[1].events.click(trusted)
+    const selected=JSON.parse(api.snapshot())
+    assert.equal(selected.selectionColor,'green')
+    assert.equal(selected.selectionAction,'highlight')
+    assert.equal(JSON.parse(api.takeSelection(selected.selectionID)).text,'selected')
+})
+
+test('style updates repaint the same CFI and retain default legacy underlines', async () => {
+    const { api, env, view } = await reader()
+    const calls = []
+    const overlayer = { add(id, range, draw, args) { calls.push([id, draw, args.color]) }, remove(id) { calls.push([id]) } }
+    const doc = { body: { contains: () => true }, defaultView: { getComputedStyle: () => ({ writingMode: 'horizontal-tb' }) } }
+    view.renderer = { getContents: () => [{ index: 0, doc, overlayer }] }
+    view.resolveCFI = () => ({ index: 0, anchor: () => ({ collapsed: false }) })
+    env.Overlayer = { highlight: 'bright', underline: 'line' }
+    api.setNoteRanges(['old'])
+    assert.deepEqual(calls[0], ['old', 'line', '#526ce1'])
+    const style = {range:'old',style:'highlight',color:'green'}
+    api.setNoteRanges([style])
+    api.setNoteRanges([style])
+    assert.deepEqual(calls.slice(1), [['old'],['old','bright','#40b778']])
+    api.setNoteRanges([])
+    assert.deepEqual(calls.at(-1), ['old'])
+})
+
+test('sidebar resizing keeps the exact location without saving each newly visible spread', async () => {
+    const { api, view, events, saved, timers } = await reader()
+    view.isFixedLayout = false
+    const location = 'epubcfi(/6/2!/4/112/1:35)'
+    events.relocate({ detail: { cfi: location, fraction: 0.31, reason: 'page' } })
+    await api.checkpoint()
+    for (const fraction of [0.27, 0.3, 0.28]) {
+        events.resize()
+        events.relocate({ detail: { cfi: 'epubcfi(/6/2!/4/98)', fraction, reason: 'anchor' } })
+        const current = JSON.parse(api.snapshot())
+        assert.equal(current.locator, location)
+        assert.equal(current.progress, 0.31)
+    }
+    assert.equal(timers.size, 0)
+    assert.equal(saved.length, 1)
+    events.relocate({ detail: { cfi: 'epubcfi(/6/4)', fraction: 0.42, reason: 'scroll' } })
+    await api.checkpoint()
+    assert.equal(saved.length, 2)
+    assert.equal(saved[1].fraction, 0.42)
 })

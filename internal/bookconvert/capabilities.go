@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"dalibre/internal/edition"
 	"dalibre/internal/kindleconvert"
 )
 
@@ -25,6 +26,10 @@ func (e Engine) Capabilities() Capabilities {
 	}
 	// Epub3-Kindle can bootstrap its pinned tool independently of Electron.
 	c := Capabilities{kindleOutput: kindleconvert.New(e.KindleCache) != nil}
+	// A leftover full runtime must never activate its AI-capable worker in Lite.
+	if edition.Lite {
+		return c
+	}
 	dir := e.Directory
 	if dir == "" {
 		dir = DefaultDirectory()

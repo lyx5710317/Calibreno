@@ -16,6 +16,7 @@ import (
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/device"
 	"dalibre/internal/device/mtp"
+	"dalibre/internal/edition"
 	"dalibre/internal/readingservice"
 	"dalibre/internal/settings"
 	"dalibre/internal/webdav"
@@ -66,6 +67,10 @@ type diagnostics struct {
 	note            string
 }
 
+func (id checkID) available() bool {
+	return !edition.Lite || id != checkEngine && id != checkOCR && id != checkAI
+}
+
 func titleForCheck(id checkID) string {
 	return [...]func() string{locales.DiagLibrary, locales.DiagEngine, locales.DiagOcr, locales.DiagReader, locales.DiagUsb, locales.DiagWpd, locales.DiagCredentials, locales.ReadingAssistant, locales.ReadingDav}[id]()
 }
@@ -103,6 +108,9 @@ func (d *diagnostics) report() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Calibreno · %s\n\n", locales.DiagTitle())
 	for id, r := range d.results {
+		if !checkID(id).available() {
+			continue
+		}
 		status, hint := r.describe(checkID(id))
 		fmt.Fprintf(&b, "%s · %s", titleForCheck(checkID(id)), status)
 		if !r.at.IsZero() {
@@ -229,7 +237,7 @@ func (a *App) localChecks() {
 		states[checkLibrary] = condition(writableLibrary(root))
 		states[checkEngine], states[checkOCR] = unavailable, unavailable
 		caps := engine.Capabilities()
-		if bookconvert.Supported() {
+		if !edition.Lite && bookconvert.Supported() {
 			states[checkEngine] = condition(caps.Supports("MOBI", "EPUB"))
 			states[checkOCR] = condition(caps.OCRInstalled())
 		}

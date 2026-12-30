@@ -199,13 +199,21 @@ func (s *Session) serve(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			_ = json.NewEncoder(w).Encode(struct {
 				Book        string                 `json:"book"`
+				Size        int64                  `json:"size"`
 				Position    *readingstate.Position `json:"position,omitempty"`
 				FontSize    int                    `json:"fontSize,omitempty"`
 				PageMode    string                 `json:"pageMode,omitempty"`
 				WritingMode string                 `json:"writingMode,omitempty"`
-			}{Book: bookName, Position: position, FontSize: s.fontSize, PageMode: s.pageMode, WritingMode: s.writingMode})
+			}{Book: bookName, Size: s.info.Size(), Position: position, FontSize: s.fontSize, PageMode: s.pageMode, WritingMode: s.writingMode})
 		}
 	case "/" + bookName:
+		// A later chapter may be fetched long after the file was fingerprinted.
+		// Never mix ranges from different revisions of an in-place edited book.
+		info, err := s.file.Stat()
+		if err != nil || info.Size() != s.info.Size() || !info.ModTime().Equal(s.info.ModTime()) {
+			http.Error(w, "Book changed. Reopen it to continue.", http.StatusConflict)
+			return
+		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		content := io.NewSectionReader(s.file, 0, s.info.Size())
 		http.ServeContent(w, r, bookName, s.info.ModTime(), content)

@@ -69,6 +69,9 @@ async function send(input) {
 			case "成功.epub":
 				fmt.Fprint(w, "文件导入成功")
 			case "失败.epub":
+				// A real receipt can arrive later than the abbreviated timeout
+				// used below for a page that never returns a receipt.
+				time.Sleep(time.Second)
 				fmt.Fprint(w, "导入失败，请查看文件")
 			}
 		}
@@ -79,7 +82,6 @@ async function send(input) {
 	client := NewClient(profile)
 	defer client.Close()
 	client.origin, client.executable, client.headless = server.URL, exe, true
-	client.waitResult = 900 * time.Millisecond
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	check := func(want Status) {
@@ -118,6 +120,9 @@ async function send(input) {
 
 	check(StatusReady)
 	pendingTab := client.upload.ctx
+	// Only the no-receipt case needs a short timeout. The two positive
+	// matches above use the same budget as the production browser.
+	client.waitResult = 900 * time.Millisecond
 	file := makeEPUB(t, "等待.epub", "application/epub+zip")
 	if status, err := client.Send(ctx, file); status != StatusPending || err != nil {
 		t.Fatalf("old success text or absent receipt produced %s, %v", status, err)

@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/edition"
 	"dalibre/internal/opds"
 	"dalibre/internal/plugin"
 	"dalibre/internal/settings"
@@ -40,12 +42,14 @@ const (
 
 // sections lists the Settings sections. id is the stable key; the title
 // shown comes from title(), so it follows the language.
-var sections = []struct {
+type settingsEntry struct {
 	section settingsSection
 	id      string
 	title   func() string
 	icon    *ui.SVG
-}{
+}
+
+var sections = slices.DeleteFunc([]settingsEntry{
 	{sectionGeneral, "General", locales.SettingsSectionGeneral, icons.Sliders},
 	{sectionLibrary, "Library", locales.CommonLibrary, icons.Library},
 	{sectionOPDS, "OPDS", locales.SettingsSectionOPDS, icons.Rss},
@@ -54,6 +58,10 @@ var sections = []struct {
 	{sectionDAV, "WebDAV", locales.SettingsDavBackup, icons.Refresh},
 	{sectionTransfer, "Transfer", locales.SettingsSectionTransfer, icons.Send},
 	{sectionDiagnostics, "Diagnostics", locales.DiagTitle, icons.CheckCircle},
+}, func(entry settingsEntry) bool { return !entry.section.available() })
+
+func (s settingsSection) available() bool {
+	return !edition.Lite || s.group() != sectionAI && s.group() != sectionMCP
 }
 
 // Keep direct links from the reader, conversion dialog and MCP toolbar.
@@ -91,11 +99,14 @@ const settingsWidth = 920
 
 // openSettings opens the Settings window at section.
 func (a *App) openSettings(s settingsSection) {
+	if !s.available() {
+		return
+	}
 	if a.section == sectionDiagnostics && s != sectionDiagnostics {
 		a.diagnostics.stop()
 	}
 
-	if !a.settingsOpen {
+	if !edition.Lite && !a.settingsOpen {
 		a.resetPDFAIEdit()
 	}
 	if a.section.group() == sectionAI && s.group() != sectionAI {
@@ -259,7 +270,12 @@ func (a *App) generalPane(c *ui.Context) {
 				a.saveSettings()
 			}
 		})
-		a.updatesGroup(c)
+		if a.au.updater == nil {
+			widgets.Hairline(c)
+			ui.Text(c, locales.AppUpdatesVersion(versionLabel(a.au.version))).FontSize(13).FontWeight(600)
+		} else {
+			a.updatesGroup(c)
+		}
 	})
 }
 

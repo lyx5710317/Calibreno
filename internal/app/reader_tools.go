@@ -2,25 +2,32 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"dalibre/cmd/dalibre/locales"
+	"dalibre/internal/edition"
 	"dalibre/internal/readingstate"
 )
 
 type readerTools struct {
-	panel      settingsSection
-	collapsed  bool
-	cancel     context.CancelFunc
-	generation uint64
-	message    string
-	bad        bool
+	panel       settingsSection
+	collapsed   bool
+	cancel      context.CancelFunc
+	taskStarted time.Time
+	generation  uint64
+	message     string
+	bad         bool
+	saving      bool
 
 	assistantState
 	syncToolState
 }
 
 func (r *bookReader) stopTool() {
-	t := &r.tools
+	r.tools.stop()
+}
+
+func (t *readerTools) stop() {
 	if t.cancel != nil {
 		t.cancel()
 		t.cancel = nil
@@ -47,14 +54,41 @@ func (r *bookReader) hideTools() {
 		r.closeTools()
 		return
 	}
-	r.tools.panel = 0
-	r.tools.collapsed = true
-	if r.tools.cancel == nil {
-		r.tools.preview = nil
+	r.collapseAssistant()
+}
+
+// Keep assistant work independent of the visible reading tab. Resolve the
+// owner on the UI thread, including when an answer triggers a second save job.
+func (r *bookReader) assistantTools() *readerTools {
+	if r.parked != nil {
+		return r.parked
 	}
+	return &r.tools
+}
+
+func (r *bookReader) toggleSidebar() {
+	if isReadingTab(r.tools.panel) {
+		r.hideTools()
+		return
+	}
+	tab := r.lastTab
+	if !isReadingTab(tab) {
+		tab = sectionNotes
+		if !edition.Lite {
+			tab = sectionAI
+		}
+	}
+	r.selectTab(tab)
+}
+
+func isReadingTab(panel settingsSection) bool {
+	return panel == sectionNotes || panel == sectionBookmarks || panel == sectionAI && !edition.Lite
 }
 
 func (r *bookReader) toggleTools(panel settingsSection) {
+	if !isReadingTab(panel) && panel != sectionDAV {
+		return
+	}
 	if r.tools.panel == sectionNotes && (r.notes.editing() || r.tools.saving) {
 		r.tools.message, r.tools.bad = locales.ReadingNoteBusy(), true
 		return
@@ -65,33 +99,25 @@ func (r *bookReader) toggleTools(panel settingsSection) {
 		return
 	}
 	r.showLayout = false
-	if panel == sectionAI && t.collapsed {
-		t.panel, t.collapsed = sectionAI, false
-		t.focusQuestion = true
-		return
-	}
-	if t.panel == sectionAI || t.collapsed {
-		if t.saving {
+	if panel == sectionDAV {
+		if r.assistantTools().saving {
 			return
 		}
-		r.stopAssistant()
-		saved := t.assistantState
-		r.parked = &saved
-	}
-	r.closeTools()
-	t.panel = panel
-	if panel == sectionAI {
 		if r.parked != nil {
-			t.assistantState = *r.parked
-			r.parked = nil
-		} else {
-			t.resetAssistant()
+			r.parked.stopAssistant()
 		}
-		t.focusQuestion = true
 	}
+	if isReadingTab(panel) {
+		r.lastTab = panel
+	}
+	r.switchPanel(panel)
 }
 
 func (r *bookReader) openToolSettings() {
+	if r.tools.panel == sectionAI {
+		r.openModelConfig()
+		return
+	}
 	if r.a.win == nil {
 		return
 	}
@@ -110,17 +136,22 @@ func (r *bookReader) openToolSettings() {
 // reader cannot display a late result from a previous book or connection.
 type toolTask struct {
 	reader     *bookReader
+	assistant  bool
 	sessionKey readingstate.Key
 	generation uint64
 	ctx        context.Context
 }
 
 func (r *bookReader) startTool() toolTask {
-	r.stopTool()
+	return r.startFor(&r.tools)
+}
+
+func (r *bookReader) startFor(t *readerTools) toolTask {
+	t.stop()
 	ctx, cancel := context.WithCancel(context.Background())
-	t := &r.tools
 	t.cancel, t.message, t.bad = cancel, "", false
-	return toolTask{reader: r, ctx: ctx, generation: t.generation, sessionKey: r.positionKey()}
+	t.taskStarted = time.Now()
+	return toolTask{reader: r, assistant: t.panel == sectionAI || t.collapsed, ctx: ctx, generation: t.generation, sessionKey: r.positionKey()}
 }
 
 func (r *bookReader) positionKey() readingstate.Key {
@@ -133,14 +164,18 @@ func (r *bookReader) positionKey() readingstate.Key {
 func (job toolTask) post(done bool, apply func(*readerTools)) {
 	r := job.reader
 	r.a.post(func() {
-		if r.closed || r.closing || r.tools.generation != job.generation || job.ctx.Err() != nil ||
+		t := &r.tools
+		if job.assistant {
+			t = r.assistantTools()
+		}
+		if r.closed || r.closing || t.generation != job.generation || job.ctx.Err() != nil ||
 			r.positionKey() != job.sessionKey {
 			return
 		}
 		if done {
-			r.stopTool()
+			t.stop()
 		}
-		apply(&r.tools)
+		apply(t)
 		if r.win != nil {
 			r.win.Invalidate()
 		}

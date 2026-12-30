@@ -1,3 +1,5 @@
+//go:build !lite
+
 package app
 
 import (
@@ -12,14 +14,6 @@ import (
 )
 
 const pdfAISecretPrefix = "pdf-ai:"
-
-type pdfAIEdit struct {
-	baseURL, model, key  string
-	independentURL       string
-	useAssistant         bool
-	busy, saving, failed bool
-	status               string
-}
 
 func (e *pdfAIEdit) changed(saved settings.PDFAI) bool {
 	return e.useAssistant != saved.UseAssistant || strings.TrimSpace(e.baseURL) != saved.BaseURL || strings.TrimSpace(e.model) != saved.Model || e.key != ""

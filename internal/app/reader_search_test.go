@@ -1,3 +1,5 @@
+//go:build !lite
+
 package app
 
 import (
@@ -72,7 +74,7 @@ func TestAssistantLookupReadScopeAndWholeBook(t *testing.T) {
 		return nil, nil
 	}
 	click := func(s string) { t.Helper(); clickBatch(t, v, s) }
-	click(locales.ReadingLookup())
+	chooseReaderScope(t, v, locales.ReadingLookup())
 	r.tools.lookup.query = "阿南，别名词"
 	v.Frame()
 	shot(t, v, "search")
@@ -94,24 +96,26 @@ func TestAssistantLookupReadScopeAndWholeBook(t *testing.T) {
 	default:
 		t.Fatal("missing location")
 	}
-	click(locales.ReadingPreview())
-	if calls.Load() != 0 || r.tools.preview == nil || len(r.tools.preview.request.Preview().Sources) != 1 {
+	r.resolveSubmission(r.prepareQuestion)
+	if calls.Load() != 0 || r.tools.pending == nil || len(r.tools.pending.request.Preview().Sources) != 1 {
 		t.Fatal("wrong selection")
 	}
-	shot(t, v, "review")
-	click(locales.ReadingEdit())
-	click(locales.ReadingPreview())
-	click(locales.ReadingSend())
+	r.tools.dismissRequest()
+	v.Frame()
+	click(locales.ReadingComposeSend())
 	if calls.Load() != 1 || checks != 1 || len(r.tools.thread.Turns) != 1 || r.tools.source.Locator != "" {
 		t.Fatal("wrong reply or retained sources", v.Texts())
 	}
 	click(locales.ReadingSaveNote() + " · 1")
+	click(locales.ReadingOpenNote() + " · 1")
+	click(locales.ReadingEditNote())
 	if !r.notes.editing() || r.notes.draft.data.Scope != "read_so_far" || r.notes.draft.data.Summary {
 		t.Fatal("incorrect scope")
 	}
 	r.notes.draft.data.Thoughts = "私人笔记"
 	click(locales.ReadingCommitNote())
-	click(locales.ReadingLookup())
+	click(locales.ReadingBack())
+	chooseReaderScope(t, v, locales.ReadingLookup())
 	click(locales.ReadingAllowUnread())
 	r.tools.lookup.query = "阿南"
 	v.Frame()
@@ -121,8 +125,8 @@ func TestAssistantLookupReadScopeAndWholeBook(t *testing.T) {
 	}
 	r.tools.question = "阿南是谁？"
 	v.Frame()
-	click(locales.ReadingPreview())
-	if len(r.tools.preview.request.Preview().History) > 0 || len(r.tools.preview.request.Preview().Sources) != 2 {
+	click(locales.ReadingComposeSend())
+	if len(r.tools.pending.request.Preview().History) > 0 || len(r.tools.pending.request.Preview().Sources) != 2 {
 		t.Fatal("history leak")
 	}
 	click(locales.ReadingSend())
@@ -138,15 +142,16 @@ func TestAssistantLookupReadScopeAndWholeBook(t *testing.T) {
 	v.Frame()
 	shot(t, v, "answer")
 	click(locales.ReadingAgain() + " · 2")
-	if !r.tools.lookup.open || r.tools.lookup.whole || r.tools.source.Locator != "" || searches != 2 {
+	if r.tools.lookup.open || r.tools.pendingScope != readingai.ReadSoFar || r.tools.lookup.whole || r.tools.source.Locator != "" || searches != 2 {
 		t.Fatal("reused unread scope")
 	}
 	// Even a previously saved whole-book answer must stay out of a new search.
+	chooseReaderScope(t, v, locales.ReadingLookup())
 	r.tools.lookup.query = "阿南，别名词"
 	v.Frame()
 	click(locales.ReadingFindHits())
-	click(locales.ReadingPreview())
-	if preview := r.tools.preview.request.Preview(); len(preview.History) != 0 || strings.Contains(fmt.Sprint(preview.Sources), "王子") {
+	r.resolveSubmission(r.prepareQuestion)
+	if preview := r.tools.pending.request.Preview(); len(preview.History) != 0 || strings.Contains(fmt.Sprint(preview.Sources), "王子") {
 		t.Fatal("spoiler from history")
 	}
 }
@@ -169,16 +174,19 @@ func TestAssistantSearchAgainKeepsDraftButNotPermission(t *testing.T) {
 		return limitedBook, nil
 	}
 	click := func(label string) { t.Helper(); clickBatch(t, v, label) }
-	click(locales.ReadingLookup())
+	chooseReaderScope(t, v, locales.ReadingLookup())
 	click(locales.ReadingAllowUnread())
 	r.tools.lookup.query = "阿南"
 	r.tools.question = "阿南是谁？"
 	v.Frame()
 	click(locales.ReadingFindHits())
-	click(locales.ReadingPreview())
+	click(locales.ReadingComposeSend())
+	if r.tools.pending == nil || !r.tools.pending.inline || calls.Load() != 0 {
+		t.Fatal("missing whole-book confirmation")
+	}
 	click(locales.ReadingSend())
-	if v.HasText(locales.ReadingFollowUp()) || !v.HasText(locales.ReadingSearchNext()) || !v.HasText(locales.ReadingSearchReset()) {
-		t.Fatal("missing next step after search", v.Texts())
+	if _, ok := v.Find(locales.ReadingComposeSend()); !ok || r.tools.lookup.open || v.HasText(locales.ReadingSearchNext()) {
+		t.Fatal("the answer should stay in the conversation", v.Texts())
 	}
 	const draft = "阿南在哪里工作？"
 	r.tools.question = draft
@@ -186,24 +194,24 @@ func TestAssistantSearchAgainKeepsDraftButNotPermission(t *testing.T) {
 	shot(t, v, "search-next")
 	v.SetSize(660, 460)
 	v.Frame()
-	click(locales.ReadingSearchNext())
+	chooseReaderScope(t, v, locales.ReadingLookup())
 	if searches != 1 || r.tools.lookup.whole || r.tools.lookup.query != "阿南" || r.tools.source.Locator != "" {
 		t.Fatal("unexpected automatic search, lost keywords or reused sources")
 	}
 	click(locales.ReadingAllowUnread())
 	click(locales.ReadingBack())
-	if r.tools.question != draft || r.tools.preview != nil {
+	if r.tools.question != draft || r.tools.pending != nil {
 		t.Fatal("lost draft on back")
 	}
-	click(locales.ReadingSearchNext())
+	chooseReaderScope(t, v, locales.ReadingLookup())
 	if r.tools.lookup.query != "阿南" || r.tools.lookup.whole {
 		t.Fatal("search draft lost or whole-book permission reused")
 	}
 	r.tools.lookup.query = "渡口"
 	v.Frame()
 	click(locales.ReadingFindHits())
-	click(locales.ReadingPreview())
-	p := r.tools.preview.request.Preview()
+	r.resolveSubmission(r.prepareQuestion)
+	p := r.tools.pending.request.Preview()
 	if p.Question != draft || p.Mode != readingai.Ask || r.tools.material.Scope != readingai.ReadSoFar ||
 		len(p.History) != 0 || strings.Contains(fmt.Sprint(p.Sources), "王子") || searches != 2 || calls.Load() != 1 {
 		t.Fatal("unreviewed request or stale context", p)
@@ -224,9 +232,9 @@ func TestAssistantLookupBoundaryAndMissingEvidence(t *testing.T) {
 		return nil, nil
 	}
 	click := func(s string) { t.Helper(); clickBatch(t, v, s) }
-	click(locales.ReadingLookup())
+	chooseReaderScope(t, v, locales.ReadingLookup())
 	click(locales.ReadingSample())
-	if !v.HasText(locales.ReadingNoHits()) || r.tools.preview != nil {
+	if !v.HasText(locales.ReadingNoHits()) || r.tools.pending != nil {
 		t.Fatal("missing empty-state hint", v.Texts())
 	}
 	hits = limitedBook
@@ -235,9 +243,8 @@ func TestAssistantLookupBoundaryAndMissingEvidence(t *testing.T) {
 		t.Fatal("overview not labeled")
 	}
 	click(locales.ReadingReport())
-	click(locales.ReadingPreview())
-	click(locales.ReadingSend())
-	if !r.tools.lookup.open || !v.HasText(locales.ReadingLookupMoved()) || r.tools.preview != nil {
+	click(locales.ReadingComposeSend())
+	if !r.tools.lookup.open || !v.HasText(locales.ReadingLookupMoved()) || r.tools.pending != nil {
 		t.Fatal("position change", v.Texts())
 	}
 	v.SetSize(660, 460)
@@ -272,19 +279,22 @@ func TestAssistantLookupNarrowEnglishOffline(t *testing.T) {
 		return limitedBook, nil
 	}
 	v.Frame()
-	clickBatch(t, v, locales.ReadingLookup())
+	chooseReaderScope(t, v, locales.ReadingLookup())
 	shot(t, v, "offline-en")
 	clickBatch(t, v, locales.ReadingSample())
 	shot(t, v, "offline-hits-en")
-	if !v.HasText(locales.ReadingConnect()) || v.HasText(locales.ReadingPreview()) {
+	if !v.HasText(locales.ReadingConnect()) || v.HasText("发送前预览") {
 		t.Fatal(v.Texts())
 	}
 	r.a.settings.Assistant.Enabled = true
 	v.Frame()
-	clickBatch(t, v, locales.ReadingPreview())
-	shot(t, v, "narrow-review-en")
-	clickBatch(t, v, locales.ReadingEdit())
-	if r.tools.preview != nil {
+	r.resolveSubmission(r.prepareQuestion)
+	if r.tools.pending == nil {
+		t.Fatal("missing request")
+	}
+	r.tools.dismissRequest()
+	v.Frame()
+	if r.tools.pending != nil {
 		t.Fatal("narrow preview could not be edited")
 	}
 }

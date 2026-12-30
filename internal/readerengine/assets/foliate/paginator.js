@@ -254,6 +254,7 @@ class View {
     async load(src, afterLoad, beforeRender) {
         if (typeof src !== 'string') throw new Error(`${src} is not string`)
         const { attributes } = await frameSource(src)
+        this.source = src
         return new Promise((resolve, reject) => {
             this.#iframe.addEventListener('load', () => {
                 const doc = this.document
@@ -1024,8 +1025,7 @@ export class Paginator extends HTMLElement {
         }
         this.dispatchEvent(new CustomEvent('relocate', { detail }))
     }
-    async #display(promise) {
-        const { index, src, anchor, onLoad, select } = await promise
+    async #display({ index, src, anchor, onLoad, select }) {
         this.#index = index
         const hasFocus = this.#view?.document?.hasFocus()
         if (src) {
@@ -1067,13 +1067,12 @@ export class Paginator extends HTMLElement {
                 this.setStyles(this.#styles)
                 this.dispatchEvent(new CustomEvent('load', { detail }))
             }
-            await this.#display(Promise.resolve(this.sections[index].load())
-                .then(src => ({ index, src, anchor, onLoad, select }))
-                .catch(e => {
-                    console.warn(e)
-                    console.warn(new Error(`Failed to load section ${index}`))
-                    return {}
-                }))
+            // Reflow needs a new document, but it still owns the same section.
+            // Loading it again would retain its images after the next page turn.
+            const src = index === oldIndex ? this.#view.source : await this.sections[index].load()
+            // Keep the current document and index intact if the next read fails.
+            if (!src) throw new Error(`Failed to load section ${index}`)
+            await this.#display({ index, src, anchor, onLoad, select })
         }
     }
     async goTo(target) {

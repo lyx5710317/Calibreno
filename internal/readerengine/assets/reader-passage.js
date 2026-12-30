@@ -26,10 +26,10 @@ export function passage(view, chapter, part = 0, limit = 8000, toc = []) {
 
 // Freeze the entire selection before focus leaves the page. The host
 // pages these excerpts locally and only sends the reviewed excerpt.
-export function selectionSnapshot(view, limit = 8000) {
+export function selectionSnapshot(view, limit = 8000, range = null) {
     const index = view.lastLocation?.index
     const doc = view.renderer?.getContents()?.find(x => x.index === index)?.doc
-    const parts = selected(view, doc, -1, limit)
+    const parts = range ? extract(view, range, -1, limit) : selected(view, doc, -1, limit)
     return parts?.length === 1 ? parts[0] : parts
 }
 

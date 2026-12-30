@@ -484,6 +484,15 @@ func (d *Device) sendOne(ctx context.Context, up device.Upload, prefix int, batc
 		b.LPath, err = d.freePath(ctx, b.LPath, b.UUID, batch)
 	}
 	if err == nil {
+		// A removable volume may acknowledge a write but retain a short
+		// file. Check the closed copy before replacing the previous book.
+		if staged, statErr := fs.Stat(d.st, part); statErr != nil {
+			err = statErr
+		} else if !staged.Mode().IsRegular() || staged.Size() != n {
+			err = fmt.Errorf("incomplete device copy of %s: expected %d bytes, got %d", b.LPath, n, staged.Size())
+		}
+	}
+	if err == nil {
 		after, statErr := os.Stat(up.File)
 		switch {
 		case statErr != nil:

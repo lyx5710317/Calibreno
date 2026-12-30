@@ -14,6 +14,7 @@ import (
 	"dalibre/internal/bookconvert"
 	"dalibre/internal/boox"
 	"dalibre/internal/calibre"
+	"dalibre/internal/edition"
 	"dalibre/internal/settings"
 	"dalibre/internal/weread"
 )
@@ -285,6 +286,12 @@ func TestWeReadBookWithoutEPUBOpensConversion(t *testing.T) {
 	}}
 	a.prepareWeRead(a.byID[id])
 	s := a.conversion
+	if edition.Lite {
+		if sent != "" || s != nil && s.form.open {
+			t.Fatal("unexpected conversion or transfer in Lite")
+		}
+		return
+	}
 	if s == nil || !s.form.open || s.form.selectedSource() != "MOBI" ||
 		s.form.selectedTarget(bookconvert.OutputFormats) != "EPUB" || sent != "" {
 		t.Fatal("expected MOBI to EPUB conversion")

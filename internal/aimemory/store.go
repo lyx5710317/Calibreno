@@ -100,7 +100,7 @@ func (s *Store) database(ctx context.Context) (*sql.DB, error) {
 		if err := file.Close(); err != nil {
 			return nil, err
 		}
-		query := url.Values{"_pragma": {"busy_timeout(5000)"}}
+		query := url.Values{"_pragma": {"busy_timeout(10000)"}, "_txlock": {"immediate"}}
 		dsn = (&url.URL{Scheme: "file", Path: filepath.ToSlash(path), OmitHost: true, RawQuery: query.Encode()}).String()
 	}
 	db, err := sql.Open("sqlite", dsn)
@@ -108,7 +108,23 @@ func (s *Store) database(ctx context.Context) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS ai_memories (
+	if err := initialize(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("initialize AI memories: %w", err)
+	}
+	s.db = db
+	return db, nil
+}
+
+// Acquire the SQLite write lock before reading the schema. Different Store
+// instances have separate mutexes and may open the same new profile together.
+func initialize(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS ai_memories (
 		id TEXT PRIMARY KEY,
 		library_id TEXT NOT NULL,
 		kind TEXT NOT NULL CHECK (kind IN ('preference', 'rule', 'decision')),
@@ -121,11 +137,9 @@ func (s *Store) database(ctx context.Context) (*sql.DB, error) {
 		UNIQUE (library_id, kind, normalized_text)
 	)`)
 	if err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("initialize AI memories: %w", err)
+		return err
 	}
-	s.db = db
-	return db, nil
+	return tx.Commit()
 }
 
 // Close releases the database and is safe to call more than once.

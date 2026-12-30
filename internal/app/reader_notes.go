@@ -10,7 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"dalibre/cmd/dalibre/locales"
+	"dalibre/internal/edition"
 	"dalibre/internal/readingstate"
 	"dalibre/internal/readingtext"
 )
@@ -19,16 +22,25 @@ import (
 const sectionNotes settingsSection = -1
 
 type readerNotes struct {
-	cancelIndex      context.CancelFunc
-	revision         uint64
-	items            []readingstate.NoteIndex
-	byID             map[string]readingstate.Item
-	summaries        map[string]readingstate.Item
-	opened           *bookNote
-	draft            *bookNote
-	fromAssistant    bool
-	direct           bool
-	removing, filter string
+	exporting           bool
+	marking, filterOpen bool
+	menu                readerListMenu
+	folded              map[string]bool
+	cancelIndex         context.CancelFunc
+	revision            uint64
+	items               []readingstate.NoteIndex
+	byID                map[string]readingstate.Item
+	summaries           map[string]readingstate.Item
+	opened              *bookNote
+	draft               *bookNote
+	fromAssistant       bool
+	direct              bool
+	removing, filter    string
+	query               string
+	category            int
+	oldestFirst         bool
+	hasSavedAnswers     bool
+	scroll              ui.ScrollState
 }
 
 type bookNote struct {
@@ -38,6 +50,7 @@ type bookNote struct {
 	checked            []bool
 	source             int
 	original, fullText bool
+	scroll             ui.ScrollState
 }
 
 func (n *readerNotes) editing() bool { return n.draft != nil }
@@ -68,19 +81,28 @@ func (r *bookReader) refreshNotes() {
 				}
 			} else {
 				r.notes.items = rows
+				r.notes.hasSavedAnswers = false
 				r.notes.byID = make(map[string]readingstate.Item, len(rows))
 				r.notes.summaries = make(map[string]readingstate.Item)
-				var marks []string
+				var marks []any
 				for _, row := range rows {
 					r.notes.byID[row.ID] = row.Item
+					r.notes.hasSavedAnswers = r.notes.hasSavedAnswers || row.FromAI
 					if href := row.SummaryHref; href != "" && r.notes.summaries[href].ID == "" {
 						r.notes.summaries[href] = row.Item
 					}
 					for _, mark := range row.Marks {
 						if readingtext.ValidLocator(mark) {
-							marks = append(marks, mark)
+							if row.MarkStyle == "" && row.MarkColor == "" {
+								marks = append(marks, mark)
+							} else {
+								marks = append(marks, overlayMark{mark, row.MarkStyle, row.MarkColor})
+							}
 						}
 					}
+				}
+				if r.notes.category == 2 && !r.notes.hasSavedAnswers && edition.Lite {
+					r.notes.category = 0
 				}
 				r.updateUnderlines(marks)
 			}
@@ -93,12 +115,12 @@ func (r *bookReader) refreshNotes() {
 
 // The UI thread is the only writer. Coalesce snapshots independently of
 // repeated page turns, which may have filled the navigation queue.
-func (r *bookReader) updateUnderlines(marks []string) {
+func (r *bookReader) updateUnderlines(marks []any) {
 	if r.markUpdates == nil {
 		return
 	}
 	if marks == nil {
-		marks = []string{}
+		marks = []any{}
 	}
 	raw, _ := json.Marshal(marks)
 	select {
@@ -109,7 +131,7 @@ func (r *bookReader) updateUnderlines(marks []string) {
 }
 
 func (r *bookReader) enterNotes() bool {
-	if r.notes.editing() || r.tools.cancel != nil || r.closed || r.closing || r.session == nil {
+	if r.notes.editing() || (r.tools.panel != sectionAI && !r.tools.collapsed && r.tools.cancel != nil) || r.closed || r.closing || r.session == nil {
 		r.tools.message, r.tools.bad = locales.ReadingNoteBusy(), true
 		return false
 	}
@@ -165,6 +187,12 @@ func (r *bookReader) noteEvent(mark string, invalid bool) {
 		return
 	}
 	r.notes.filter = mark
+	r.notes.folded = nil
+	r.notes.query, r.notes.category = "", 0
+}
+
+func (r *bookReader) visitNoteSource(src readingtext.Fragment) {
+	r.visitNote(src.Locator)
 }
 
 func (r *bookReader) visitNote(locator string) {
@@ -211,6 +239,10 @@ func (r *bookReader) newNote(data readingstate.NoteData) {
 	}
 	title := data.Question
 	if strings.TrimSpace(title) == "" {
+		if len(data.Sources) == 0 {
+			r.tools.message, r.tools.bad = locales.ReadingInvalidNote(), true
+			return
+		}
 		title = data.Sources[0].Text
 		if data.Summary && data.Sources[0].Chapter != "" {
 			title = data.Sources[0].Chapter
@@ -221,6 +253,7 @@ func (r *bookReader) newNote(data readingstate.NoteData) {
 }
 
 func (r *bookReader) editNote(b bookNote) {
+	b.scroll = ui.ScrollState{}
 	b.checked = make([]bool, len(b.data.Sources))
 	for i, src := range b.data.Sources {
 		b.checked[i] = slices.Contains(b.data.Marks, src.Range)
@@ -240,7 +273,9 @@ func (r *bookReader) cancelNote() {
 	}
 }
 
-func (r *bookReader) openNote(item readingstate.Item) {
+func (r *bookReader) openNote(item readingstate.Item) { r.openNoteWith(item, "") }
+
+func (r *bookReader) openNoteWith(item readingstate.Item, action string) {
 	if r.tools.panel != sectionNotes || r.notes.editing() || r.tools.cancel != nil {
 		return
 	}
@@ -260,7 +295,14 @@ func (r *bookReader) openNote(item readingstate.Item) {
 				}
 				return
 			}
+			if action == "copy" {
+				copyText(noteMarkdown(item.Title, n))
+				return
+			}
 			r.notes.opened = &bookNote{key: job.sessionKey, item: item, data: n}
+			if action == "edit" {
+				r.editNote(*r.notes.opened)
+			}
 			r.notes.removing = ""
 		})
 	})
@@ -295,9 +337,17 @@ func (r *bookReader) saveNote() {
 			n.Marks = append(n.Marks, mark)
 		}
 	}
+	if len(n.Marks) == 0 {
+		n.MarkStyle, n.MarkColor = "", ""
+	}
 	item := d.item
 	item.Title = strings.TrimSpace(item.Title)
-	if item.Title == "" || !n.Valid() {
+	// Clearing a standalone mark removes only its otherwise empty record.
+	// Never infer deletion from a user clearing the body of a written note.
+	removeMark := item.ID != "" && d.data.Scope == "selection" && d.data.Answer == "" && len(d.data.Marks) > 0 &&
+		len(n.Marks) == 0 && r.notes.opened != nil && r.notes.opened.item.ID == item.ID &&
+		r.notes.opened.data.Body == "" && r.notes.opened.data.Thoughts == "" && n.Body == "" && n.Thoughts == ""
+	if !removeMark && (item.Title == "" || !n.Valid()) {
 		r.tools.message, r.tools.bad = locales.ReadingNoteIncomplete(), true
 		return
 	}
@@ -305,7 +355,13 @@ func (r *bookReader) saveNote() {
 	job := r.startTool()
 	r.tools.saving = true
 	r.a.run(func() {
-		saved, err := store.SaveNote(context.Background(), job.sessionKey, item, n)
+		var saved readingstate.Item
+		var err error
+		if removeMark {
+			err = store.DeleteItem(context.Background(), job.sessionKey, readingstate.Note, item)
+		} else {
+			saved, err = store.SaveNote(context.Background(), job.sessionKey, item, n)
+		}
 		job.post(true, func(t *readerTools) {
 			t.saving = false
 			if err != nil {
@@ -313,8 +369,12 @@ func (r *bookReader) saveNote() {
 				r.refreshNotes()
 				return
 			}
+			r.rememberMarkColor(n.MarkStyle, n.MarkColor)
 			r.notes.draft = nil
-			if item.ID == "" && r.notes.fromAssistant {
+			if removeMark {
+				r.notes.opened = nil
+				r.notes.filter = ""
+			} else if item.ID == "" && r.notes.fromAssistant {
 				r.leaveNotes()
 			} else {
 				r.notes.opened = &bookNote{key: job.sessionKey, item: saved, data: n}
@@ -351,6 +411,10 @@ func (b *bookNote) label() string {
 		return locales.ReadingChapterSummary()
 	}
 	switch b.data.Scope {
+	case "document":
+		name = locales.ReadingBookDialog()
+	case "chat":
+		name = locales.ReadingChat()
 	case "read_so_far":
 		name = locales.ReadingThroughPage()
 	case "whole_book":

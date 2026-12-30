@@ -20,6 +20,7 @@ type mockDAV struct {
 	mu    sync.Mutex
 	files map[string]string
 	mode  string
+	edits int
 }
 
 func tag(s string) string { return fmt.Sprintf("\"%x\"", sha256.Sum256([]byte(s))) }
@@ -41,6 +42,16 @@ func (d *mockDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, exists := d.files[path]
+	etag := tag(body)
+	if d.mode == "path-tag" {
+		// A server that changes validators on MOVE, but not on overwrite.
+		etag = tag(path)
+	} else if d.mode == "size-tag" {
+		etag = fmt.Sprintf("\"%d\"", len(body))
+	} else if d.mode == "coarse-time" {
+		// First write crosses a clock boundary, second is in the same tick.
+		etag = fmt.Sprintf("\"%d-%d\"", min(1, d.edits), len(body))
+	}
 	switch r.Method {
 	case "MKCOL":
 		if path == dir {
@@ -63,11 +74,14 @@ func (d *mockDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(507)
 			return
 		}
-		if d.mode != "ignore" && (exists && r.Header.Get("If-None-Match") == "*" || r.Header.Get("If-Match") != "" && (!exists || r.Header.Get("If-Match") != tag(body))) {
+		if d.mode != "ignore" && (exists && r.Header.Get("If-None-Match") == "*" || r.Header.Get("If-Match") != "" && (!exists || r.Header.Get("If-Match") != etag)) {
 			w.WriteHeader(412)
 			return
 		}
 		b, _ := io.ReadAll(r.Body)
+		if exists {
+			d.edits++
+		}
 		d.files[path] = string(b)
 		w.WriteHeader(201)
 	case "GET":
@@ -75,7 +89,6 @@ func (d *mockDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(404)
 			return
 		}
-		etag := tag(body)
 		if d.mode == "weak" {
 			etag = "W/" + etag
 		}
@@ -157,7 +170,8 @@ func TestCheck(t *testing.T) {
 		err  error
 		safe bool
 	}{
-		{"ok", nil, true}, {"weak", nil, false}, {"ignore", nil, false},
+		{"ok", nil, true}, {"weak", nil, false}, {"ignore", nil, false}, {"path-tag", nil, false},
+		{"size-tag", nil, false}, {"coarse-time", nil, false},
 		{"space", readingservice.Status(507), false}, {"bad-ref", readingservice.ErrInvalid, false},
 		{"move-fails", readingservice.Status(403), false}, {"corrupt", readingservice.ErrInvalid, false},
 		{"auth", readingservice.Status(401), false},

@@ -34,7 +34,7 @@ func TestNoteIsolationAndConflicts(t *testing.T) {
 		t.Fatal("other revision", got, err)
 	}
 	rows, err := store.NoteIndex(ctx, key)
-	if err != nil || len(rows) != 1 || rows[0].SummaryHref != "ch2" || len(rows[0].Marks) != 1 || rows[0].Marks[0] != src.Range {
+	if err != nil || len(rows) != 1 || !rows[0].FromAI || rows[0].Excerpt != "证据" || rows[0].SearchText != "回声 证据" || rows[0].Chapter != "第二章" || rows[0].Preview != "自己的注释" || rows[0].SummaryHref != "ch2" || len(rows[0].Marks) != 1 || rows[0].Marks[0] != src.Range {
 		t.Fatal("index", rows, err)
 	}
 	n.Body = "改稿二"
@@ -72,5 +72,36 @@ func TestNoteIsolationAndConflicts(t *testing.T) {
 	n.Scope = "chapter_part"
 	if n.Valid() {
 		t.Fatal("chapter excerpt labeled as a whole chapter")
+	}
+}
+
+func TestPersistentMarkStyleAndLookup(t *testing.T) {
+	root := t.TempDir()
+	s := NewStore(root)
+	ctx := t.Context()
+	key := Key{"library", 17, "epub", "first"}
+	f := readingtext.Fragment{Chapter: "归帆", Text: "船", Locator: "epubcfi(/6/2)", Range: "epubcfi(/6/2!/4,/2:0,/2:1)"}
+	n := NoteData{NoteVersion: 1, Scope: "selection", Sources: []readingtext.Fragment{f}, Marks: []string{f.Range}, MarkStyle: "highlight", MarkColor: "green"}
+	item, err := s.SaveNote(ctx, key, Item{Title: "船"}, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = NewStore(root)
+	defer s.Close()
+	list, err := s.NoteIndex(ctx, key)
+	if err != nil || len(list) != 1 || list[0].MarkStyle != "highlight" || list[0].MarkColor != "green" || list[0].Locator != f.Range {
+		t.Fatal(list, err)
+	}
+	n.MarkColor = "purple"
+	got, raw, err := s.SelectionNote(ctx, key, n)
+	if err != nil || got != item || len(raw) == 0 {
+		t.Fatal(got, err)
+	}
+	n.MarkColor = "transparent"
+	if n.Valid() {
+		t.Fatal("invalid named color")
 	}
 }

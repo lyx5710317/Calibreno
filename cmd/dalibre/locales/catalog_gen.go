@@ -15127,6 +15127,1456 @@ func (msgs Messages) ReadingAssistant() string {
 	return Catalog.Format(msgs.locale, "readingAssistant", nil)
 }
 
+// ReadingSidebar says "Reading sidebar"
+// in the language the app shows.
+func ReadingSidebar() string { return In(i18n.Locale()).ReadingSidebar() }
+
+// ReadingSidebar says "Reading sidebar"
+// in the language of msgs.
+func (msgs Messages) ReadingSidebar() string {
+	return Catalog.Format(msgs.locale, "readingSidebar", nil)
+}
+
+// ReadingAiTab says "AI"
+// in the language the app shows.
+func ReadingAiTab() string { return In(i18n.Locale()).ReadingAiTab() }
+
+// ReadingAiTab says "AI"
+// in the language of msgs.
+func (msgs Messages) ReadingAiTab() string {
+	return Catalog.Format(msgs.locale, "readingAiTab", nil)
+}
+
+// ReadingBookmarks says "Bookmarks"
+// in the language the app shows.
+func ReadingBookmarks() string { return In(i18n.Locale()).ReadingBookmarks() }
+
+// ReadingBookmarks says "Bookmarks"
+// in the language of msgs.
+func (msgs Messages) ReadingBookmarks() string {
+	return Catalog.Format(msgs.locale, "readingBookmarks", nil)
+}
+
+// ReadingAddBookmark says "Add bookmark"
+// in the language the app shows.
+func ReadingAddBookmark() string { return In(i18n.Locale()).ReadingAddBookmark() }
+
+// ReadingAddBookmark says "Add bookmark"
+// in the language of msgs.
+func (msgs Messages) ReadingAddBookmark() string {
+	return Catalog.Format(msgs.locale, "readingAddBookmark", nil)
+}
+
+// ReadingBookmarked says "Bookmarked"
+// in the language the app shows.
+func ReadingBookmarked() string { return In(i18n.Locale()).ReadingBookmarked() }
+
+// ReadingBookmarked says "Bookmarked"
+// in the language of msgs.
+func (msgs Messages) ReadingBookmarked() string {
+	return Catalog.Format(msgs.locale, "readingBookmarked", nil)
+}
+
+// ReadingRemoveBookmark says "Remove bookmark"
+// in the language the app shows.
+func ReadingRemoveBookmark() string { return In(i18n.Locale()).ReadingRemoveBookmark() }
+
+// ReadingRemoveBookmark says "Remove bookmark"
+// in the language of msgs.
+func (msgs Messages) ReadingRemoveBookmark() string {
+	return Catalog.Format(msgs.locale, "readingRemoveBookmark", nil)
+}
+
+// ReadingBookmarkRemoved says "Bookmark removed"
+// in the language the app shows.
+func ReadingBookmarkRemoved() string { return In(i18n.Locale()).ReadingBookmarkRemoved() }
+
+// ReadingBookmarkRemoved says "Bookmark removed"
+// in the language of msgs.
+func (msgs Messages) ReadingBookmarkRemoved() string {
+	return Catalog.Format(msgs.locale, "readingBookmarkRemoved", nil)
+}
+
+// ReadingNoBookmarks says "No bookmarks yet"
+// in the language the app shows.
+func ReadingNoBookmarks() string { return In(i18n.Locale()).ReadingNoBookmarks() }
+
+// ReadingNoBookmarks says "No bookmarks yet"
+// in the language of msgs.
+func (msgs Messages) ReadingNoBookmarks() string {
+	return Catalog.Format(msgs.locale, "readingNoBookmarks", nil)
+}
+
+// ReadingBookmarkHint says "Bookmark this page with the button above."
+// in the language the app shows.
+func ReadingBookmarkHint() string { return In(i18n.Locale()).ReadingBookmarkHint() }
+
+// ReadingBookmarkHint says "Bookmark this page with the button above."
+// in the language of msgs.
+func (msgs Messages) ReadingBookmarkHint() string {
+	return Catalog.Format(msgs.locale, "readingBookmarkHint", nil)
+}
+
+// ReadingBookmarkInvalid says "Location unavailable. Open by progress instead?"
+// in the language the app shows.
+func ReadingBookmarkInvalid() string { return In(i18n.Locale()).ReadingBookmarkInvalid() }
+
+// ReadingBookmarkInvalid says "Location unavailable. Open by progress instead?"
+// in the language of msgs.
+func (msgs Messages) ReadingBookmarkInvalid() string {
+	return Catalog.Format(msgs.locale, "readingBookmarkInvalid", nil)
+}
+
+// ReadingApproximate says "Use progress"
+// in the language the app shows.
+func ReadingApproximate() string { return In(i18n.Locale()).ReadingApproximate() }
+
+// ReadingApproximate says "Use progress"
+// in the language of msgs.
+func (msgs Messages) ReadingApproximate() string {
+	return Catalog.Format(msgs.locale, "readingApproximate", nil)
+}
+
+// ReadingReadingOrder says "Book order"
+// in the language the app shows.
+func ReadingReadingOrder() string { return In(i18n.Locale()).ReadingReadingOrder() }
+
+// ReadingReadingOrder says "Book order"
+// in the language of msgs.
+func (msgs Messages) ReadingReadingOrder() string {
+	return Catalog.Format(msgs.locale, "readingReadingOrder", nil)
+}
+
+// ReadingRecent says "Newest first"
+// in the language the app shows.
+func ReadingRecent() string { return In(i18n.Locale()).ReadingRecent() }
+
+// ReadingRecent says "Newest first"
+// in the language of msgs.
+func (msgs Messages) ReadingRecent() string {
+	return Catalog.Format(msgs.locale, "readingRecent", nil)
+}
+
+// ReadingCurrent says "Current position"
+// in the language the app shows.
+func ReadingCurrent() string { return In(i18n.Locale()).ReadingCurrent() }
+
+// ReadingCurrent says "Current position"
+// in the language of msgs.
+func (msgs Messages) ReadingCurrent() string {
+	return Catalog.Format(msgs.locale, "readingCurrent", nil)
+}
+
+// ReadingChat says "General chat"
+// in the language the app shows.
+func ReadingChat() string { return In(i18n.Locale()).ReadingChat() }
+
+// ReadingChat says "General chat"
+// in the language of msgs.
+func (msgs Messages) ReadingChat() string {
+	return Catalog.Format(msgs.locale, "readingChat", nil)
+}
+
+// ReadingPromptScope says "Choose scope"
+// in the language the app shows.
+func ReadingPromptScope() string { return In(i18n.Locale()).ReadingPromptScope() }
+
+// ReadingPromptScope says "Choose scope"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptScope() string {
+	return Catalog.Format(msgs.locale, "readingPromptScope", nil)
+}
+
+// ReadingPromptPending says "Preparing passages…"
+// in the language the app shows.
+func ReadingPromptPending() string { return In(i18n.Locale()).ReadingPromptPending() }
+
+// ReadingPromptPending says "Preparing passages…"
+// in the language of msgs.
+func (msgs Messages) ReadingPromptPending() string {
+	return Catalog.Format(msgs.locale, "readingPromptPending", nil)
+}
+
+// ReadingQuickForeshadow says "Foreshadowing"
+// in the language the app shows.
+func ReadingQuickForeshadow() string { return In(i18n.Locale()).ReadingQuickForeshadow() }
+
+// ReadingQuickForeshadow says "Foreshadowing"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickForeshadow() string {
+	return Catalog.Format(msgs.locale, "readingQuickForeshadow", nil)
+}
+
+// ReadingQuickBook says "Summarize book"
+// in the language the app shows.
+func ReadingQuickBook() string { return In(i18n.Locale()).ReadingQuickBook() }
+
+// ReadingQuickBook says "Summarize book"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickBook() string {
+	return Catalog.Format(msgs.locale, "readingQuickBook", nil)
+}
+
+// ReadingQuickPeople says "Analyze characters"
+// in the language the app shows.
+func ReadingQuickPeople() string { return In(i18n.Locale()).ReadingQuickPeople() }
+
+// ReadingQuickPeople says "Analyze characters"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickPeople() string {
+	return Catalog.Format(msgs.locale, "readingQuickPeople", nil)
+}
+
+// ReadingQuickRoles says "List characters"
+// in the language the app shows.
+func ReadingQuickRoles() string { return In(i18n.Locale()).ReadingQuickRoles() }
+
+// ReadingQuickRoles says "List characters"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickRoles() string {
+	return Catalog.Format(msgs.locale, "readingQuickRoles", nil)
+}
+
+// ReadingQuickAnnotate says "Annotate chapter"
+// in the language the app shows.
+func ReadingQuickAnnotate() string { return In(i18n.Locale()).ReadingQuickAnnotate() }
+
+// ReadingQuickAnnotate says "Annotate chapter"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickAnnotate() string {
+	return Catalog.Format(msgs.locale, "readingQuickAnnotate", nil)
+}
+
+// ReadingQuickSummary says "Summarize"
+// in the language the app shows.
+func ReadingQuickSummary() string { return In(i18n.Locale()).ReadingQuickSummary() }
+
+// ReadingQuickSummary says "Summarize"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickSummary() string {
+	return Catalog.Format(msgs.locale, "readingQuickSummary", nil)
+}
+
+// ReadingQuickPolish says "Polish"
+// in the language the app shows.
+func ReadingQuickPolish() string { return In(i18n.Locale()).ReadingQuickPolish() }
+
+// ReadingQuickPolish says "Polish"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickPolish() string {
+	return Catalog.Format(msgs.locale, "readingQuickPolish", nil)
+}
+
+// ReadingQuickDeeper says "Go deeper"
+// in the language the app shows.
+func ReadingQuickDeeper() string { return In(i18n.Locale()).ReadingQuickDeeper() }
+
+// ReadingQuickDeeper says "Go deeper"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickDeeper() string {
+	return Catalog.Format(msgs.locale, "readingQuickDeeper", nil)
+}
+
+// ReadingQuickExample says "Give an example"
+// in the language the app shows.
+func ReadingQuickExample() string { return In(i18n.Locale()).ReadingQuickExample() }
+
+// ReadingQuickExample says "Give an example"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickExample() string {
+	return Catalog.Format(msgs.locale, "readingQuickExample", nil)
+}
+
+// ReadingQuickShorter says "Shorten"
+// in the language the app shows.
+func ReadingQuickShorter() string { return In(i18n.Locale()).ReadingQuickShorter() }
+
+// ReadingQuickShorter says "Shorten"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickShorter() string {
+	return Catalog.Format(msgs.locale, "readingQuickShorter", nil)
+}
+
+// ReadingQuickChapterText says "Explain the main event or argument of this chapter in your own words. Trace its causes, turning points and outcome. D…"
+// in the language the app shows.
+func ReadingQuickChapterText() string { return In(i18n.Locale()).ReadingQuickChapterText() }
+
+// ReadingQuickChapterText says "Explain the main event or argument of this chapter in your own words. Trace its causes, turning points and outcome. D…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickChapterText() string {
+	return Catalog.Format(msgs.locale, "readingQuickChapterText", nil)
+}
+
+// ReadingQuickForeshadowText says "Describe up to three possible clues from this chapter. Exclude details already explained. Paraphrase why they matter,…"
+// in the language the app shows.
+func ReadingQuickForeshadowText() string { return In(i18n.Locale()).ReadingQuickForeshadowText() }
+
+// ReadingQuickForeshadowText says "Describe up to three possible clues from this chapter. Exclude details already explained. Paraphrase why they matter,…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickForeshadowText() string {
+	return Catalog.Format(msgs.locale, "readingQuickForeshadowText", nil)
+}
+
+// ReadingQuickBookText says "Using only the sampled passages, explain the main theme and thread in your own words. Use representative details to e…"
+// in the language the app shows.
+func ReadingQuickBookText() string { return In(i18n.Locale()).ReadingQuickBookText() }
+
+// ReadingQuickBookText says "Using only the sampled passages, explain the main theme and thread in your own words. Use representative details to e…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickBookText() string {
+	return Catalog.Format(msgs.locale, "readingQuickBookText", nil)
+}
+
+// ReadingQuickPeopleText says "Choose a major character from the passages read so far. Compare actions across situations and explain their personali…"
+// in the language the app shows.
+func ReadingQuickPeopleText() string { return In(i18n.Locale()).ReadingQuickPeopleText() }
+
+// ReadingQuickPeopleText says "Choose a major character from the passages read so far. Compare actions across situations and explain their personali…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickPeopleText() string {
+	return Catalog.Format(msgs.locale, "readingQuickPeopleText", nil)
+}
+
+// ReadingQuickRolesText says "Group the characters in the passages read so far by relationship. List names, confirmed aliases, roles and connection…"
+// in the language the app shows.
+func ReadingQuickRolesText() string { return In(i18n.Locale()).ReadingQuickRolesText() }
+
+// ReadingQuickRolesText says "Group the characters in the passages read so far by relationship. List names, confirmed aliases, roles and connection…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickRolesText() string {
+	return Catalog.Format(msgs.locale, "readingQuickRolesText", nil)
+}
+
+// ReadingQuickAnnotateText says "Pick up to three passages worth marking in this chapter. Give a short exact phrase for each and a margin note on a ke…"
+// in the language the app shows.
+func ReadingQuickAnnotateText() string { return In(i18n.Locale()).ReadingQuickAnnotateText() }
+
+// ReadingQuickAnnotateText says "Pick up to three passages worth marking in this chapter. Give a short exact phrase for each and a margin note on a ke…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickAnnotateText() string {
+	return Catalog.Format(msgs.locale, "readingQuickAnnotateText", nil)
+}
+
+// ReadingQuickTranslateText says "Translate the passage into natural English, preserving tone, paragraphs and implications. Keep names and terminology …"
+// in the language the app shows.
+func ReadingQuickTranslateText() string { return In(i18n.Locale()).ReadingQuickTranslateText() }
+
+// ReadingQuickTranslateText says "Translate the passage into natural English, preserving tone, paragraphs and implications. Keep names and terminology …"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickTranslateText() string {
+	return Catalog.Format(msgs.locale, "readingQuickTranslateText", nil)
+}
+
+// ReadingQuickExplainText says "Explain this passage in plain language, then use its context to unpack the most easily misunderstood point. Add an ev…"
+// in the language the app shows.
+func ReadingQuickExplainText() string { return In(i18n.Locale()).ReadingQuickExplainText() }
+
+// ReadingQuickExplainText says "Explain this passage in plain language, then use its context to unpack the most easily misunderstood point. Add an ev…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickExplainText() string {
+	return Catalog.Format(msgs.locale, "readingQuickExplainText", nil)
+}
+
+// ReadingQuickCloseText says "Start with one revealing detail. Explain how diction, tone or reasoning conveys meaning and how a different choice mi…"
+// in the language the app shows.
+func ReadingQuickCloseText() string { return In(i18n.Locale()).ReadingQuickCloseText() }
+
+// ReadingQuickCloseText says "Start with one revealing detail. Explain how diction, tone or reasoning conveys meaning and how a different choice mi…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickCloseText() string {
+	return Catalog.Format(msgs.locale, "readingQuickCloseText", nil)
+}
+
+// ReadingQuickSummaryText says "Summarize this passage in a few natural sentences. Preserve important conditions, exceptions and key details without …"
+// in the language the app shows.
+func ReadingQuickSummaryText() string { return In(i18n.Locale()).ReadingQuickSummaryText() }
+
+// ReadingQuickSummaryText says "Summarize this passage in a few natural sentences. Preserve important conditions, exceptions and key details without …"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickSummaryText() string {
+	return Catalog.Format(msgs.locale, "readingQuickSummaryText", nil)
+}
+
+// ReadingQuickPolishText says "Clarify the flow and references, remove repetition and preserve the facts, point of view and tone. Give only the poli…"
+// in the language the app shows.
+func ReadingQuickPolishText() string { return In(i18n.Locale()).ReadingQuickPolishText() }
+
+// ReadingQuickPolishText says "Clarify the flow and references, remove repetition and preserve the facts, point of view and tone. Give only the poli…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickPolishText() string {
+	return Catalog.Format(msgs.locale, "readingQuickPolishText", nil)
+}
+
+// ReadingQuickOutlineText says "Trace the story or argument in the supplied passages from its starting point through the key turns to the outcome. Se…"
+// in the language the app shows.
+func ReadingQuickOutlineText() string { return In(i18n.Locale()).ReadingQuickOutlineText() }
+
+// ReadingQuickOutlineText says "Trace the story or argument in the supplied passages from its starting point through the key turns to the outcome. Se…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickOutlineText() string {
+	return Catalog.Format(msgs.locale, "readingQuickOutlineText", nil)
+}
+
+// ReadingQuickReportText says "Build a close reading around a question raised by the passages. Compare interpretations through concrete details, exp…"
+// in the language the app shows.
+func ReadingQuickReportText() string { return In(i18n.Locale()).ReadingQuickReportText() }
+
+// ReadingQuickReportText says "Build a close reading around a question raised by the passages. Compare interpretations through concrete details, exp…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickReportText() string {
+	return Catalog.Format(msgs.locale, "readingQuickReportText", nil)
+}
+
+// ReadingQuickDeeperText says "Revisit a claim worth exploring in your last answer. Develop it with concrete details and compare its support with an…"
+// in the language the app shows.
+func ReadingQuickDeeperText() string { return In(i18n.Locale()).ReadingQuickDeeperText() }
+
+// ReadingQuickDeeperText says "Revisit a claim worth exploring in your last answer. Develop it with concrete details and compare its support with an…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickDeeperText() string {
+	return Catalog.Format(msgs.locale, "readingQuickDeeperText", nil)
+}
+
+// ReadingQuickExampleText says "Illustrate the main idea of your last response with a concrete example. Explain the connection. Prefer paraphrased ex…"
+// in the language the app shows.
+func ReadingQuickExampleText() string { return In(i18n.Locale()).ReadingQuickExampleText() }
+
+// ReadingQuickExampleText says "Illustrate the main idea of your last response with a concrete example. Explain the connection. Prefer paraphrased ex…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickExampleText() string {
+	return Catalog.Format(msgs.locale, "readingQuickExampleText", nil)
+}
+
+// ReadingQuickShorterText says "Condense the last answer to three sentences or fewer, keeping its conclusion, strongest reason and essential qualific…"
+// in the language the app shows.
+func ReadingQuickShorterText() string { return In(i18n.Locale()).ReadingQuickShorterText() }
+
+// ReadingQuickShorterText says "Condense the last answer to three sentences or fewer, keeping its conclusion, strongest reason and essential qualific…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickShorterText() string {
+	return Catalog.Format(msgs.locale, "readingQuickShorterText", nil)
+}
+
+// ReadingManageQuick says "Manage shortcuts"
+// in the language the app shows.
+func ReadingManageQuick() string { return In(i18n.Locale()).ReadingManageQuick() }
+
+// ReadingManageQuick says "Manage shortcuts"
+// in the language of msgs.
+func (msgs Messages) ReadingManageQuick() string {
+	return Catalog.Format(msgs.locale, "readingManageQuick", nil)
+}
+
+// ReadingQuickHome says "Home"
+// in the language the app shows.
+func ReadingQuickHome() string { return In(i18n.Locale()).ReadingQuickHome() }
+
+// ReadingQuickHome says "Home"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickHome() string {
+	return Catalog.Format(msgs.locale, "readingQuickHome", nil)
+}
+
+// ReadingQuickUp says "Up"
+// in the language the app shows.
+func ReadingQuickUp() string { return In(i18n.Locale()).ReadingQuickUp() }
+
+// ReadingQuickUp says "Up"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickUp() string {
+	return Catalog.Format(msgs.locale, "readingQuickUp", nil)
+}
+
+// ReadingQuickDown says "Down"
+// in the language the app shows.
+func ReadingQuickDown() string { return In(i18n.Locale()).ReadingQuickDown() }
+
+// ReadingQuickDown says "Down"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickDown() string {
+	return Catalog.Format(msgs.locale, "readingQuickDown", nil)
+}
+
+// ReadingQuickReset says "Reset shortcuts"
+// in the language the app shows.
+func ReadingQuickReset() string { return In(i18n.Locale()).ReadingQuickReset() }
+
+// ReadingQuickReset says "Reset shortcuts"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickReset() string {
+	return Catalog.Format(msgs.locale, "readingQuickReset", nil)
+}
+
+// ReadingQuickLimit says "Remove a shortcut before adding another."
+// in the language the app shows.
+func ReadingQuickLimit() string { return In(i18n.Locale()).ReadingQuickLimit() }
+
+// ReadingQuickLimit says "Remove a shortcut before adding another."
+// in the language of msgs.
+func (msgs Messages) ReadingQuickLimit() string {
+	return Catalog.Format(msgs.locale, "readingQuickLimit", nil)
+}
+
+// ReadingQuickSaveError says "Could not save changes. Try again."
+// in the language the app shows.
+func ReadingQuickSaveError() string { return In(i18n.Locale()).ReadingQuickSaveError() }
+
+// ReadingQuickSaveError says "Could not save changes. Try again."
+// in the language of msgs.
+func (msgs Messages) ReadingQuickSaveError() string {
+	return Catalog.Format(msgs.locale, "readingQuickSaveError", nil)
+}
+
+// ReadingComposeSend says "Send"
+// in the language the app shows.
+func ReadingComposeSend() string { return In(i18n.Locale()).ReadingComposeSend() }
+
+// ReadingComposeSend says "Send"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeSend() string {
+	return Catalog.Format(msgs.locale, "readingComposeSend", nil)
+}
+
+// ReadingComposeFind says "Find"
+// in the language the app shows.
+func ReadingComposeFind() string { return In(i18n.Locale()).ReadingComposeFind() }
+
+// ReadingComposeFind says "Find"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeFind() string {
+	return Catalog.Format(msgs.locale, "readingComposeFind", nil)
+}
+
+// ReadingComposeAsk says "Ask about this passage…"
+// in the language the app shows.
+func ReadingComposeAsk() string { return In(i18n.Locale()).ReadingComposeAsk() }
+
+// ReadingComposeAsk says "Ask about this passage…"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeAsk() string {
+	return Catalog.Format(msgs.locale, "readingComposeAsk", nil)
+}
+
+// ReadingComposeHint says "AI can make mistakes. Verify the answer."
+// in the language the app shows.
+func ReadingComposeHint() string { return In(i18n.Locale()).ReadingComposeHint() }
+
+// ReadingComposeHint says "AI can make mistakes. Verify the answer."
+// in the language of msgs.
+func (msgs Messages) ReadingComposeHint() string {
+	return Catalog.Format(msgs.locale, "readingComposeHint", nil)
+}
+
+// ReadingComposeSize says "Drag to resize the message field"
+// in the language the app shows.
+func ReadingComposeSize() string { return In(i18n.Locale()).ReadingComposeSize() }
+
+// ReadingComposeSize says "Drag to resize the message field"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeSize() string {
+	return Catalog.Format(msgs.locale, "readingComposeSize", nil)
+}
+
+// ReadingComposeLanguage says "Language"
+// in the language the app shows.
+func ReadingComposeLanguage() string { return In(i18n.Locale()).ReadingComposeLanguage() }
+
+// ReadingComposeLanguage says "Language"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeLanguage() string {
+	return Catalog.Format(msgs.locale, "readingComposeLanguage", nil)
+}
+
+// ReadingComposeWords says "Length"
+// in the language the app shows.
+func ReadingComposeWords() string { return In(i18n.Locale()).ReadingComposeWords() }
+
+// ReadingComposeWords says "Length"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeWords() string {
+	return Catalog.Format(msgs.locale, "readingComposeWords", nil)
+}
+
+// ReadingComposeDefault says "Simplified Chinese"
+// in the language the app shows.
+func ReadingComposeDefault() string { return In(i18n.Locale()).ReadingComposeDefault() }
+
+// ReadingComposeDefault says "Simplified Chinese"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeDefault() string {
+	return Catalog.Format(msgs.locale, "readingComposeDefault", nil)
+}
+
+// ReadingComposeSample says "Find excerpts across the book. May include spoilers."
+// in the language the app shows.
+func ReadingComposeSample() string { return In(i18n.Locale()).ReadingComposeSample() }
+
+// ReadingComposeSample says "Find excerpts across the book. May include spoilers."
+// in the language of msgs.
+func (msgs Messages) ReadingComposeSample() string {
+	return Catalog.Format(msgs.locale, "readingComposeSample", nil)
+}
+
+// ReadingComposeNoText says "Enter a question or choose a shortcut."
+// in the language the app shows.
+func ReadingComposeNoText() string { return In(i18n.Locale()).ReadingComposeNoText() }
+
+// ReadingComposeNoText says "Enter a question or choose a shortcut."
+// in the language of msgs.
+func (msgs Messages) ReadingComposeNoText() string {
+	return Catalog.Format(msgs.locale, "readingComposeNoText", nil)
+}
+
+// ReadingComposeEnter says "Enter to send · Shift + Enter for a new line"
+// in the language the app shows.
+func ReadingComposeEnter() string { return In(i18n.Locale()).ReadingComposeEnter() }
+
+// ReadingComposeEnter says "Enter to send · Shift + Enter for a new line"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeEnter() string {
+	return Catalog.Format(msgs.locale, "readingComposeEnter", nil)
+}
+
+// ReadingComposeInfo says "View the source and edit a copy"
+// in the language the app shows.
+func ReadingComposeInfo() string { return In(i18n.Locale()).ReadingComposeInfo() }
+
+// ReadingComposeInfo says "View the source and edit a copy"
+// in the language of msgs.
+func (msgs Messages) ReadingComposeInfo() string {
+	return Catalog.Format(msgs.locale, "readingComposeInfo", nil)
+}
+
+// ReadingQuickClues says "Clues"
+// in the language the app shows.
+func ReadingQuickClues() string { return In(i18n.Locale()).ReadingQuickClues() }
+
+// ReadingQuickClues says "Clues"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickClues() string {
+	return Catalog.Format(msgs.locale, "readingQuickClues", nil)
+}
+
+// ReadingQuickMark says "Mark"
+// in the language the app shows.
+func ReadingQuickMark() string { return In(i18n.Locale()).ReadingQuickMark() }
+
+// ReadingQuickMark says "Mark"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickMark() string {
+	return Catalog.Format(msgs.locale, "readingQuickMark", nil)
+}
+
+// ReadingQuickAll says "Use all sections"
+// in the language the app shows.
+func ReadingQuickAll() string { return In(i18n.Locale()).ReadingQuickAll() }
+
+// ReadingQuickAll says "Use all sections"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickAll() string {
+	return Catalog.Format(msgs.locale, "readingQuickAll", nil)
+}
+
+// ReadingQuickAnalyze says "Analyzing excerpt"
+// in the language the app shows.
+func ReadingQuickAnalyze() string { return In(i18n.Locale()).ReadingQuickAnalyze() }
+
+// ReadingQuickAnalyze says "Analyzing excerpt"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickAnalyze() string {
+	return Catalog.Format(msgs.locale, "readingQuickAnalyze", nil)
+}
+
+// ReadingQuickCombine says "Combining findings…"
+// in the language the app shows.
+func ReadingQuickCombine() string { return In(i18n.Locale()).ReadingQuickCombine() }
+
+// ReadingQuickCombine says "Combining findings…"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickCombine() string {
+	return Catalog.Format(msgs.locale, "readingQuickCombine", nil)
+}
+
+// ReadingQuickEdited says "Previous draft saved in History"
+// in the language the app shows.
+func ReadingQuickEdited() string { return In(i18n.Locale()).ReadingQuickEdited() }
+
+// ReadingQuickEdited says "Previous draft saved in History"
+// in the language of msgs.
+func (msgs Messages) ReadingQuickEdited() string {
+	return Catalog.Format(msgs.locale, "readingQuickEdited", nil)
+}
+
+// ReadingBookDialog says "Book chat"
+// in the language the app shows.
+func ReadingBookDialog() string { return In(i18n.Locale()).ReadingBookDialog() }
+
+// ReadingBookDialog says "Book chat"
+// in the language of msgs.
+func (msgs Messages) ReadingBookDialog() string {
+	return Catalog.Format(msgs.locale, "readingBookDialog", nil)
+}
+
+// ReadingSimpleDialog says "Chat"
+// in the language the app shows.
+func ReadingSimpleDialog() string { return In(i18n.Locale()).ReadingSimpleDialog() }
+
+// ReadingSimpleDialog says "Chat"
+// in the language of msgs.
+func (msgs Messages) ReadingSimpleDialog() string {
+	return Catalog.Format(msgs.locale, "readingSimpleDialog", nil)
+}
+
+// ReadingSimpleWelcome says "What would you like to ask?"
+// in the language the app shows.
+func ReadingSimpleWelcome() string { return In(i18n.Locale()).ReadingSimpleWelcome() }
+
+// ReadingSimpleWelcome says "What would you like to ask?"
+// in the language of msgs.
+func (msgs Messages) ReadingSimpleWelcome() string {
+	return Catalog.Format(msgs.locale, "readingSimpleWelcome", nil)
+}
+
+// ReadingSimpleHint says "Only your chat and selected text are shared."
+// in the language the app shows.
+func ReadingSimpleHint() string { return In(i18n.Locale()).ReadingSimpleHint() }
+
+// ReadingSimpleHint says "Only your chat and selected text are shared."
+// in the language of msgs.
+func (msgs Messages) ReadingSimpleHint() string {
+	return Catalog.Format(msgs.locale, "readingSimpleHint", nil)
+}
+
+// ReadingBookReady says "This book is attached"
+// in the language the app shows.
+func ReadingBookReady() string { return In(i18n.Locale()).ReadingBookReady() }
+
+// ReadingBookReady says "This book is attached"
+// in the language of msgs.
+func (msgs Messages) ReadingBookReady() string {
+	return Catalog.Format(msgs.locale, "readingBookReady", nil)
+}
+
+// ReadingBookApprove says "Upload book and start chat"
+// in the language the app shows.
+func ReadingBookApprove() string { return In(i18n.Locale()).ReadingBookApprove() }
+
+// ReadingBookApprove says "Upload book and start chat"
+// in the language of msgs.
+func (msgs Messages) ReadingBookApprove() string {
+	return Catalog.Format(msgs.locale, "readingBookApprove", nil)
+}
+
+// ReadingBookConsent says "Uploads the full book to DeepSeek until you delete it. Each question uses tokens. Remove it in More."
+// in the language the app shows.
+func ReadingBookConsent() string { return In(i18n.Locale()).ReadingBookConsent() }
+
+// ReadingBookConsent says "Uploads the full book to DeepSeek until you delete it. Each question uses tokens. Remove it in More."
+// in the language of msgs.
+func (msgs Messages) ReadingBookConsent() string {
+	return Catalog.Format(msgs.locale, "readingBookConsent", nil)
+}
+
+// ReadingBookUpload says "Preparing book…"
+// in the language the app shows.
+func ReadingBookUpload() string { return In(i18n.Locale()).ReadingBookUpload() }
+
+// ReadingBookUpload says "Preparing book…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookUpload() string {
+	return Catalog.Format(msgs.locale, "readingBookUpload", nil)
+}
+
+// ReadingBookFailed says "Could not attach this book. Check the format, file size and connection, or use Chat."
+// in the language the app shows.
+func ReadingBookFailed() string { return In(i18n.Locale()).ReadingBookFailed() }
+
+// ReadingBookFailed says "Could not attach this book. Check the format, file size and connection, or use Chat."
+// in the language of msgs.
+func (msgs Messages) ReadingBookFailed() string {
+	return Catalog.Format(msgs.locale, "readingBookFailed", nil)
+}
+
+// ReadingBookExpired says "Book unavailable. Check the connection or upload it again."
+// in the language the app shows.
+func ReadingBookExpired() string { return In(i18n.Locale()).ReadingBookExpired() }
+
+// ReadingBookExpired says "Book unavailable. Check the connection or upload it again."
+// in the language of msgs.
+func (msgs Messages) ReadingBookExpired() string {
+	return Catalog.Format(msgs.locale, "readingBookExpired", nil)
+}
+
+// ReadingBookReconnect says "Upload again"
+// in the language the app shows.
+func ReadingBookReconnect() string { return In(i18n.Locale()).ReadingBookReconnect() }
+
+// ReadingBookReconnect says "Upload again"
+// in the language of msgs.
+func (msgs Messages) ReadingBookReconnect() string {
+	return Catalog.Format(msgs.locale, "readingBookReconnect", nil)
+}
+
+// ReadingBookChapter says "Current chapter"
+// in the language the app shows.
+func ReadingBookChapter() string { return In(i18n.Locale()).ReadingBookChapter() }
+
+// ReadingBookChapter says "Current chapter"
+// in the language of msgs.
+func (msgs Messages) ReadingBookChapter() string {
+	return Catalog.Format(msgs.locale, "readingBookChapter", nil)
+}
+
+// ReadingBookPromptChapter says "Explain this chapter in your own words. Start with the main change or idea, show how it comes about and explain why i…"
+// in the language the app shows.
+func ReadingBookPromptChapter() string { return In(i18n.Locale()).ReadingBookPromptChapter() }
+
+// ReadingBookPromptChapter says "Explain this chapter in your own words. Start with the main change or idea, show how it comes about and explain why i…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptChapter() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptChapter", nil)
+}
+
+// ReadingBookPromptWhole says "Introduce this book in your own words. Start with the insight that matters most, then explain why with a few concrete…"
+// in the language the app shows.
+func ReadingBookPromptWhole() string { return In(i18n.Locale()).ReadingBookPromptWhole() }
+
+// ReadingBookPromptWhole says "Introduce this book in your own words. Start with the insight that matters most, then explain why with a few concrete…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptWhole() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptWhole", nil)
+}
+
+// ReadingBookPromptPeople says "Choose a central character. Start with one or two decisions, then use their circumstances and actions to explore moti…"
+// in the language the app shows.
+func ReadingBookPromptPeople() string { return In(i18n.Locale()).ReadingBookPromptPeople() }
+
+// ReadingBookPromptPeople says "Choose a central character. Start with one or two decisions, then use their circumstances and actions to explore moti…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptPeople() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptPeople", nil)
+}
+
+// ReadingBookPromptRoles says "Map the characters by relationship, starting with the central figures. Give each person’s name, confirmed aliases, …"
+// in the language the app shows.
+func ReadingBookPromptRoles() string { return In(i18n.Locale()).ReadingBookPromptRoles() }
+
+// ReadingBookPromptRoles says "Map the characters by relationship, starting with the central figures. Give each person’s name, confirmed aliases, …"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptRoles() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptRoles", nil)
+}
+
+// ReadingBookPromptClue says "In this chapter alone, identify up to three unexplained details that might foreshadow something. Paraphrase each clue…"
+// in the language the app shows.
+func ReadingBookPromptClue() string { return In(i18n.Locale()).ReadingBookPromptClue() }
+
+// ReadingBookPromptClue says "In this chapter alone, identify up to three unexplained details that might foreshadow something. Paraphrase each clue…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptClue() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptClue", nil)
+}
+
+// ReadingBookPromptMark says "Choose up to three moments worth pausing over in this chapter. For each, give one short exact phrase to locate it and…"
+// in the language the app shows.
+func ReadingBookPromptMark() string { return In(i18n.Locale()).ReadingBookPromptMark() }
+
+// ReadingBookPromptMark says "Choose up to three moments worth pausing over in this chapter. For each, give one short exact phrase to locate it and…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptMark() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptMark", nil)
+}
+
+// ReadingEffort says "Effort"
+// in the language the app shows.
+func ReadingEffort() string { return In(i18n.Locale()).ReadingEffort() }
+
+// ReadingEffort says "Effort"
+// in the language of msgs.
+func (msgs Messages) ReadingEffort() string {
+	return Catalog.Format(msgs.locale, "readingEffort", nil)
+}
+
+// ReadingEffortOff says "Off"
+// in the language the app shows.
+func ReadingEffortOff() string { return In(i18n.Locale()).ReadingEffortOff() }
+
+// ReadingEffortOff says "Off"
+// in the language of msgs.
+func (msgs Messages) ReadingEffortOff() string {
+	return Catalog.Format(msgs.locale, "readingEffortOff", nil)
+}
+
+// ReadingEffortLow says "Low"
+// in the language the app shows.
+func ReadingEffortLow() string { return In(i18n.Locale()).ReadingEffortLow() }
+
+// ReadingEffortLow says "Low"
+// in the language of msgs.
+func (msgs Messages) ReadingEffortLow() string {
+	return Catalog.Format(msgs.locale, "readingEffortLow", nil)
+}
+
+// ReadingEffortHigh says "High"
+// in the language the app shows.
+func ReadingEffortHigh() string { return In(i18n.Locale()).ReadingEffortHigh() }
+
+// ReadingEffortHigh says "High"
+// in the language of msgs.
+func (msgs Messages) ReadingEffortHigh() string {
+	return Catalog.Format(msgs.locale, "readingEffortHigh", nil)
+}
+
+// ReadingEffortMax says "Max"
+// in the language the app shows.
+func ReadingEffortMax() string { return In(i18n.Locale()).ReadingEffortMax() }
+
+// ReadingEffortMax says "Max"
+// in the language of msgs.
+func (msgs Messages) ReadingEffortMax() string {
+	return Catalog.Format(msgs.locale, "readingEffortMax", nil)
+}
+
+// ReadingDirectRetry says "Retry"
+// in the language the app shows.
+func ReadingDirectRetry() string { return In(i18n.Locale()).ReadingDirectRetry() }
+
+// ReadingDirectRetry says "Retry"
+// in the language of msgs.
+func (msgs Messages) ReadingDirectRetry() string {
+	return Catalog.Format(msgs.locale, "readingDirectRetry", nil)
+}
+
+// ReadingBookMissingChapter says "Add a chapter title to the question."
+// in the language the app shows.
+func ReadingBookMissingChapter() string { return In(i18n.Locale()).ReadingBookMissingChapter() }
+
+// ReadingBookMissingChapter says "Add a chapter title to the question."
+// in the language of msgs.
+func (msgs Messages) ReadingBookMissingChapter() string {
+	return Catalog.Format(msgs.locale, "readingBookMissingChapter", nil)
+}
+
+// ReadingSimpleAsk says "Ask a question…"
+// in the language the app shows.
+func ReadingSimpleAsk() string { return In(i18n.Locale()).ReadingSimpleAsk() }
+
+// ReadingSimpleAsk says "Ask a question…"
+// in the language of msgs.
+func (msgs Messages) ReadingSimpleAsk() string {
+	return Catalog.Format(msgs.locale, "readingSimpleAsk", nil)
+}
+
+// ReadingBookServiceError says "Could not answer from this book. The file or conversation may be too long."
+// in the language the app shows.
+func ReadingBookServiceError() string { return In(i18n.Locale()).ReadingBookServiceError() }
+
+// ReadingBookServiceError says "Could not answer from this book. The file or conversation may be too long."
+// in the language of msgs.
+func (msgs Messages) ReadingBookServiceError() string {
+	return Catalog.Format(msgs.locale, "readingBookServiceError", nil)
+}
+
+// ReadingCloudRetry says "Retry connection"
+// in the language the app shows.
+func ReadingCloudRetry() string { return In(i18n.Locale()).ReadingCloudRetry() }
+
+// ReadingCloudRetry says "Retry connection"
+// in the language of msgs.
+func (msgs Messages) ReadingCloudRetry() string {
+	return Catalog.Format(msgs.locale, "readingCloudRetry", nil)
+}
+
+// ReadingCloudManage says "Manage uploads"
+// in the language the app shows.
+func ReadingCloudManage() string { return In(i18n.Locale()).ReadingCloudManage() }
+
+// ReadingCloudManage says "Manage uploads"
+// in the language of msgs.
+func (msgs Messages) ReadingCloudManage() string {
+	return Catalog.Format(msgs.locale, "readingCloudManage", nil)
+}
+
+// ReadingCloudTitle says "Uploaded books"
+// in the language the app shows.
+func ReadingCloudTitle() string { return In(i18n.Locale()).ReadingCloudTitle() }
+
+// ReadingCloudTitle says "Uploaded books"
+// in the language of msgs.
+func (msgs Messages) ReadingCloudTitle() string {
+	return Catalog.Format(msgs.locale, "readingCloudTitle", nil)
+}
+
+// ReadingCloudAccount says "DeepSeek uploads from this device and key"
+// in the language the app shows.
+func ReadingCloudAccount() string { return In(i18n.Locale()).ReadingCloudAccount() }
+
+// ReadingCloudAccount says "DeepSeek uploads from this device and key"
+// in the language of msgs.
+func (msgs Messages) ReadingCloudAccount() string {
+	return Catalog.Format(msgs.locale, "readingCloudAccount", nil)
+}
+
+// ReadingCloudEmpty says "No books uploaded"
+// in the language the app shows.
+func ReadingCloudEmpty() string { return In(i18n.Locale()).ReadingCloudEmpty() }
+
+// ReadingCloudEmpty says "No books uploaded"
+// in the language of msgs.
+func (msgs Messages) ReadingCloudEmpty() string {
+	return Catalog.Format(msgs.locale, "readingCloudEmpty", nil)
+}
+
+// ReadingCloudDelete says "Delete cloud file"
+// in the language the app shows.
+func ReadingCloudDelete() string { return In(i18n.Locale()).ReadingCloudDelete() }
+
+// ReadingCloudDelete says "Delete cloud file"
+// in the language of msgs.
+func (msgs Messages) ReadingCloudDelete() string {
+	return Catalog.Format(msgs.locale, "readingCloudDelete", nil)
+}
+
+// ReadingCloudDeleted says "Cloud file removed. Local data retained."
+// in the language the app shows.
+func ReadingCloudDeleted() string { return In(i18n.Locale()).ReadingCloudDeleted() }
+
+// ReadingCloudDeleted says "Cloud file removed. Local data retained."
+// in the language of msgs.
+func (msgs Messages) ReadingCloudDeleted() string {
+	return Catalog.Format(msgs.locale, "readingCloudDeleted", nil)
+}
+
+// ReadingCloudConfirm says "Remove this file from DeepSeek? Local books, notes and chats will be kept."
+// in the language the app shows.
+func ReadingCloudConfirm() string { return In(i18n.Locale()).ReadingCloudConfirm() }
+
+// ReadingCloudConfirm says "Remove this file from DeepSeek? Local books, notes and chats will be kept."
+// in the language of msgs.
+func (msgs Messages) ReadingCloudConfirm() string {
+	return Catalog.Format(msgs.locale, "readingCloudConfirm", nil)
+}
+
+// ReadingCloudReplace says "Upload the entire book again and replace its existing cloud file?"
+// in the language the app shows.
+func ReadingCloudReplace() string { return In(i18n.Locale()).ReadingCloudReplace() }
+
+// ReadingCloudReplace says "Upload the entire book again and replace its existing cloud file?"
+// in the language of msgs.
+func (msgs Messages) ReadingCloudReplace() string {
+	return Catalog.Format(msgs.locale, "readingCloudReplace", nil)
+}
+
+// ReadingCloudFailed says "Unable to remove the cloud file. Check your connection and retry."
+// in the language the app shows.
+func ReadingCloudFailed() string { return In(i18n.Locale()).ReadingCloudFailed() }
+
+// ReadingCloudFailed says "Unable to remove the cloud file. Check your connection and retry."
+// in the language of msgs.
+func (msgs Messages) ReadingCloudFailed() string {
+	return Catalog.Format(msgs.locale, "readingCloudFailed", nil)
+}
+
+// ReadingCloudCleanup says "New file saved. Remove the older copy in Manage uploads."
+// in the language the app shows.
+func ReadingCloudCleanup() string { return In(i18n.Locale()).ReadingCloudCleanup() }
+
+// ReadingCloudCleanup says "New file saved. Remove the older copy in Manage uploads."
+// in the language of msgs.
+func (msgs Messages) ReadingCloudCleanup() string {
+	return Catalog.Format(msgs.locale, "readingCloudCleanup", nil)
+}
+
+// ReadingCloudCheck says "Checking book…"
+// in the language the app shows.
+func ReadingCloudCheck() string { return In(i18n.Locale()).ReadingCloudCheck() }
+
+// ReadingCloudCheck says "Checking book…"
+// in the language of msgs.
+func (msgs Messages) ReadingCloudCheck() string {
+	return Catalog.Format(msgs.locale, "readingCloudCheck", nil)
+}
+
+// ReadingThink says "Thinking"
+// in the language the app shows.
+func ReadingThink() string { return In(i18n.Locale()).ReadingThink() }
+
+// ReadingThink says "Thinking"
+// in the language of msgs.
+func (msgs Messages) ReadingThink() string {
+	return Catalog.Format(msgs.locale, "readingThink", nil)
+}
+
+// ReadingThinkDefault says "Default"
+// in the language the app shows.
+func ReadingThinkDefault() string { return In(i18n.Locale()).ReadingThinkDefault() }
+
+// ReadingThinkDefault says "Default"
+// in the language of msgs.
+func (msgs Messages) ReadingThinkDefault() string {
+	return Catalog.Format(msgs.locale, "readingThinkDefault", nil)
+}
+
+// ReadingThinkOn says "On"
+// in the language the app shows.
+func ReadingThinkOn() string { return In(i18n.Locale()).ReadingThinkOn() }
+
+// ReadingThinkOn says "On"
+// in the language of msgs.
+func (msgs Messages) ReadingThinkOn() string {
+	return Catalog.Format(msgs.locale, "readingThinkOn", nil)
+}
+
+// ReadingCopiedAnswer says "Copied"
+// in the language the app shows.
+func ReadingCopiedAnswer() string { return In(i18n.Locale()).ReadingCopiedAnswer() }
+
+// ReadingCopiedAnswer says "Copied"
+// in the language of msgs.
+func (msgs Messages) ReadingCopiedAnswer() string {
+	return Catalog.Format(msgs.locale, "readingCopiedAnswer", nil)
+}
+
+// ReadingBookNav says "Book chat"
+// in the language the app shows.
+func ReadingBookNav() string { return In(i18n.Locale()).ReadingBookNav() }
+
+// ReadingBookNav says "Book chat"
+// in the language of msgs.
+func (msgs Messages) ReadingBookNav() string {
+	return Catalog.Format(msgs.locale, "readingBookNav", nil)
+}
+
+// ReadingPlainNav says "Chat"
+// in the language the app shows.
+func ReadingPlainNav() string { return In(i18n.Locale()).ReadingPlainNav() }
+
+// ReadingPlainNav says "Chat"
+// in the language of msgs.
+func (msgs Messages) ReadingPlainNav() string {
+	return Catalog.Format(msgs.locale, "readingPlainNav", nil)
+}
+
+// ReadingWelcome says "What’s on your mind?"
+// in the language the app shows.
+func ReadingWelcome() string { return In(i18n.Locale()).ReadingWelcome() }
+
+// ReadingWelcome says "What’s on your mind?"
+// in the language of msgs.
+func (msgs Messages) ReadingWelcome() string {
+	return Catalog.Format(msgs.locale, "readingWelcome", nil)
+}
+
+// ReadingExplainSelection says "Explain text"
+// in the language the app shows.
+func ReadingExplainSelection() string { return In(i18n.Locale()).ReadingExplainSelection() }
+
+// ReadingExplainSelection says "Explain text"
+// in the language of msgs.
+func (msgs Messages) ReadingExplainSelection() string {
+	return Catalog.Format(msgs.locale, "readingExplainSelection", nil)
+}
+
+// ReadingSummarizeChapter says "Summarize"
+// in the language the app shows.
+func ReadingSummarizeChapter() string { return In(i18n.Locale()).ReadingSummarizeChapter() }
+
+// ReadingSummarizeChapter says "Summarize"
+// in the language of msgs.
+func (msgs Messages) ReadingSummarizeChapter() string {
+	return Catalog.Format(msgs.locale, "readingSummarizeChapter", nil)
+}
+
+// ReadingPeople says "Characters"
+// in the language the app shows.
+func ReadingPeople() string { return In(i18n.Locale()).ReadingPeople() }
+
+// ReadingPeople says "Characters"
+// in the language of msgs.
+func (msgs Messages) ReadingPeople() string {
+	return Catalog.Format(msgs.locale, "readingPeople", nil)
+}
+
+// ReadingPoints says "Key points"
+// in the language the app shows.
+func ReadingPoints() string { return In(i18n.Locale()).ReadingPoints() }
+
+// ReadingPoints says "Key points"
+// in the language of msgs.
+func (msgs Messages) ReadingPoints() string {
+	return Catalog.Format(msgs.locale, "readingPoints", nil)
+}
+
+// ReadingStructure says "Outline"
+// in the language the app shows.
+func ReadingStructure() string { return In(i18n.Locale()).ReadingStructure() }
+
+// ReadingStructure says "Outline"
+// in the language of msgs.
+func (msgs Messages) ReadingStructure() string {
+	return Catalog.Format(msgs.locale, "readingStructure", nil)
+}
+
+// ReadingPointsQuestion says "Explain the main ideas in your own words and show how they connect and why they matter."
+// in the language the app shows.
+func ReadingPointsQuestion() string { return In(i18n.Locale()).ReadingPointsQuestion() }
+
+// ReadingPointsQuestion says "Explain the main ideas in your own words and show how they connect and why they matter."
+// in the language of msgs.
+func (msgs Messages) ReadingPointsQuestion() string {
+	return Catalog.Format(msgs.locale, "readingPointsQuestion", nil)
+}
+
+// ReadingReadScope says "Read so far"
+// in the language the app shows.
+func ReadingReadScope() string { return In(i18n.Locale()).ReadingReadScope() }
+
+// ReadingReadScope says "Read so far"
+// in the language of msgs.
+func (msgs Messages) ReadingReadScope() string {
+	return Catalog.Format(msgs.locale, "readingReadScope", nil)
+}
+
+// ReadingChapterWarning says "The chapter may include unread text."
+// in the language the app shows.
+func ReadingChapterWarning() string { return In(i18n.Locale()).ReadingChapterWarning() }
+
+// ReadingChapterWarning says "The chapter may include unread text."
+// in the language of msgs.
+func (msgs Messages) ReadingChapterWarning() string {
+	return Catalog.Format(msgs.locale, "readingChapterWarning", nil)
+}
+
+// ReadingManageModel says "Manage model"
+// in the language the app shows.
+func ReadingManageModel() string { return In(i18n.Locale()).ReadingManageModel() }
+
+// ReadingManageModel says "Manage model"
+// in the language of msgs.
+func (msgs Messages) ReadingManageModel() string {
+	return Catalog.Format(msgs.locale, "readingManageModel", nil)
+}
+
+// ReadingConnectModel says "Connect model"
+// in the language the app shows.
+func ReadingConnectModel() string { return In(i18n.Locale()).ReadingConnectModel() }
+
+// ReadingConnectModel says "Connect model"
+// in the language of msgs.
+func (msgs Messages) ReadingConnectModel() string {
+	return Catalog.Format(msgs.locale, "readingConnectModel", nil)
+}
+
+// ReadingAskBook says "Ask about this book…"
+// in the language the app shows.
+func ReadingAskBook() string { return In(i18n.Locale()).ReadingAskBook() }
+
+// ReadingAskBook says "Ask about this book…"
+// in the language of msgs.
+func (msgs Messages) ReadingAskBook() string {
+	return Catalog.Format(msgs.locale, "readingAskBook", nil)
+}
+
+// ReadingHistoryTitle says "Conversations"
+// in the language the app shows.
+func ReadingHistoryTitle() string { return In(i18n.Locale()).ReadingHistoryTitle() }
+
+// ReadingHistoryTitle says "Conversations"
+// in the language of msgs.
+func (msgs Messages) ReadingHistoryTitle() string {
+	return Catalog.Format(msgs.locale, "readingHistoryTitle", nil)
+}
+
+// ReadingHistorySearch says "Search chats"
+// in the language the app shows.
+func ReadingHistorySearch() string { return In(i18n.Locale()).ReadingHistorySearch() }
+
+// ReadingHistorySearch says "Search chats"
+// in the language of msgs.
+func (msgs Messages) ReadingHistorySearch() string {
+	return Catalog.Format(msgs.locale, "readingHistorySearch", nil)
+}
+
+// ReadingToday says "Today"
+// in the language the app shows.
+func ReadingToday() string { return In(i18n.Locale()).ReadingToday() }
+
+// ReadingToday says "Today"
+// in the language of msgs.
+func (msgs Messages) ReadingToday() string {
+	return Catalog.Format(msgs.locale, "readingToday", nil)
+}
+
+// ReadingYesterday says "Yesterday"
+// in the language the app shows.
+func ReadingYesterday() string { return In(i18n.Locale()).ReadingYesterday() }
+
+// ReadingYesterday says "Yesterday"
+// in the language of msgs.
+func (msgs Messages) ReadingYesterday() string {
+	return Catalog.Format(msgs.locale, "readingYesterday", nil)
+}
+
+// ReadingOlder says "Earlier"
+// in the language the app shows.
+func ReadingOlder() string { return In(i18n.Locale()).ReadingOlder() }
+
+// ReadingOlder says "Earlier"
+// in the language of msgs.
+func (msgs Messages) ReadingOlder() string {
+	return Catalog.Format(msgs.locale, "readingOlder", nil)
+}
+
+// ReadingCurrentChat says "Current chat"
+// in the language the app shows.
+func ReadingCurrentChat() string { return In(i18n.Locale()).ReadingCurrentChat() }
+
+// ReadingCurrentChat says "Current chat"
+// in the language of msgs.
+func (msgs Messages) ReadingCurrentChat() string {
+	return Catalog.Format(msgs.locale, "readingCurrentChat", nil)
+}
+
+// ReadingRename says "Rename"
+// in the language the app shows.
+func ReadingRename() string { return In(i18n.Locale()).ReadingRename() }
+
+// ReadingRename says "Rename"
+// in the language of msgs.
+func (msgs Messages) ReadingRename() string {
+	return Catalog.Format(msgs.locale, "readingRename", nil)
+}
+
+// ReadingDraft says "Draft"
+// in the language the app shows.
+func ReadingDraft() string { return In(i18n.Locale()).ReadingDraft() }
+
+// ReadingDraft says "Draft"
+// in the language of msgs.
+func (msgs Messages) ReadingDraft() string {
+	return Catalog.Format(msgs.locale, "readingDraft", nil)
+}
+
+// ReadingDraftWarning says "Unsent drafts are kept in this window only."
+// in the language the app shows.
+func ReadingDraftWarning() string { return In(i18n.Locale()).ReadingDraftWarning() }
+
+// ReadingDraftWarning says "Unsent drafts are kept in this window only."
+// in the language of msgs.
+func (msgs Messages) ReadingDraftWarning() string {
+	return Catalog.Format(msgs.locale, "readingDraftWarning", nil)
+}
+
+// ReadingKeepDraft says "Keep draft and start"
+// in the language the app shows.
+func ReadingKeepDraft() string { return In(i18n.Locale()).ReadingKeepDraft() }
+
+// ReadingKeepDraft says "Keep draft and start"
+// in the language of msgs.
+func (msgs Messages) ReadingKeepDraft() string {
+	return Catalog.Format(msgs.locale, "readingKeepDraft", nil)
+}
+
+// ReadingContinueDraft says "Keep editing"
+// in the language the app shows.
+func ReadingContinueDraft() string { return In(i18n.Locale()).ReadingContinueDraft() }
+
+// ReadingContinueDraft says "Keep editing"
+// in the language of msgs.
+func (msgs Messages) ReadingContinueDraft() string {
+	return Catalog.Format(msgs.locale, "readingContinueDraft", nil)
+}
+
+// ReadingNoteSearch says "Search notes or passages"
+// in the language the app shows.
+func ReadingNoteSearch() string { return In(i18n.Locale()).ReadingNoteSearch() }
+
+// ReadingNoteSearch says "Search notes or passages"
+// in the language of msgs.
+func (msgs Messages) ReadingNoteSearch() string {
+	return Catalog.Format(msgs.locale, "readingNoteSearch", nil)
+}
+
+// ReadingAllNotes says "All"
+// in the language the app shows.
+func ReadingAllNotes() string { return In(i18n.Locale()).ReadingAllNotes() }
+
+// ReadingAllNotes says "All"
+// in the language of msgs.
+func (msgs Messages) ReadingAllNotes() string {
+	return Catalog.Format(msgs.locale, "readingAllNotes", nil)
+}
+
+// ReadingMarks says "Highlights"
+// in the language the app shows.
+func ReadingMarks() string { return In(i18n.Locale()).ReadingMarks() }
+
+// ReadingMarks says "Highlights"
+// in the language of msgs.
+func (msgs Messages) ReadingMarks() string {
+	return Catalog.Format(msgs.locale, "readingMarks", nil)
+}
+
+// ReadingAiNotes says "AI notes"
+// in the language the app shows.
+func ReadingAiNotes() string { return In(i18n.Locale()).ReadingAiNotes() }
+
+// ReadingAiNotes says "AI notes"
+// in the language of msgs.
+func (msgs Messages) ReadingAiNotes() string {
+	return Catalog.Format(msgs.locale, "readingAiNotes", nil)
+}
+
+// ReadingNoResults says "No matches"
+// in the language the app shows.
+func ReadingNoResults() string { return In(i18n.Locale()).ReadingNoResults() }
+
+// ReadingNoResults says "No matches"
+// in the language of msgs.
+func (msgs Messages) ReadingNoResults() string {
+	return Catalog.Format(msgs.locale, "readingNoResults", nil)
+}
+
+// ReadingNotePersonal says "Personal note"
+// in the language the app shows.
+func ReadingNotePersonal() string { return In(i18n.Locale()).ReadingNotePersonal() }
+
+// ReadingNotePersonal says "Personal note"
+// in the language of msgs.
+func (msgs Messages) ReadingNotePersonal() string {
+	return Catalog.Format(msgs.locale, "readingNotePersonal", nil)
+}
+
+// ReadingReadReply says "New reply"
+// in the language the app shows.
+func ReadingReadReply() string { return In(i18n.Locale()).ReadingReadReply() }
+
+// ReadingReadReply says "New reply"
+// in the language of msgs.
+func (msgs Messages) ReadingReadReply() string {
+	return Catalog.Format(msgs.locale, "readingReadReply", nil)
+}
+
+// ReadingNoChats says "No conversations yet"
+// in the language the app shows.
+func ReadingNoChats() string { return In(i18n.Locale()).ReadingNoChats() }
+
+// ReadingNoChats says "No conversations yet"
+// in the language of msgs.
+func (msgs Messages) ReadingNoChats() string {
+	return Catalog.Format(msgs.locale, "readingNoChats", nil)
+}
+
+// ReadingNoCitation says "Unable to locate this passage. Check the citation."
+// in the language the app shows.
+func ReadingNoCitation() string { return In(i18n.Locale()).ReadingNoCitation() }
+
+// ReadingNoCitation says "Unable to locate this passage. Check the citation."
+// in the language of msgs.
+func (msgs Messages) ReadingNoCitation() string {
+	return Catalog.Format(msgs.locale, "readingNoCitation", nil)
+}
+
 // ReadingDav says "WebDAV sync"
 // in the language the app shows.
 func ReadingDav() string { return In(i18n.Locale()).ReadingDav() }
@@ -15137,11 +16587,11 @@ func (msgs Messages) ReadingDav() string {
 	return Catalog.Format(msgs.locale, "readingDav", nil)
 }
 
-// ReadingAiHint says "Use an OpenAI-compatible API, optionally shared with PDF recognition. Review passages, questions and context before s…"
+// ReadingAiHint says "Use an OpenAI-compatible API or share the PDF connection. Enter sends the question."
 // in the language the app shows.
 func ReadingAiHint() string { return In(i18n.Locale()).ReadingAiHint() }
 
-// ReadingAiHint says "Use an OpenAI-compatible API, optionally shared with PDF recognition. Review passages, questions and context before s…"
+// ReadingAiHint says "Use an OpenAI-compatible API or share the PDF connection. Enter sends the question."
 // in the language of msgs.
 func (msgs Messages) ReadingAiHint() string {
 	return Catalog.Format(msgs.locale, "readingAiHint", nil)
@@ -15677,16 +17127,6 @@ func (msgs Messages) ReadingSelectedHits() string {
 	return Catalog.Format(msgs.locale, "readingSelectedHits", nil)
 }
 
-// ReadingExcerptsOnly says "Selected excerpts only. No prior answers or notes."
-// in the language the app shows.
-func ReadingExcerptsOnly() string { return In(i18n.Locale()).ReadingExcerptsOnly() }
-
-// ReadingExcerptsOnly says "Selected excerpts only. No prior answers or notes."
-// in the language of msgs.
-func (msgs Messages) ReadingExcerptsOnly() string {
-	return Catalog.Format(msgs.locale, "readingExcerptsOnly", nil)
-}
-
 // ReadingCharacters says "Characters"
 // in the language the app shows.
 func ReadingCharacters() string { return In(i18n.Locale()).ReadingCharacters() }
@@ -15777,16 +17217,6 @@ func (msgs Messages) ReadingDraftHint() string {
 	return Catalog.Format(msgs.locale, "readingDraftHint", nil)
 }
 
-// ReadingReviewDetails says "Review text"
-// in the language the app shows.
-func ReadingReviewDetails() string { return In(i18n.Locale()).ReadingReviewDetails() }
-
-// ReadingReviewDetails says "Review text"
-// in the language of msgs.
-func (msgs Messages) ReadingReviewDetails() string {
-	return Catalog.Format(msgs.locale, "readingReviewDetails", nil)
-}
-
 // ReadingReturn says "Back to reading position"
 // in the language the app shows.
 func ReadingReturn() string { return In(i18n.Locale()).ReadingReturn() }
@@ -15795,16 +17225,6 @@ func ReadingReturn() string { return In(i18n.Locale()).ReadingReturn() }
 // in the language of msgs.
 func (msgs Messages) ReadingReturn() string {
 	return Catalog.Format(msgs.locale, "readingReturn", nil)
-}
-
-// ReadingScopeChanged says "The scope or permissions changed. Earlier turns are excluded."
-// in the language the app shows.
-func ReadingScopeChanged() string { return In(i18n.Locale()).ReadingScopeChanged() }
-
-// ReadingScopeChanged says "The scope or permissions changed. Earlier turns are excluded."
-// in the language of msgs.
-func (msgs Messages) ReadingScopeChanged() string {
-	return Catalog.Format(msgs.locale, "readingScopeChanged", nil)
 }
 
 // ReadingSelectionBusy says "Finish the current task first, then select again."
@@ -15825,16 +17245,6 @@ func ReadingScopeCount() string { return In(i18n.Locale()).ReadingScopeCount() }
 // in the language of msgs.
 func (msgs Messages) ReadingScopeCount() string {
 	return Catalog.Format(msgs.locale, "readingScopeCount", nil)
-}
-
-// ReadingTurnCount says "Prior turns"
-// in the language the app shows.
-func ReadingTurnCount() string { return In(i18n.Locale()).ReadingTurnCount() }
-
-// ReadingTurnCount says "Prior turns"
-// in the language of msgs.
-func (msgs Messages) ReadingTurnCount() string {
-	return Catalog.Format(msgs.locale, "readingTurnCount", nil)
 }
 
 // ReadingRequestCount says "Requests"
@@ -15937,11 +17347,11 @@ func (msgs Messages) ReadingVariableInvalid() string {
 	return Catalog.Format(msgs.locale, "readingVariableInvalid", nil)
 }
 
-// ReadingReviewExpired says "The book, scope or permissions changed. Review again."
+// ReadingReviewExpired says "Book, scope or permissions changed. Send again."
 // in the language the app shows.
 func ReadingReviewExpired() string { return In(i18n.Locale()).ReadingReviewExpired() }
 
-// ReadingReviewExpired says "The book, scope or permissions changed. Review again."
+// ReadingReviewExpired says "Book, scope or permissions changed. Send again."
 // in the language of msgs.
 func (msgs Messages) ReadingReviewExpired() string {
 	return Catalog.Format(msgs.locale, "readingReviewExpired", nil)
@@ -16077,11 +17487,11 @@ func (msgs Messages) ReadingPermitPosition() string {
 	return Catalog.Format(msgs.locale, "readingPermitPosition", nil)
 }
 
-// ReadingVariableHint says "Variables expand in preview. Text refers to attached sources only. No extra text is fetched."
+// ReadingVariableHint says "Passage variables use the selected range when you send. Ordinary chat does not fetch book text."
 // in the language the app shows.
 func ReadingVariableHint() string { return In(i18n.Locale()).ReadingVariableHint() }
 
-// ReadingVariableHint says "Variables expand in preview. Text refers to attached sources only. No extra text is fetched."
+// ReadingVariableHint says "Passage variables use the selected range when you send. Ordinary chat does not fetch book text."
 // in the language of msgs.
 func (msgs Messages) ReadingVariableHint() string {
 	return Catalog.Format(msgs.locale, "readingVariableHint", nil)
@@ -16155,16 +17565,6 @@ func ReadingQuestion() string { return In(i18n.Locale()).ReadingQuestion() }
 // in the language of msgs.
 func (msgs Messages) ReadingQuestion() string {
 	return Catalog.Format(msgs.locale, "readingQuestion", nil)
-}
-
-// ReadingPreview says "Review"
-// in the language the app shows.
-func ReadingPreview() string { return In(i18n.Locale()).ReadingPreview() }
-
-// ReadingPreview says "Review"
-// in the language of msgs.
-func (msgs Messages) ReadingPreview() string {
-	return Catalog.Format(msgs.locale, "readingPreview", nil)
 }
 
 // ReadingSend says "Confirm and send"
@@ -16547,11 +17947,11 @@ func (msgs Messages) ReadingUnderlined() string {
 	return Catalog.Format(msgs.locale, "readingUnderlined", nil)
 }
 
-// ReadingNoNotes says "No notes yet. Select text in the book to write a note."
+// ReadingNoNotes says "Select text to highlight, underline or write a note."
 // in the language the app shows.
 func ReadingNoNotes() string { return In(i18n.Locale()).ReadingNoNotes() }
 
-// ReadingNoNotes says "No notes yet. Select text in the book to write a note."
+// ReadingNoNotes says "Select text to highlight, underline or write a note."
 // in the language of msgs.
 func (msgs Messages) ReadingNoNotes() string {
 	return Catalog.Format(msgs.locale, "readingNoNotes", nil)
@@ -16625,16 +18025,6 @@ func ReadingSearchReset() string { return In(i18n.Locale()).ReadingSearchReset()
 // in the language of msgs.
 func (msgs Messages) ReadingSearchReset() string {
 	return Catalog.Format(msgs.locale, "readingSearchReset", nil)
-}
-
-// ReadingRetryPreview says "Review before retrying"
-// in the language the app shows.
-func ReadingRetryPreview() string { return In(i18n.Locale()).ReadingRetryPreview() }
-
-// ReadingRetryPreview says "Review before retrying"
-// in the language of msgs.
-func (msgs Messages) ReadingRetryPreview() string {
-	return Catalog.Format(msgs.locale, "readingRetryPreview", nil)
 }
 
 // ReadingStopped says "Stopped. Your draft is still here."
@@ -16817,34 +18207,84 @@ func (msgs Messages) ReadingCancelRemove() string {
 	return Catalog.Format(msgs.locale, "readingCancelRemove", nil)
 }
 
-// ReadingHistorySent says "Prior answers included"
+// ReadingLinkChapter says "Connect to this chapter"
 // in the language the app shows.
-func ReadingHistorySent() string { return In(i18n.Locale()).ReadingHistorySent() }
+func ReadingLinkChapter() string { return In(i18n.Locale()).ReadingLinkChapter() }
 
-// ReadingHistorySent says "Prior answers included"
+// ReadingLinkChapter says "Connect to this chapter"
 // in the language of msgs.
-func (msgs Messages) ReadingHistorySent() string {
-	return Catalog.Format(msgs.locale, "readingHistorySent", nil)
+func (msgs Messages) ReadingLinkChapter() string {
+	return Catalog.Format(msgs.locale, "readingLinkChapter", nil)
 }
 
-// ReadingContextHint says "Up to 4 recent turns and 8,000 characters. Check the text below."
+// ReadingLinkChapterText says "Connect the previous discussion to this chapter. Identify parallels, changes or disagreements. Distinguish the previo…"
 // in the language the app shows.
-func ReadingContextHint() string { return In(i18n.Locale()).ReadingContextHint() }
+func ReadingLinkChapterText() string { return In(i18n.Locale()).ReadingLinkChapterText() }
 
-// ReadingContextHint says "Up to 4 recent turns and 8,000 characters. Check the text below."
+// ReadingLinkChapterText says "Connect the previous discussion to this chapter. Identify parallels, changes or disagreements. Distinguish the previo…"
 // in the language of msgs.
-func (msgs Messages) ReadingContextHint() string {
-	return Catalog.Format(msgs.locale, "readingContextHint", nil)
+func (msgs Messages) ReadingLinkChapterText() string {
+	return Catalog.Format(msgs.locale, "readingLinkChapterText", nil)
 }
 
-// ReadingBatchHint says "All sections go to this service in order, followed by their summaries for merging. Each request may incur a charge."
+// ReadingLinkSearch says "Follow up on excerpts"
 // in the language the app shows.
-func ReadingBatchHint() string { return In(i18n.Locale()).ReadingBatchHint() }
+func ReadingLinkSearch() string { return In(i18n.Locale()).ReadingLinkSearch() }
 
-// ReadingBatchHint says "All sections go to this service in order, followed by their summaries for merging. Each request may incur a charge."
+// ReadingLinkSearch says "Follow up on excerpts"
 // in the language of msgs.
-func (msgs Messages) ReadingBatchHint() string {
-	return Catalog.Format(msgs.locale, "readingBatchHint", nil)
+func (msgs Messages) ReadingLinkSearch() string {
+	return Catalog.Format(msgs.locale, "readingLinkSearch", nil)
+}
+
+// ReadingLinkSearchText says "Continue the previous discussion using the same excerpts I have read. Cite a detail worth pursuing and distinguish fa…"
+// in the language the app shows.
+func ReadingLinkSearchText() string { return In(i18n.Locale()).ReadingLinkSearchText() }
+
+// ReadingLinkSearchText says "Continue the previous discussion using the same excerpts I have read. Cite a detail worth pursuing and distinguish fa…"
+// in the language of msgs.
+func (msgs Messages) ReadingLinkSearchText() string {
+	return Catalog.Format(msgs.locale, "readingLinkSearchText", nil)
+}
+
+// ReadingLinkExpired says "The earlier sources could not be verified within your reading progress. Return to your previous position or choose a …"
+// in the language the app shows.
+func ReadingLinkExpired() string { return In(i18n.Locale()).ReadingLinkExpired() }
+
+// ReadingLinkExpired says "The earlier sources could not be verified within your reading progress. Return to your previous position or choose a …"
+// in the language of msgs.
+func (msgs Messages) ReadingLinkExpired() string {
+	return Catalog.Format(msgs.locale, "readingLinkExpired", nil)
+}
+
+// ReadingShortenLimit says "The last exchange is too long to shorten in full. Copy the part you want to condense into a new chat."
+// in the language the app shows.
+func ReadingShortenLimit() string { return In(i18n.Locale()).ReadingShortenLimit() }
+
+// ReadingShortenLimit says "The last exchange is too long to shorten in full. Copy the part you want to condense into a new chat."
+// in the language of msgs.
+func (msgs Messages) ReadingShortenLimit() string {
+	return Catalog.Format(msgs.locale, "readingShortenLimit", nil)
+}
+
+// ReadingPriorMemory says "Previous discussion excerpt"
+// in the language the app shows.
+func ReadingPriorMemory() string { return In(i18n.Locale()).ReadingPriorMemory() }
+
+// ReadingPriorMemory says "Previous discussion excerpt"
+// in the language of msgs.
+func (msgs Messages) ReadingPriorMemory() string {
+	return Catalog.Format(msgs.locale, "readingPriorMemory", nil)
+}
+
+// ReadingAnswerOnly says "Shorten the previous answer without resending the source."
+// in the language the app shows.
+func ReadingAnswerOnly() string { return In(i18n.Locale()).ReadingAnswerOnly() }
+
+// ReadingAnswerOnly says "Shorten the previous answer without resending the source."
+// in the language of msgs.
+func (msgs Messages) ReadingAnswerOnly() string {
+	return Catalog.Format(msgs.locale, "readingAnswerOnly", nil)
 }
 
 // ReadingDigestHint says "Follow-ups use section summaries. Numbers link to the original text."
@@ -16875,16 +18315,6 @@ func ReadingSummaryAll() string { return In(i18n.Locale()).ReadingSummaryAll() }
 // in the language of msgs.
 func (msgs Messages) ReadingSummaryAll() string {
 	return Catalog.Format(msgs.locale, "readingSummaryAll", nil)
-}
-
-// ReadingReviewHint says "Review the text before sending it to the configured AI service."
-// in the language the app shows.
-func ReadingReviewHint() string { return In(i18n.Locale()).ReadingReviewHint() }
-
-// ReadingReviewHint says "Review the text before sending it to the configured AI service."
-// in the language of msgs.
-func (msgs Messages) ReadingReviewHint() string {
-	return Catalog.Format(msgs.locale, "readingReviewHint", nil)
 }
 
 // ReadingPrevPart says "Previous section"
@@ -18471,4 +19901,324 @@ func ClipsOpenSaved() string { return In(i18n.Locale()).ClipsOpenSaved() }
 // in the language of msgs.
 func (msgs Messages) ClipsOpenSaved() string {
 	return Catalog.Format(msgs.locale, "clipsOpenSaved", nil)
+}
+
+// ReadingLastWeek says "Last 7 days"
+// in the language the app shows.
+func ReadingLastWeek() string { return In(i18n.Locale()).ReadingLastWeek() }
+
+// ReadingLastWeek says "Last 7 days"
+// in the language of msgs.
+func (msgs Messages) ReadingLastWeek() string {
+	return Catalog.Format(msgs.locale, "readingLastWeek", nil)
+}
+
+// ReadingLastMonth says "Last 30 days"
+// in the language the app shows.
+func ReadingLastMonth() string { return In(i18n.Locale()).ReadingLastMonth() }
+
+// ReadingLastMonth says "Last 30 days"
+// in the language of msgs.
+func (msgs Messages) ReadingLastMonth() string {
+	return Catalog.Format(msgs.locale, "readingLastMonth", nil)
+}
+
+// ReadingBookTitle says "Book overview"
+// in the language the app shows.
+func ReadingBookTitle() string { return In(i18n.Locale()).ReadingBookTitle() }
+
+// ReadingBookTitle says "Book overview"
+// in the language of msgs.
+func (msgs Messages) ReadingBookTitle() string {
+	return Catalog.Format(msgs.locale, "readingBookTitle", nil)
+}
+
+// ReadingHighlight says "Highlight"
+// in the language the app shows.
+func ReadingHighlight() string { return In(i18n.Locale()).ReadingHighlight() }
+
+// ReadingHighlight says "Highlight"
+// in the language of msgs.
+func (msgs Messages) ReadingHighlight() string {
+	return Catalog.Format(msgs.locale, "readingHighlight", nil)
+}
+
+// ReadingLineMark says "Underline"
+// in the language the app shows.
+func ReadingLineMark() string { return In(i18n.Locale()).ReadingLineMark() }
+
+// ReadingLineMark says "Underline"
+// in the language of msgs.
+func (msgs Messages) ReadingLineMark() string {
+	return Catalog.Format(msgs.locale, "readingLineMark", nil)
+}
+
+// ReadingNoMark says "No mark"
+// in the language the app shows.
+func ReadingNoMark() string { return In(i18n.Locale()).ReadingNoMark() }
+
+// ReadingNoMark says "No mark"
+// in the language of msgs.
+func (msgs Messages) ReadingNoMark() string {
+	return Catalog.Format(msgs.locale, "readingNoMark", nil)
+}
+
+// ReadingClearMark says "Remove mark"
+// in the language the app shows.
+func ReadingClearMark() string { return In(i18n.Locale()).ReadingClearMark() }
+
+// ReadingClearMark says "Remove mark"
+// in the language of msgs.
+func (msgs Messages) ReadingClearMark() string {
+	return Catalog.Format(msgs.locale, "readingClearMark", nil)
+}
+
+// ReadingMarkStyle says "Mark style"
+// in the language the app shows.
+func ReadingMarkStyle() string { return In(i18n.Locale()).ReadingMarkStyle() }
+
+// ReadingMarkStyle says "Mark style"
+// in the language of msgs.
+func (msgs Messages) ReadingMarkStyle() string {
+	return Catalog.Format(msgs.locale, "readingMarkStyle", nil)
+}
+
+// ReadingMarkColors says "Mark color"
+// in the language the app shows.
+func ReadingMarkColors() string { return In(i18n.Locale()).ReadingMarkColors() }
+
+// ReadingMarkColors says "Mark color"
+// in the language of msgs.
+func (msgs Messages) ReadingMarkColors() string {
+	return Catalog.Format(msgs.locale, "readingMarkColors", nil)
+}
+
+// ReadingYellow says "Yellow"
+// in the language the app shows.
+func ReadingYellow() string { return In(i18n.Locale()).ReadingYellow() }
+
+// ReadingYellow says "Yellow"
+// in the language of msgs.
+func (msgs Messages) ReadingYellow() string {
+	return Catalog.Format(msgs.locale, "readingYellow", nil)
+}
+
+// ReadingGreen says "Green"
+// in the language the app shows.
+func ReadingGreen() string { return In(i18n.Locale()).ReadingGreen() }
+
+// ReadingGreen says "Green"
+// in the language of msgs.
+func (msgs Messages) ReadingGreen() string {
+	return Catalog.Format(msgs.locale, "readingGreen", nil)
+}
+
+// ReadingBlue says "Blue"
+// in the language the app shows.
+func ReadingBlue() string { return In(i18n.Locale()).ReadingBlue() }
+
+// ReadingBlue says "Blue"
+// in the language of msgs.
+func (msgs Messages) ReadingBlue() string {
+	return Catalog.Format(msgs.locale, "readingBlue", nil)
+}
+
+// ReadingOrange says "Orange"
+// in the language the app shows.
+func ReadingOrange() string { return In(i18n.Locale()).ReadingOrange() }
+
+// ReadingOrange says "Orange"
+// in the language of msgs.
+func (msgs Messages) ReadingOrange() string {
+	return Catalog.Format(msgs.locale, "readingOrange", nil)
+}
+
+// ReadingPurple says "Purple"
+// in the language the app shows.
+func ReadingPurple() string { return In(i18n.Locale()).ReadingPurple() }
+
+// ReadingPurple says "Purple"
+// in the language of msgs.
+func (msgs Messages) ReadingPurple() string {
+	return Catalog.Format(msgs.locale, "readingPurple", nil)
+}
+
+// ReadingBookmarkSearch says "Search bookmarks"
+// in the language the app shows.
+func ReadingBookmarkSearch() string { return In(i18n.Locale()).ReadingBookmarkSearch() }
+
+// ReadingBookmarkSearch says "Search bookmarks"
+// in the language of msgs.
+func (msgs Messages) ReadingBookmarkSearch() string {
+	return Catalog.Format(msgs.locale, "readingBookmarkSearch", nil)
+}
+
+// ReadingFilterNotes says "Filter notes"
+// in the language the app shows.
+func ReadingFilterNotes() string { return In(i18n.Locale()).ReadingFilterNotes() }
+
+// ReadingFilterNotes says "Filter notes"
+// in the language of msgs.
+func (msgs Messages) ReadingFilterNotes() string {
+	return Catalog.Format(msgs.locale, "readingFilterNotes", nil)
+}
+
+// ReadingExportNotes says "Export notes"
+// in the language the app shows.
+func ReadingExportNotes() string { return In(i18n.Locale()).ReadingExportNotes() }
+
+// ReadingExportNotes says "Export notes"
+// in the language of msgs.
+func (msgs Messages) ReadingExportNotes() string {
+	return Catalog.Format(msgs.locale, "readingExportNotes", nil)
+}
+
+// ReadingBookNotes says "General"
+// in the language the app shows.
+func ReadingBookNotes() string { return In(i18n.Locale()).ReadingBookNotes() }
+
+// ReadingBookNotes says "General"
+// in the language of msgs.
+func (msgs Messages) ReadingBookNotes() string {
+	return Catalog.Format(msgs.locale, "readingBookNotes", nil)
+}
+
+// ReadingNotesSaved says "Notes exported"
+// in the language the app shows.
+func ReadingNotesSaved() string { return In(i18n.Locale()).ReadingNotesSaved() }
+
+// ReadingNotesSaved says "Notes exported"
+// in the language of msgs.
+func (msgs Messages) ReadingNotesSaved() string {
+	return Catalog.Format(msgs.locale, "readingNotesSaved", nil)
+}
+
+// ReadingMarkFailed says "Mark not saved. Select the passage again and retry."
+// in the language the app shows.
+func ReadingMarkFailed() string { return In(i18n.Locale()).ReadingMarkFailed() }
+
+// ReadingMarkFailed says "Mark not saved. Select the passage again and retry."
+// in the language of msgs.
+func (msgs Messages) ReadingMarkFailed() string {
+	return Catalog.Format(msgs.locale, "readingMarkFailed", nil)
+}
+
+// ReadingJumpPassage says "Go to passage"
+// in the language the app shows.
+func ReadingJumpPassage() string { return In(i18n.Locale()).ReadingJumpPassage() }
+
+// ReadingJumpPassage says "Go to passage"
+// in the language of msgs.
+func (msgs Messages) ReadingJumpPassage() string {
+	return Catalog.Format(msgs.locale, "readingJumpPassage", nil)
+}
+
+// ReadingCopySelected says "Copy"
+// in the language the app shows.
+func ReadingCopySelected() string { return In(i18n.Locale()).ReadingCopySelected() }
+
+// ReadingCopySelected says "Copy"
+// in the language of msgs.
+func (msgs Messages) ReadingCopySelected() string {
+	return Catalog.Format(msgs.locale, "readingCopySelected", nil)
+}
+
+// ReadingMarkConflict says "Finish or cancel the current action before marking text."
+// in the language the app shows.
+func ReadingMarkConflict() string { return In(i18n.Locale()).ReadingMarkConflict() }
+
+// ReadingMarkConflict says "Finish or cancel the current action before marking text."
+// in the language of msgs.
+func (msgs Messages) ReadingMarkConflict() string {
+	return Catalog.Format(msgs.locale, "readingMarkConflict", nil)
+}
+
+// ReadingModelConfig says "Model settings"
+// in the language the app shows.
+func ReadingModelConfig() string { return In(i18n.Locale()).ReadingModelConfig() }
+
+// ReadingModelConfig says "Model settings"
+// in the language of msgs.
+func (msgs Messages) ReadingModelConfig() string {
+	return Catalog.Format(msgs.locale, "readingModelConfig", nil)
+}
+
+// ReadingProvider says "Provider"
+// in the language the app shows.
+func ReadingProvider() string { return In(i18n.Locale()).ReadingProvider() }
+
+// ReadingProvider says "Provider"
+// in the language of msgs.
+func (msgs Messages) ReadingProvider() string {
+	return Catalog.Format(msgs.locale, "readingProvider", nil)
+}
+
+// ReadingCustomService says "Custom compatible service"
+// in the language the app shows.
+func ReadingCustomService() string { return In(i18n.Locale()).ReadingCustomService() }
+
+// ReadingCustomService says "Custom compatible service"
+// in the language of msgs.
+func (msgs Messages) ReadingCustomService() string {
+	return Catalog.Format(msgs.locale, "readingCustomService", nil)
+}
+
+// ReadingModelChanged says "Settings changed in another window. Reopen this dialog."
+// in the language the app shows.
+func ReadingModelChanged() string { return In(i18n.Locale()).ReadingModelChanged() }
+
+// ReadingModelChanged says "Settings changed in another window. Reopen this dialog."
+// in the language of msgs.
+func (msgs Messages) ReadingModelChanged() string {
+	return Catalog.Format(msgs.locale, "readingModelChanged", nil)
+}
+
+// ReadingGenerating says "Generating"
+// in the language the app shows.
+func ReadingGenerating() string { return In(i18n.Locale()).ReadingGenerating() }
+
+// ReadingGenerating says "Generating"
+// in the language of msgs.
+func (msgs Messages) ReadingGenerating() string {
+	return Catalog.Format(msgs.locale, "readingGenerating", nil)
+}
+
+// ReadingReflecting says "Thinking"
+// in the language the app shows.
+func ReadingReflecting() string { return In(i18n.Locale()).ReadingReflecting() }
+
+// ReadingReflecting says "Thinking"
+// in the language of msgs.
+func (msgs Messages) ReadingReflecting() string {
+	return Catalog.Format(msgs.locale, "readingReflecting", nil)
+}
+
+// ReadingGathering says "Reading"
+// in the language the app shows.
+func ReadingGathering() string { return In(i18n.Locale()).ReadingGathering() }
+
+// ReadingGathering says "Reading"
+// in the language of msgs.
+func (msgs Messages) ReadingGathering() string {
+	return Catalog.Format(msgs.locale, "readingGathering", nil)
+}
+
+// ReadingModelInUse says "Finish or cancel the model change in the other window first."
+// in the language the app shows.
+func ReadingModelInUse() string { return In(i18n.Locale()).ReadingModelInUse() }
+
+// ReadingModelInUse says "Finish or cancel the model change in the other window first."
+// in the language of msgs.
+func (msgs Messages) ReadingModelInUse() string {
+	return Catalog.Format(msgs.locale, "readingModelInUse", nil)
+}
+
+// ReadingResizeSidebar says "Drag to resize the sidebar, double-click to reset"
+// in the language the app shows.
+func ReadingResizeSidebar() string { return In(i18n.Locale()).ReadingResizeSidebar() }
+
+// ReadingResizeSidebar says "Drag to resize the sidebar, double-click to reset"
+// in the language of msgs.
+func (msgs Messages) ReadingResizeSidebar() string {
+	return Catalog.Format(msgs.locale, "readingResizeSidebar", nil)
 }

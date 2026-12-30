@@ -1,7 +1,8 @@
+//go:build !lite
+
 package app
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,40 +13,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
-	"dalibre/internal/calibre"
-	"dalibre/internal/readerhost"
 	"dalibre/internal/readingservice"
 	"dalibre/internal/settings"
 )
-
-func serviceReader(t *testing.T, a *App) *bookReader {
-	t.Helper()
-	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
-	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
-	store := a.readers.store
-	s, err := readerhost.Open(t.Context(), readerhost.Source{Library: "library", BookID: 9, Format: "EPUB", Path: writeTemp(t, "reading.epub", "test-book")}, nil, store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := &bookReader{a: a, book: &calibre.Book{Title: "阅读样书", UUID: "book-uuid"}, session: s, format: "EPUB", commands: make(chan string, 4),
-		state: readerViewState{Status: readerReady, FontSize: 100, PageMode: "single", Progress: new(0.32)},
-		evaluate: func(ctx context.Context, script string) (any, error) {
-			switch script {
-			case "globalThis.calibrenoReader?.passage(false,0)":
-				return `{"chapter":"第一章","text":"银行行长在看书。","locator":"epubcfi(/6/2)","part":0,"parts":1}`, nil
-			case "globalThis.calibrenoReader?.checkpoint()":
-				return true, nil
-			}
-			return nil, fmt.Errorf("unexpected reader call")
-		}}
-	a.readers.windows[r.key] = r
-	t.Cleanup(func() { r.onClosed(); a.ShutdownReader() })
-	return r
-}
 
 func TestReadingAssistantFlow(t *testing.T) {
 	var checks, sends atomic.Int32
@@ -102,27 +75,20 @@ func TestReadingAssistantFlow(t *testing.T) {
 	view := ui.NewTester(r.view, 1050, 750)
 	view.SetLocale("zh-Hans")
 	view.Frame()
-	clickBatch(t, view, locales.ReadingAssistant())
-	clickBatch(t, view, locales.ReadingSelection())
-	if r.tools.source.Text != "银行行长在看书。" {
+	clickBatch(t, view, locales.ReadingSidebar())
+	chooseReaderScope(t, view, locales.ReadingSelection())
+	clickReaderPrompt(t, view, locales.ReadingExplain())
+	if r.tools.source.Text != "银行行长在看书。" || !r.tools.isQuickPrompt("explain") {
 		t.Fatal(r.tools.message)
 	}
 	r.tools.source.Text = "银行行长"
 	r.tools.question = "这里的两个行怎么读？"
 	view.Frame()
 	shot(t, view, "assistant-edit")
-	clickBatch(t, view, locales.ReadingPreview())
-	if r.tools.preview == nil || sends.Load() != 0 {
-		t.Fatal("sent before confirmation")
+	if sends.Load() != 0 {
+		t.Fatal("unexpected automatic request")
 	}
-	// Changes to the editable draft cannot change a reviewed request.
-	r.tools.source.Text, r.tools.question = "在看书", "other draft"
-	view.Frame()
-	if !view.HasText("银行行长") || view.HasText("other draft") {
-		t.Fatal("preview read the mutable draft")
-	}
-	shot(t, view, "assistant-preview")
-	clickBatch(t, view, locales.ReadingSend())
+	clickBatch(t, view, locales.ReadingComposeSend())
 	if sends.Load() != 1 || !view.HasText("这里的行读 háng。[1]") {
 		t.Fatal(r.tools.message, view.Texts())
 	}
@@ -135,9 +101,9 @@ func TestReadingAssistantFlow(t *testing.T) {
 	default:
 		t.Fatal("no navigation")
 	}
-	clickBatch(t, view, locales.ReadingAgain())
-	if sends.Load() != 1 || r.tools.preview != nil {
-		t.Fatal("retry bypassed preview")
+	clickBatch(t, view, locales.ReadingAgain()+" · 1")
+	if sends.Load() != 1 || r.tools.pending != nil || r.tools.question != "这里的两个行怎么读？" {
+		t.Fatal("question was not restored as an editable draft")
 	}
 	job := r.startTool()
 	a.disconnectReading(sectionAI)
@@ -154,7 +120,7 @@ func TestReadingServiceCancellation(t *testing.T) {
 	v := ui.NewTester(r.view, 660, 460)
 	v.SetLocale("zh-Hans")
 	v.Frame()
-	clickBatch(t, v, locales.ReadingAssistant())
+	clickBatch(t, v, locales.ReadingSidebar())
 	if !v.HasText(locales.ReadingConnect()) || v.HasText(locales.ReaderNoContents()) {
 		t.Fatal(v.Texts())
 	}

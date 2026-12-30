@@ -22,7 +22,18 @@ func TestWebDAVInterop(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	ep, err := readingservice.New("http://127.0.0.1:"+port+"/", true)
+	root := "http://127.0.0.1:" + port
+	coarse, err := readingservice.New(root+"/coarse/", true)
+	check(t, err)
+	unreliable, err := webdav.New(coarse, "", "")
+	check(t, err)
+	probe, err := unreliable.Check(ctx)
+	check(t, err)
+	if probe.CanUpdate() || !errors.Is(probe.Put(ctx, "must-not-write", "", []byte("test")), webdav.ErrConditional) {
+		t.Fatal("accepted a validator that missed an equal-length edit")
+	}
+	t.Log("coarse timestamp validator blocked")
+	ep, err := readingservice.New(root+"/strong/", true)
 	check(t, err)
 	connect := func() Repository {
 		client, err := webdav.New(ep, "", "")

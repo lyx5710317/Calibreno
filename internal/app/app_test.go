@@ -19,9 +19,19 @@ import (
 	"dalibre/internal/catalog"
 )
 
+// The opt-in Windows measurement runs the native event loop on the main
+// thread of a dedicated child process, before the test runner starts.
+var runEditionProbe func() error
+
 func TestMain(m *testing.M) {
 	if err := theme.RegisterFonts(); err != nil {
 		panic(err)
+	}
+	if runEditionProbe != nil {
+		if err := runEditionProbe(); err != nil {
+			panic(err)
+		}
+		return
 	}
 	os.Exit(m.Run())
 }

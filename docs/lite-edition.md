@@ -1,14 +1,86 @@
-# Calibreno Lite 技术可行性与拆分建议
+# Calibreno 完整版与 Lite 构建和验收
 
-基于 0.9.0 工作区和 Windows x64 本地预览目录。本文记录技术分析及临时对照实验，尚未实现或发布 Lite 产品版本。
+0.9.0 已在 Windows x64 生成完整版和 Lite 的安装包及便携 ZIP。第五阶段的最新包体、切换方式、更新签名和测试范围见[双版本安装与验收](windows-editions-0.9.0.md)。当前为本地预览，未启用线上更新，未替换现有安装。
 
-## 结论
+## 第四阶段便携包实测
+
+| Windows x64 | 完整版 | Lite |
+| --- | ---: | ---: |
+| EXE | 42.95 MiB | 39.31 MiB |
+| 展开目录 | 631.94 MiB | 39.34 MiB |
+| ZIP | 284.31 MiB | 16.11 MiB |
+| ZIP 条目 | 713 | 3 |
+| 桌面入口 Go 依赖包 | 490 | 452 |
+
+Lite 的 ZIP 比同次完整版小 **94.33%**。两者均为本地 MyGo 构建，按 1 MiB = 1,048,576 字节计算。主要差异来自转换环境。数字不含书库、缓存、系统 WebView、后续按需下载的工具，也不代表内存或启动速度。
+
+| 功能 | 完整版 | Lite |
+| --- | --- | --- |
+| 书库、内置阅读器、笔记、划线、书签、WebDAV、直接传 EPUB | 保留 | 保留 |
+| 阅读侧栏 | 首次打开 AI 助手，支持笔记和书签 | 首次打开笔记，在笔记和书签之间切换。选中文字可高亮、添加下划线或笔记，也能按章节查看和导出笔记 |
+| 已存 AI 笔记 | 原文、引用、编辑、重新生成适用的摘要 | 可离线查看、编辑、定位，有已存回答时才显示相应筛选 |
+| 对话、提示词、AI 记忆、PDF AI、MCP | 按设置启用 | 不注册服务和设置入口，不解析 AI 密钥。原有数据留给完整版 |
+| EPUB 转 AZW3 | 独立工具 | 保留同一路径，首次使用可能下载工具 |
+| Electron 转换、MOBI/AZW3 转 EPUB、PDF 识别和 OCR | 随包提供并按文件状态开放 | 不打包，旁边残留完整版目录也不会启用 |
+| 更新和链接 | 正式构建可启用完整版更新源，便携版仅补充缺失的链接协议 | 正式构建可启用独立 Lite 更新源，便携版不接管链接。第三方插件和同步仍可联网 |
+
+### 本地构建
+
+在仓库根目录使用 PowerShell。直接编译桌面入口默认为完整版，以下脚本不传参数时构建两版。仅构建 Lite 无需准备转换资源。构建完整版前按[发布流程](../.github/workflows/release.yml)准备 `cmd/dalibre/resources/windows-amd64/book-conversion`。
+
+```powershell
+./scripts/build-windows.ps1 -Edition Lite
+./scripts/build-windows.ps1 -Edition Full
+./scripts/build-windows.ps1 -Edition Both
+```
+
+[打包脚本](../scripts/build-windows.ps1)每次新建 `build/editions/<时间戳>/`。目录包含各版本依赖清单、展开目录和独立 ZIP。Lite 在临时入口目录只复制程序入口、语言资源和图标，不修改原始 MyGo 配置。脚本检查禁用依赖、必要依赖、实际 EXE 的构建标签和资源清单，完整版还运行 PDF 工具自检。仅设置 Go 标签无法阻止 MyGo 复制已有的资源目录，交付 Lite 时请使用脚本。
+
+解压到各自的空目录，先完全退出另一版，再运行其中的 `Calibreno.exe`。两个版本保留相同的 MyGo 名称与标识，以复用单实例锁、设置路径和阅读数据库。Lite 在窗口标题和「设置 → 常规」标识版本。请勿将两份程序覆盖解压到同一个目录。切回原版只需退出 Lite，再启动原程序。首次用个人资料试用前，建议在程序退出后备份设置目录及其 `calibreno/reading-positions.db`。
+
+### 代码边界
+
+- [构建定义](../internal/edition)使用 `lite` 与 `!lite`。阅读助手、AI 记忆、模型服务和 MCP 实现仅进入完整版。Lite 的 [MCP 命令](../cmd/dalibre/mcp_lite.go)直接返回失败，不启动 GUI 或连接现有服务。独立的插件开发工具不属于桌面 ZIP。
+- [阅读记录类型](../internal/readingrecord/types.go)、[旧笔记解码](../internal/app/reader_note_record.go)及 [Markdown 与本地引用](../internal/app/view_reader_markdown.go)独立于模型客户端。未改动数据库格式。已有 AI 内容作为用户资料保留。WebDAV 仍同步阅读位置，未新增对话或笔记上传。
+- [连接管理](../internal/app/reading_services.go)在设置、探测、持久化、断开和凭据读取处检查可用性。Lite 只开放 WebDAV，保留完整版旧设置。诊断页和诊断报告不再列出缺省的 AI、通用转换和 OCR。
+- [转换能力](../internal/bookconvert/capabilities.go)统一控制桌面及命令行的实际路线。[Lite 校验](../internal/bookconvert/pdf_lite.go)拒绝 PDF AI 配置和密钥。既有 PDF、MOBI、AZW3 仍可加入书库，内置阅读支持与转换环境分别判断。
+
+### 回归检查
+
+```powershell
+go test -timeout 40m ./internal/app ./internal/bookconvert
+go test -tags=lite -timeout 40m ./internal/app ./internal/bookconvert
+go test -tags=editioncheck -count=1 -run '^TestEditionRoundTrip$' ./internal/app
+go vet ./internal/... ./cmd/dalibre
+go vet -tags=lite ./internal/... ./cmd/dalibre
+$cases = Get-ChildItem internal/readerengine/*.test.mjs
+node --experimental-default-type=module --test $cases.FullName
+```
+
+- [跨版本测试](../internal/app/edition_roundtrip_test.go)使用临时设置、临时书库和合成 EPUB。完整版写入对话、回答笔记、划线、位置和书签，关闭数据库。独立的 [Lite 测试进程](../internal/app/edition_edit_lite_test.go)打开同一份资料，编辑笔记、添加书签、更新位置和阅读设置。完整版重开后对话内容逐字节一致，历史仍可打开，原回答、引用和修改均可读。启用状态、PDF 连接、MCP 设置与记忆授权保留。
+- [Lite 专项检查](../internal/app/edition_lite_test.go)用拒绝任何读取的凭据存储验证入口。使用原生浅色和深色界面检查侧栏、选文笔记和书签。真实 WebView2 样书验证跨章定位、返回、字号变化后书签跳转与失效位置保护。WebDAV 使用本机回环服务器验证同步及冲突，直接传书使用模拟目标。
+- [转换测试](../internal/bookconvert/capabilities_test.go)覆盖缺包、空文件、完整文件和残留组件。完整版用打包后的实际环境运行桌面与 MCP 转换、PDF 识别续做和传书重启流程。Lite 成品实测拒绝 `mcp`、`convert -runtime` 和 TXT 转 EPUB，未生成目标文件。
+- 两份 ZIP 中的 EXE 已与各自构建目录进行 SHA-256 比对。Lite 只含 `Calibreno.exe`、`icon.png`、`.mygo-files`。
+
+### 第五、六阶段与后续开发
+
+1. 已完成[隔离安装、占用拦截、切版、降级和卸载测试](windows-editions-0.9.0.md)。安装器恢复程序文件，个人资料仍需单独备份。
+2. 已验证更新配置、临时密钥签名和[本机更新失败重试](stability-0.9.0.md)。正式签名和线上发布源仍待验收。
+3. 已测一万本书的进程内首帧、独立进程工作集及真实 WebView2 子进程内存。后续在实体设备和两台电脑间验证传书、同步与日常启动性能。按需转换组件仍在评估阶段。
+
+---
+
+## 前期方案与对照实验
+
+以下为开发前的基线与建议，实际交付以上文为准。
+
+### 前期结论
 
 建议维护一套源码、两种构建配置。完整版保留阅读助手、PDF AI、AI 记忆、MCP 和现有转换工具。Lite 保留书库、内置阅读、普通笔记能力、进度、传书和同步，构建时剔除内置 AI 和智能体入口，默认不捆绑通用转换环境。
 
 这两项可以独立决策。去掉 AI 解决功能边界和使用体验问题。把格式转换环境移出安装包，才会显著降低 Windows x64 的下载量和占用。若希望保留全部离线转换又取消 AI，预期体积仍接近当前完整版。
 
-## 体积实测
+### 原预览目录体积
 
 对 0.9.0 Windows x64 预览目录的 713 个文件按实际文件长度求和。压缩列使用 ZIP Deflate 级别 6 逐组压缩，非正式安装器体积。1 MiB 为 1,048,576 字节。
 
@@ -40,7 +112,7 @@
 
 **建议初步目标**　Windows x64 的 Lite 应用目录控制在 45 MiB 以内，便携 ZIP 控制在 20 MiB 以内。正式数字以独立签名构建及安装后实测为准。其他架构需另测，当前发布流程仅在 Windows x64 预置这套转换资源。
 
-## 功能边界
+### 原始功能边界
 
 | 功能 | Lite 建议 | 技术理由 |
 | --- | --- | --- |
@@ -53,26 +125,3 @@
 | 阅读助手、PDF AI、AI 记忆、MCP | 首版不提供 | MCP 是本地智能体接入协议，可独立拆分。首版建议一并去除，避免残留监听器、命令行桥和授权入口 |
 | 已保存 AI 内容 | 优先保留用户已保存的笔记 | AI 生成的笔记应能作为普通资料离线查看。对话、模板、记忆原样保留给完整版，Lite 不主动调用或清除 |
 | 第三方插件及网络 | 单独控制 | 无内置 AI 不等于完全离线。WebDAV、更新、书源及用户授权的插件仍可能联网 |
-
-## 当前最容易漏掉的依赖
-
-1. **阅读器与同步共用任务和设置。** A 阶段已拆出[阅读材料](../internal/readingtext/passage.go)、[助手请求](../internal/app/reader_assistant.go)和[同步任务](../internal/app/reader_dav.go)。[公共任务](../internal/app/reader_tools.go)和[连接管理](../internal/app/reading_services.go)仍由两者共用。做精简构建时应保留任务取消、会话检查、HTTP 连接与 WebDAV 凭据处理，分别注册助手和同步入口。
-2. **PDF AI 与离线 PDF 转换是两条不同边界。** [连接共享](../internal/app/ai_connections.go) 可以交叉引用密钥。[转换请求](../internal/bookconvert/convert.go) 直接依赖 AI 配置。[转换脚本](../conversion-runtime/main.js) 同时导入 PDF AI 和本地处理。若后续 Lite 可安装离线转换包，应单独构建不含远程识别的脚本入口，并在执行端拒绝 AI 参数。
-3. **MCP 注册与通用功能。** 任务历史已使用[公共调度](../internal/app/main_thread.go)，插件页已从[插件模块](../internal/plugin/install.go)取得文档地址。后续仍需在 Lite 中停用[启动注册](../internal/app/app.go)、[命令行桥](../cmd/dalibre/mcp.go)、工具栏、诊断及相关设置入口。
-4. **转换组件的安装状态。** A 阶段已让桌面、命令行和 MCP 复用[转换能力判断](../internal/bookconvert/capabilities.go)。[实施记录](reader-ai-architecture.md)列出具体路线。后续安装流程需要校验组件版本与完整性，区分未安装和损坏，并在变更后刷新可用选项。
-5. **旧配置与版本切换。** [设置加载和回存](../internal/settings/settings.go) 使用结构体序列化，直接删除字段可能让 Lite 在保存其他设置时覆盖旧配置。建议保留兼容字段但不启用、不查询密钥、不自动开启服务。保护 [阅读位置及助手记录](../internal/readingstate/store.go)，避免降级删除表或覆盖原有记录。
-
-## 推荐的实施顺序
-
-1. **先在完整版建立边界。** 在 [阅读助手交互重构](ai-reading-direction.md) 前，把选区、章节、原文定位、阅读进度、笔记和搜索接口放在公共阅读层。阅读助手通过接口接收材料和提交笔记草稿。普通阅读器不依赖模型客户端。已有模型设置和授权仍在完整版复用。
-2. **再增加 Lite 构建。** 同一仓库、同一开发分支，通过 Go 构建标签选择完整实现或精简实现。默认构建维持完整版。项目所用 MyGo 0.8.3 的构建代码会合并 `GOFLAGS` 指定的标签，可在后续实现中采用 `lite` 和 `!lite` 选择模块。统一的版本能力表驱动入口、执行和诊断，隐藏按钮与实际禁用要同时验收。语言、主题和通用组件继续共享。
-3. **优先交付不捆绑转换工具的 Lite。** 调整 [资源准备脚本](../conversion-runtime/scripts/stage.mjs) 和 [发布工作流](../.github/workflows/release.yml)。从干净目录准备两种资源，避免 Lite 拾取上次完整构建留下的大文件。完整版继续执行 PDF 工具自检，Lite 检查发行包内不含转换目录和禁用组件。
-4. **验证发行及切换。** 首版建议同一时间只运行一种版本，明确安装时切换与回退。保留用户书库和已知设置，避免卸载时移除数据。安装包命名、更新来源和升级目标须区分版本，验证 Lite 更新后仍为 Lite。如果未来需要并行安装，再隔离运行配置、单实例锁、URL 协议归属和可写缓存，并处理同时写同一书库的问题。
-5. **最后评估可选转换包。** 用户确实需要时，再提供版本匹配、下载大小提示、完整性校验、失败回滚和离线安装。保留转换依赖对应的许可证及源码分发义务。首次 Lite 发布无需先建设完整的组件市场。
-
-## 发布前验收
-
-- 完整版与 Lite 各自完成编译、自动测试、独立安装和更新。使用依赖清单和成品目录检查，避免只在界面隐藏某项功能。
-- 用启用了 AI 和 MCP 的合成旧配置启动 Lite，验证不发模型请求、不读取模型凭据、不启动监听、不接受 MCP 桥接。改动普通设置后切回完整版，原有配置及笔记仍可用。
-- 使用真实样书核对阅读、翻页、字号、进度恢复及摘录。覆盖未安装转换组件、已安装、缺文件和中断更新四类情况。检查直接传书与需要转换的路线。
-- 在同一机器、同一书库下分别记录安装体积、冷启动、空闲内存及打开同一本书的内存。把这些指标与下载体积分开报告。

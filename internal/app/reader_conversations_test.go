@@ -1,3 +1,5 @@
+//go:build !lite
+
 package app
 
 import (
@@ -34,6 +36,18 @@ func assistantFixture(t *testing.T, handler http.HandlerFunc) (*bookReader, *ui.
 	return r, view
 }
 
+func clickReaderPrompt(t *testing.T, v *ui.Tester, label string) {
+	t.Helper()
+	clickBatch(t, v, locales.ReadingPrompts())
+	clickBatch(t, v, label)
+}
+
+func chooseReaderScope(t *testing.T, v *ui.Tester, label string) {
+	t.Helper()
+	clickReaderPrompt(t, v, locales.ReadingReadScope())
+	clickBatch(t, v, label)
+}
+
 func TestAssistantConversationAndNotes(t *testing.T) {
 	var calls atomic.Int32
 	r, v := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
@@ -49,32 +63,32 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 		io.WriteString(w, `{"choices":[{"message":{"content":"## 词义\n\n> 同一语境 [1]\n\n- 看读音\n- 看意思\n\n|字|读音|\n|---|---|\n|行|háng|"}}]}`)
 	})
 	click := func(s string) { t.Helper(); clickBatch(t, v, s) }
-	click(locales.ReadingSelection())
-	click(locales.ReadingCloseRead())
+	chooseReaderScope(t, v, locales.ReadingSelection())
+	clickReaderPrompt(t, v, locales.ReadingCloseRead())
+	if !r.tools.isQuickPrompt("close") || calls.Load() != 0 {
+		t.Fatal("close reading should fill an editable draft")
+	}
 	r.tools.question = "找出关键词"
 	v.Frame()
-	click(locales.ReadingSavePrompt())
+	clickReaderPrompt(t, v, locales.ReadingSavePrompt())
 	r.tools.question = ""
 	v.Frame()
-	click(locales.ReadingPrompts())
+	clickReaderPrompt(t, v, locales.ReadingPromptVariables())
 	click("找出关键词")
 	if r.tools.question != "找出关键词" || r.tools.mode != readingai.Ask {
 		t.Fatal("template")
 	}
-	click(locales.ReadingPreview())
-	click(locales.ReadingSend())
+	click(locales.ReadingComposeSend())
 	if r.tools.item.ID == "" {
 		t.Fatal("not saved", r.tools.message)
 	}
 	id := r.tools.item.ID
 	r.tools.question = "用表格解释"
 	v.Frame()
-	click(locales.ReadingPreview())
 	if !v.HasText("首次解释 [1]") || calls.Load() != 1 {
 		t.Fatal("unchecked follow-up", v.Texts())
 	}
-	shot(t, v, "followup-preview")
-	click(locales.ReadingSend())
+	click(locales.ReadingComposeSend())
 	if r.tools.item.ID != id || len(r.tools.thread.Turns) != 2 {
 		t.Fatal("lost turns")
 	}
@@ -83,10 +97,9 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 	v.Frame()
 	shot(t, v, "table")
 	click(locales.ReadingSaveNote() + " · 2")
-	if !r.notes.editing() || len(r.notes.items) != 0 {
-		t.Fatal("saved before review")
+	if r.notes.editing() || len(r.notes.items) != 1 || r.tools.panel != sectionAI {
+		t.Fatal("saving an answer must keep the conversation open")
 	}
-	click(locales.ReadingCommitNote())
 	v.Scroll(900, 360, 0, 600)
 	v.Frame()
 	click(locales.ReadingOpenNote() + " · 2")
@@ -123,6 +136,7 @@ func TestAssistantConversationAndNotes(t *testing.T) {
 		t.Fatal("could not browse past reply", v.Texts())
 	}
 	click(locales.ReadingHistory())
+	click(locales.ReadingMore() + " · " + r.tools.item.Title)
 	click(locales.ReadingRemoveItem())
 	click(locales.ReadingConfirmRemove())
 	if len(r.tools.entries) != 0 || r.tools.item.ID != "" {
@@ -171,20 +185,29 @@ func TestAssistantChapterReviewAndPrivacy(t *testing.T) {
 		return nil, nil
 	}
 	click := func(s string) { t.Helper(); clickBatch(t, v, s) }
-	click(locales.ReadingChapter())
+	click(locales.ReadingSummarizeChapter())
+	if !r.tools.isQuickPrompt("chapter") || r.tools.source.Locator != "" || r.tools.pending != nil {
+		t.Fatal("chapter template must only fill the draft")
+	}
+	r.readPassage(true, -1)
+	r.tools.expanded = true
+	v.Frame()
 	if !r.tools.allParts || r.tools.source.Text != "原文甲" {
 		t.Fatal(r.tools.message, v.Texts())
 	}
 	click(locales.ReadingNextPart())
 	r.tools.source.Text = "修改乙"
 	v.Frame()
-	click(locales.ReadingPreview())
-	click(locales.ReadingNextPart())
-	if !v.HasText("修改乙") || calls.Load() != 0 {
-		t.Fatal("missing batch preview", v.Texts())
+	click(locales.ReadingMore())
+	click(locales.ReadingSaveHistory())
+	if r.tools.more {
+		click(locales.ReadingMore())
+	}
+	click(locales.ReadingComposeSend())
+	if r.tools.pending == nil || r.tools.pending.request.Preview().Sources[1].Text != "修改乙" || calls.Load() != 0 {
+		t.Fatal("batch confirmation must use edited text")
 	}
 	shot(t, v, "chapter")
-	click(locales.ReadingSaveHistory())
 	click(locales.ReadingSend())
 	if calls.Load() != 3 || r.tools.keep || !v.HasText("[9] "+locales.ReadingNoReference()) {
 		t.Fatal(r.tools.message, v.Texts())
@@ -200,12 +223,13 @@ func TestAssistantChapterReviewAndPrivacy(t *testing.T) {
 	}
 	r.tools.question = "细节"
 	v.Frame()
-	click(locales.ReadingPreview())
-	snapshot := r.tools.preview.request.Preview()
+	r.resolveSubmission(r.prepareQuestion)
+	snapshot := r.tools.pending.request.Preview()
 	if len(snapshot.Sources) != 2 || snapshot.Sources[0].Text != "摘要" || len(snapshot.History) != 1 || snapshot.Requests != 1 {
 		t.Fatal(snapshot)
 	}
-	click(locales.ReadingSend())
+	r.sendQuestion()
+	v.Frame()
 	if calls.Load() != 4 {
 		t.Fatal(calls.Load())
 	}
@@ -214,13 +238,13 @@ func TestAssistantChapterReviewAndPrivacy(t *testing.T) {
 		t.Fatal("private session persisted")
 	}
 	click(locales.ReadingAgain() + " · 2")
-	click(locales.ReadingPreview())
-	if len(r.tools.preview.request.Preview().Sources) != 2 {
+	r.resolveSubmission(r.prepareQuestion)
+	if len(r.tools.pending.request.Preview().Sources) != 2 {
 		t.Fatal("lost citations on retry")
 	}
 	r.a.settings.Assistant.Model = "another"
 	r.sendQuestion()
-	if calls.Load() != 4 || r.tools.preview != nil || !r.tools.bad {
+	if calls.Load() != 4 || r.tools.pending != nil || !r.tools.bad {
 		t.Fatal("configuration not rechecked")
 	}
 }
@@ -279,7 +303,7 @@ func TestAssistantChapterProgressAndStop(t *testing.T) {
 	}
 	r.readPassage(true, -1)
 	r.tools.question = "概括变化"
-	r.reviewQuestion()
+	r.prepareQuestion()
 	// Queue UI updates so Stop can race an already posted result.
 	var queue []func()
 	post := r.a.post
@@ -294,7 +318,7 @@ func TestAssistantChapterProgressAndStop(t *testing.T) {
 	for i, want := range steps {
 		queue[i]()
 		view.Frame()
-		if !view.HasText(want) || !view.HasText(locales.ReadingStop()) {
+		if _, ok := view.Find(locales.ReadingStop()); !view.HasText(want) || !ok {
 			t.Fatal("missing step or stop", want, view.Texts())
 		}
 	}
@@ -308,8 +332,8 @@ func TestAssistantChapterProgressAndStop(t *testing.T) {
 		len(r.tools.thread.Turns) != 0 || r.tools.item.ID != "" || !r.tools.allParts {
 		t.Fatal("stop lost the draft or let a late reply through", view.Texts())
 	}
-	clickBatch(t, view, locales.ReadingRetryPreview())
-	if calls.Load() != 3 || r.tools.preview == nil || r.tools.preview.request.Preview().Requests != 3 {
+	clickBatch(t, view, locales.ReadingDirectRetry())
+	if calls.Load() != 3 || r.tools.pending == nil || r.tools.pending.request.Preview().Requests != 3 {
 		t.Fatal("retry bypassed review")
 	}
 }
@@ -348,7 +372,7 @@ func TestAssistantFailedAndLateAnswers(t *testing.T) {
 		io.WriteString(w, "data: "+`{"choices":[{"delta":{"content":"未完成"}}]}`+"\n\n")
 	})
 	r.readPassage(false, 0)
-	r.reviewQuestion()
+	r.prepareQuestion()
 	r.sendQuestion()
 	if !r.tools.bad || r.tools.streaming != "" || len(r.tools.thread.Turns) != 0 {
 		t.Fatal("partial reply was retained")
@@ -363,7 +387,7 @@ func TestAssistantFailedAndLateAnswers(t *testing.T) {
 	}
 }
 
-func TestAssistantFailedFollowUpRequiresFreshReview(t *testing.T) {
+func TestAssistantFailedFollowUpRetriesExplicitly(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status int
@@ -378,7 +402,14 @@ func TestAssistantFailedFollowUpRequiresFreshReview(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
 			r, view := assistantFixture(t, func(w http.ResponseWriter, req *http.Request) {
-				if calls.Add(1) == 2 {
+				n := calls.Add(1)
+				if n == 3 {
+					raw, _ := io.ReadAll(req.Body)
+					if !strings.Contains(string(raw), "请再解释一次") || !strings.Contains(string(raw), "complete [1]") {
+						t.Error("retry lost context")
+					}
+				}
+				if n == 2 {
 					if tc.status != http.StatusOK {
 						http.Error(w, "private provider details", tc.status)
 						return
@@ -391,7 +422,7 @@ func TestAssistantFailedFollowUpRequiresFreshReview(t *testing.T) {
 				io.WriteString(w, `{"choices":[{"message":{"content":"complete [1]"}}]}`)
 			})
 			r.readPassage(false, 0)
-			r.reviewQuestion()
+			r.prepareQuestion()
 			r.sendQuestion()
 			saved := r.tools.item
 			if saved.ID == "" {
@@ -400,9 +431,9 @@ func TestAssistantFailedFollowUpRequiresFreshReview(t *testing.T) {
 			const draft = "请再解释一次"
 			source := r.tools.source.Fragment
 			r.tools.question = draft
-			r.reviewQuestion()
+			r.prepareQuestion()
 			r.sendQuestion()
-			if !r.tools.bad || r.tools.message != tc.want() || r.tools.preview != nil || r.tools.streaming != "" {
+			if !r.tools.bad || r.tools.message != tc.want() || r.tools.pending != nil || r.tools.streaming != "" {
 				t.Fatal("unexpected failure state", r.tools.message)
 			}
 			if r.tools.question != draft || r.tools.source.Fragment != source || len(r.tools.thread.Turns) != 1 {
@@ -414,15 +445,10 @@ func TestAssistantFailedFollowUpRequiresFreshReview(t *testing.T) {
 			}
 			r.sendQuestion()
 			view.Frame()
-			clickBatch(t, view, locales.ReadingRetryPreview())
-			if calls.Load() != 2 || r.tools.preview == nil {
-				t.Fatal("request retried without confirmation")
+			if calls.Load() != 2 {
+				t.Fatal("automatic retry")
 			}
-			v := r.tools.preview.request.Preview()
-			if v.Question != draft || len(v.History) != 1 || v.History[0].Answer != "complete [1]" {
-				t.Fatal("incorrect retry context")
-			}
-			r.sendQuestion()
+			clickBatch(t, view, locales.ReadingDirectRetry())
 			if calls.Load() != 3 || r.tools.bad || len(r.tools.thread.Turns) != 2 || r.tools.item.ID != saved.ID || r.tools.item.Updated <= saved.Updated {
 				t.Fatal("retry did not continue the saved thread")
 			}
@@ -463,27 +489,27 @@ func TestAssistantThreeTurnsChangeSelection(t *testing.T) {
 	if r.tools.question != "第一问" || r.tools.source.Text != "第一段" || calls.Load() != 0 {
 		t.Fatalf("one-click draft %q %q", r.tools.question, r.tools.source.Text)
 	}
-	click(locales.ReadingPreview())
-	click(locales.ReadingSend())
+	click(locales.ReadingComposeSend())
 	r.tools.question = "第二问"
 	r.askSelection(12)
 	v.Frame()
 	if r.tools.question != "第二问" || len(r.tools.thread.Turns) != 1 {
 		t.Fatal("replacement lost draft or history")
 	}
-	click(locales.ReadingPreview())
-	if !v.HasText(locales.ReadingScopeChanged()) || len(r.tools.preview.request.Preview().History) != 0 {
+	r.resolveSubmission(r.prepareQuestion)
+	if r.tools.pending == nil || len(r.tools.pending.request.Preview().History) != 0 {
 		t.Fatal("new selection did not reset request history")
 	}
-	click(locales.ReadingSend())
+	r.sendQuestion()
+	v.Frame()
 	r.tools.question = "第三问"
 	v.Frame()
-	click(locales.ReadingPreview())
-	click(locales.ReadingReviewDetails())
-	if calls.Load() != 2 || len(r.tools.preview.request.Preview().History) != 1 || !v.HasText(locales.ReadingHistorySent()) {
-		t.Fatal("expanded confirmation sent the draft or lost history")
+	r.resolveSubmission(r.prepareQuestion)
+	if calls.Load() != 2 || r.tools.pending == nil || len(r.tools.pending.request.Preview().History) != 1 {
+		t.Fatal("matching follow-up lost history")
 	}
-	click(locales.ReadingSend())
+	r.sendQuestion()
+	v.Frame()
 	if len(r.tools.thread.Turns) != 3 || calls.Load() != 3 {
 		t.Fatalf("turns or calls: %d %d", len(r.tools.thread.Turns), calls.Load())
 	}
@@ -537,11 +563,11 @@ func TestAssistantThreeTurnsChangeSelection(t *testing.T) {
 	if r.tools.question != "待发问题" || r.tools.source.Text != "第二段" || r.tools.scroll.Y != 0 {
 		t.Fatal("browsing a note lost the draft or scroll position")
 	}
-	click(locales.ReadingDetach())
+	chooseReaderScope(t, v, locales.ReadingChat())
 	if r.tools.source.Locator != "" || len(r.tools.thread.Turns) != 3 || r.tools.question != "待发问题" {
 		t.Fatal("removing the excerpt changed history")
 	}
-	r.reviewQuestion()
+	r.prepareQuestion()
 	r.sendQuestion()
 	if calls.Load() != 3 {
 		t.Fatal("missing source sent")
@@ -562,13 +588,13 @@ func TestAssistantOfflineDraftAndCollapse(t *testing.T) {
 	r.a.settings.Assistant = conf
 	r.a.refreshReaderTools(sectionAI)
 	v.Frame()
-	r.reviewQuestion()
-	if r.tools.preview == nil || r.tools.preview.request.Preview().Question != "离线问题" {
+	r.prepareQuestion()
+	if r.tools.pending == nil || r.tools.pending.request.Preview().Question != "离线问题" {
 		t.Fatal("setup lost draft")
 	}
 	r.hideTools()
 	r.hideTools() // opening contents while collapsed should keep the draft
-	if r.tools.preview != nil || r.tools.panel != 0 {
+	if r.tools.pending != nil || r.tools.panel != 0 {
 		t.Fatal("collapsed panel retained a confirmation")
 	}
 	r.toggleTools(sectionAI)
@@ -579,11 +605,11 @@ func TestAssistantOfflineDraftAndCollapse(t *testing.T) {
 	if r.tools.question != "离线问题" || r.tools.source.Text == "" {
 		t.Fatal("panel switch lost draft")
 	}
-	r.reviewQuestion()
+	r.prepareQuestion()
 	r.a.settings.Assistant.Model = "new"
 	r.a.refreshReaderTools(sectionAI)
 	r.sendQuestion()
-	if r.tools.preview != nil || r.tools.question != "离线问题" {
+	if r.tools.pending != nil || r.tools.question != "离线问题" {
 		t.Fatal("reauthorization required")
 	}
 	job := r.startTool()
@@ -606,14 +632,14 @@ func TestAssistantFailedReplacementAndCancellation(t *testing.T) {
 	r, _ := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") })
 	r.readPassage(false, 0)
 	r.tools.question = "pending"
-	r.reviewQuestion()
-	if r.tools.preview == nil {
+	r.prepareQuestion()
+	if r.tools.pending == nil {
 		t.Fatal("first draft")
 	}
 	r.evaluate = func(context.Context, string) (any, error) { return "null", nil }
 	r.askSelection(9)
 	r.sendQuestion()
-	if !r.tools.bad || r.tools.preview != nil || r.tools.question != "pending" || r.tools.source.Locator != "" {
+	if !r.tools.bad || r.tools.pending != nil || r.tools.question != "pending" || r.tools.source.Locator != "" {
 		t.Fatal("invalid selection left stale content")
 	}
 	var work func()

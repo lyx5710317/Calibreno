@@ -8,22 +8,83 @@ foliate-view {
   overflow: hidden;
 }
 
-.ask-selection {
+.ask-selection, .mark-notice {
+  color-scheme: light dark;
+  box-sizing: border-box;
   position: fixed;
   z-index: 10;
   display: flex;
-  overflow: hidden;
-  box-shadow: 0 2px 8px #12275029;
-  border-radius: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: calc(100vw - 24px);
+  width: max-content;
+  padding: 4px;
+  gap: 2px;
+  background: white;
+  color: #24272e;
+  color: light-dark(#24272e, #eeeeef);
+  background: light-dark(#fff, #28282b);
+  border: 1px solid light-dark(#dedde0, #48484f);
+  box-shadow: 0 3px 12px #12275020;
+  border-radius: 10px;
+  font: 500 13px/20px system-ui, sans-serif;
 }
+.ask-selection {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 64px));
+  width: max-content;
+  max-height: calc(100vh - 12px);
+  overflow: auto;
+  padding: 6px;
+}
+.ask-selection:not(:has(.ask)) { grid-template-columns: repeat(4, minmax(0, 64px)); }
 .ask-selection button {
-  padding: 7px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 2px;
   border: 0;
-  background: #4262d7;
-  color: white;
-  font: 500 14px/20px system-ui, sans-serif;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: 500 12px/16px system-ui, sans-serif;
   cursor: pointer;
   user-select: none;
 }
-.ask-selection button + button { border-left: 1px solid #ffffff60; }
-.ask-selection button:hover { background: #344fc0; }
+.ask-selection svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+}
+.ask-selection button:hover, .ask-selection button:focus-visible { background: #8882; }
+.ask-selection > button[aria-pressed=true] {
+  background: light-dark(#edf1ff, #354165);
+  color: light-dark(#4262d7, #b3c3ff);
+}
+.mark-palette:not([hidden]) {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid #80808033;
+  margin-top: 3px;
+  padding: 10px 3px 4px;
+}
+.mark-palette button:not(.clear) {
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.mark-palette [aria-pressed=true] { outline: 2px solid currentColor; outline-offset: 2px; }
+.mark-palette .clear { padding: 4px 6px; }
+.mark-notice { left: 50%; bottom: 22px; transform: translateX(-50%); padding: 8px 14px; }

@@ -110,3 +110,53 @@ func TestSidecars(t *testing.T) {
 		t.Errorf("Sidecars = %v", got)
 	}
 }
+
+func TestResendAfterReconnectKeepsNamesakesAndNotes(t *testing.T) {
+	root := t.TempDir()
+	mkdirs(t, root, "documents", "system")
+	vol := device.NewVolume(root, "", "Kindle", device.USBInfo{Vendor: VendorID})
+	connect := func() device.Device {
+		t.Helper()
+		d, err := (Driver{}).Open(t.Context(), vol)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	src := filepath.Join(t.TempDir(), "book.txt")
+	send := func(d device.Device, id, content string) string {
+		t.Helper()
+		if err := os.WriteFile(src, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		item := device.Upload{File: src, Book: device.Book{UUID: id, Title: "同名书", Authors: []string{"同一作者"}}}
+		sent, err := d.Send(t.Context(), []device.Upload{item}, nil)
+		if err != nil || len(sent) != 1 {
+			t.Fatal(sent, err)
+		}
+		return sent[0].LPath
+	}
+	first := connect()
+	original := send(first, "first", "原文")
+	other := send(first, "second", "同名的另一本")
+	first.Close()
+	if original == other {
+		t.Fatal("different books share a file")
+	}
+	sidecar := Sidecars(original)[0]
+	mkdirs(t, root, sidecar)
+	note := sidecar + "/state"
+	if err := os.WriteFile(vol.LocalPath(note), []byte("阅读位置"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	second := connect()
+	defer second.Close()
+	if got := send(second, "first", "修订版"); got != original || len(second.Books()) != 2 {
+		t.Fatalf("reconnected device wrote %q, want %q and exactly two books", got, original)
+	}
+	for path, want := range map[string]string{original: "修订版", other: "同名的另一本", note: "阅读位置"} {
+		if data, err := os.ReadFile(vol.LocalPath(path)); err != nil || string(data) != want {
+			t.Fatalf("%s: got %q, %v, want %q", path, data, err, want)
+		}
+	}
+}

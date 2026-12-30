@@ -251,11 +251,25 @@ func (c *Client) Check(ctx context.Context) (checked *Checked, err error) {
 			break
 		}
 	}
-	if safe {
-		payload = append([]byte("changed-"), payload...)
-		if err = c.put(ctx, name, tag, payload); err != nil {
+	// Moving from 20% to 80% can produce equal-length JSON. Try two
+	// consecutive edits in case the first straddles a timestamp boundary.
+	previous := tag
+	for i := 0; safe && i < 2; i++ {
+		payload[i] ^= 1
+		if err = c.put(ctx, name, previous, payload); err != nil {
 			return nil, err
 		}
+		// Check the same URL before MOVE. Some servers change the ETag
+		// only on rename, leaving a stale If-Match valid after an edit.
+		updated, updatedTag, err := c.Get(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(updated, payload) {
+			return nil, readingservice.ErrInvalid
+		}
+		safe = strong(updatedTag) && updatedTag != previous && updatedTag != tag
+		previous = updatedTag
 	}
 	dst := name + "-moved"
 	if err = c.move(ctx, name, dst); err != nil {

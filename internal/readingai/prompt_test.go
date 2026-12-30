@@ -54,6 +54,57 @@ func TestPromptExpansionAndScope(t *testing.T) {
 	}
 }
 
+func TestPromptEditableVariables(t *testing.T) {
+	c := PromptContext{Title: "渡口{{language}}", Chapter: "归途", Progress: "32%"}
+	got, _, err := c.Expand("请用{{ language }}概括《{{book_title}}》，不超过{{word_count}}字。")
+	if err != nil || got != "请用简体中文概括《渡口{{language}}》，不超过500字。" {
+		t.Fatal("defaults or single-pass expansion", got, err)
+	}
+	for _, name := range []string{"chapter_title", "reading_progress"} {
+		if q, bad, err := c.Expand("请介绍{{" + name + "}}"); err != ErrPermission || bad != name || q != "" {
+			t.Fatal("metadata permission bypass", q, bad, err)
+		}
+	}
+	c.Language, c.WordCount = " 法语 ", " 240 "
+	c.Access = TemplateAccess{Contents: true, Position: true}
+	got, _, err = c.Expand("{{chapter_title}} {{reading_progress}} {{language}} {{word_count}}")
+	if err != nil || got != "归途 32% 法语 240" {
+		t.Fatal(got, err)
+	}
+	for _, value := range []string{strings.Repeat("字", MaxQuestion), "\xff"} {
+		c.Language = value
+		if got, _, err := c.Expand("用{{language}}"); err != ErrInput || got != "" {
+			t.Fatal("accepted invalid expanded question")
+		}
+	}
+}
+
+func TestPromptMaterialVariablesStayWithinScope(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		scope Scope
+		want  string
+	}{
+		{"selection", Selection, "[1]"},
+		{"page_content", Page, "[1]"},
+		{"chapter_content", Chapter, "所附材料"},
+		{"read_content", ReadSoFar, "所附材料"},
+		{"book_content", WholeBook, "所附材料"},
+	} {
+		for _, scope := range []Scope{"", Selection, Page, Chapter, Section, ChapterPart, Digest, ReadSoFar, WholeBook} {
+			c := PromptContext{Scope: scope, AllSources: "所附材料", Access: TemplateAccess{Contents: true, Position: true}}
+			got, bad, err := c.Expand("依据{{" + tc.name + "}}作答。")
+			if scope == tc.scope {
+				if err != nil || got != "依据"+tc.want+"作答。" {
+					t.Fatalf("%s: %q, %v", tc.name, got, err)
+				}
+			} else if err != ErrMissingValue || bad != tc.name || got != "" {
+				t.Fatalf("%s in %s: %q, %q, %v", tc.name, scope, got, bad, err)
+			}
+		}
+	}
+}
+
 func TestRecommendedModes(t *testing.T) {
 	for _, tc := range []struct {
 		scope Scope

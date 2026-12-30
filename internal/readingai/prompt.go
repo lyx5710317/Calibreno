@@ -1,39 +1,34 @@
 package readingai
 
 import (
+	"cmp"
 	"errors"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"dalibre/internal/readingrecord"
 )
 
-// Scope describes what the reader actually attached. A single chapter
-// fragment and a summary must never grant the whole-chapter placeholder.
-type Scope string
+type Scope = readingrecord.Scope
+type TemplateAccess = readingrecord.TemplateAccess
 
 const (
-	Selection   Scope = "selection"
-	Page        Scope = "page"
-	Chapter     Scope = "chapter"
-	ChapterPart Scope = "chapter_part"
-	Section     Scope = "section"
-	Digest      Scope = "digest"
-	ReadSoFar   Scope = "read_so_far"
-	WholeBook   Scope = "whole_book"
+	Chat        = readingrecord.Chat
+	Selection   = readingrecord.Selection
+	Page        = readingrecord.Page
+	Chapter     = readingrecord.Chapter
+	ChapterPart = readingrecord.ChapterPart
+	Section     = readingrecord.Section
+	Digest      = readingrecord.Digest
+	ReadSoFar   = readingrecord.ReadSoFar
+	WholeBook   = readingrecord.WholeBook
 )
-
-func (s Scope) IsSearch() bool { return s == ReadSoFar || s == WholeBook }
-
-// TemplateAccess is local to the reader. Neither this type nor the table
-// of contents, position key or locator is part of a provider request.
-type TemplateAccess struct {
-	Contents bool
-	Position bool
-}
 
 type PromptContext struct {
 	Title, Author, Chapter, Progress string
-	AllSources                       string // localized reference to the numbered chapter materials
+	AllSources                       string // localized reference to the numbered materials
+	Language, WordCount              string // editable output preferences
 	Number, Count                    int
 	Scope                            Scope
 	Access                           TemplateAccess
@@ -51,6 +46,10 @@ var (
 func (c PromptContext) Expand(draft string) (string, string, error) {
 	if !utf8.ValidString(draft) || utf8.RuneCountInString(draft) > MaxQuestion {
 		return "", "", ErrInput
+	}
+	// Plain chat accepts literal text, including examples of template syntax.
+	if c.Scope == Chat {
+		return draft, "", nil
 	}
 	var out strings.Builder
 	for {
@@ -71,7 +70,7 @@ func (c PromptContext) Expand(draft string) (string, string, error) {
 		if strings.TrimSpace(value) == "" {
 			return "", name, ErrMissingValue
 		}
-		if out.Len()+len(value) > MaxQuestion*utf8.UTFMax {
+		if out.Len()+len(value) > MaxQuestion*utf8.UTFMax || !utf8.ValidString(value) {
 			return "", "", ErrInput
 		}
 		out.WriteString(value)
@@ -85,16 +84,20 @@ func (c PromptContext) Expand(draft string) (string, string, error) {
 
 func (c PromptContext) value(name string) (string, error) {
 	switch name {
-	case "title":
+	case "title", "book_title":
 		return c.Title, nil
 	case "author":
 		return c.Author, nil
-	case "chapter", "chapterNumber", "chapterCount":
+	case "language":
+		return cmp.Or(strings.TrimSpace(c.Language), "简体中文"), nil
+	case "word_count":
+		return cmp.Or(strings.TrimSpace(c.WordCount), "500"), nil
+	case "chapter", "chapter_title", "chapterNumber", "chapterCount":
 		if !c.Access.Contents {
 			return "", ErrPermission
 		}
 		switch name {
-		case "chapter":
+		case "chapter", "chapter_title":
 			return c.Chapter, nil
 		case "chapterNumber":
 			if c.Number > 0 && c.Number <= c.Count {
@@ -105,7 +108,7 @@ func (c PromptContext) value(name string) (string, error) {
 				return strconv.Itoa(c.Count), nil
 			}
 		}
-	case "progress":
+	case "progress", "reading_progress":
 		if !c.Access.Position {
 			return "", ErrPermission
 		}
@@ -114,13 +117,19 @@ func (c PromptContext) value(name string) (string, error) {
 		if c.Scope == Selection {
 			return "[1]", nil
 		}
-	case "page":
+	case "page", "page_content":
 		if c.Scope == Page {
 			return "[1]", nil
 		}
-	case "chapterText":
+	case "chapterText", "chapter_content":
 		if c.Scope == Chapter {
-			return c.AllSources, nil
+			return cmp.Or(c.AllSources, "全部材料"), nil
+		}
+	case "read_content", "book_content":
+		// Search only contributes the excerpts retained in the preview.
+		// Never widen the search or imply that the whole text was sent.
+		if name == "read_content" && c.Scope == ReadSoFar || name == "book_content" && c.Scope == WholeBook {
+			return cmp.Or(c.AllSources, "筛选后的材料"), nil
 		}
 	default:
 		return "", ErrVariable
@@ -132,6 +141,8 @@ func (c PromptContext) value(name string) (string, error) {
 // mode, the evidence or the number of requests.
 func RecommendedModes(scope Scope, text string) (primary, more []Mode) {
 	switch {
+	case scope == Chat:
+		return []Mode{Ask}, nil
 	case scope == Chapter || scope == ChapterPart || scope == Section || scope == Digest:
 		return []Mode{Summarize, KeyPoints, Ask}, []Mode{Explain, Translate, CloseRead}
 	case scope == Page || utf8.RuneCountInString(strings.TrimSpace(text)) > 120:

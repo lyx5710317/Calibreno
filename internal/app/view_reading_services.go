@@ -46,6 +46,10 @@ func (a *App) readingServicePane(c *ui.Context, kind settingsSection) {
 		hint, testHint = locales.ReadingAiHint(), locales.ReadingTestAI()
 	}
 	pane(c.Key(serviceTitle(kind)), func() {
+		if ai && a.readers.modelWindow != nil {
+			serviceMessage(c, locales.ReadingModelInUse(), false)
+			return
+		}
 		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space12).Children(func() {
 			if ai {
 				ui.Text(c, hint).FontSize(12).TextColor(pal().TextSecondary).Grow(1)

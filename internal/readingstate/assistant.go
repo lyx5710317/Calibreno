@@ -157,3 +157,40 @@ func (s *Store) DeleteItem(ctx context.Context, key Key, kind ItemKind, item Ite
 	}
 	return err
 }
+
+// Only return the first question and a short local excerpt for history search.
+type ConversationLabel struct {
+	Question, Chapter, Excerpt string
+	Document                   bool
+}
+
+func (s *Store) ConversationLabels(ctx context.Context, key Key) (map[string]ConversationLabel, error) {
+	scope, err := itemScope(key, Conversation)
+	if err != nil {
+		return nil, err
+	}
+	db, err := s.database()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id,
+ COALESCE(json_extract(doc,'$.Turns[0].Material.Scope')='document',0),
+ COALESCE(json_extract(doc,'$.Turns[0].question'),''),
+ COALESCE(json_extract(doc,'$.Turns[0].Sources[0].Chapter'),json_extract(doc,'$.Sources[0].Chapter'),''),
+ substr(COALESCE(json_extract(doc,'$.Turns[0].Sources[0].Text'),json_extract(doc,'$.Sources[0].Text'),''),1,100)
+ FROM (SELECT id, CAST(content AS TEXT) AS doc FROM assistant_items WHERE scope=? AND kind=?) WHERE json_valid(doc)`, scope, Conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]ConversationLabel{}
+	for rows.Next() {
+		var id string
+		var label ConversationLabel
+		if err := rows.Scan(&id, &label.Document, &label.Question, &label.Chapter, &label.Excerpt); err != nil {
+			return nil, err
+		}
+		result[id] = label
+	}
+	return result, rows.Err()
+}

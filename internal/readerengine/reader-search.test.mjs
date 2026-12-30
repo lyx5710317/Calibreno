@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findEvidence, withinReadBoundary } from './assets/reader-search.js'
+import { findEvidence, rangesRead, withinReadBoundary } from './assets/reader-search.js'
 import * as CFI from './assets/foliate/epubcfi.js'
 
 // Minimal text DOM with real Foliate CFI serialization and resolution.
@@ -104,6 +104,55 @@ test('cut the page before matching and ranking, exclude later nodes and sections
     assert.equal(all.boundary, undefined)
 })
 
+test('follow-up checks the entire range through the exact visible page end', async () => {
+    const { view, page, nodes, opened, sections } = fixture()
+    const current = view.getCFI(1, page)
+    const old = sections[0].doc.createRange()
+    old.setStart(sections[0].nodes[0], 0)
+    old.setEnd(sections[0].nodes[0], 4)
+    const earlier = view.getCFI(0, old)
+    assert.equal(await rangesRead(view, [earlier, current, earlier]), true)
+    assert.deepEqual(opened, [0])
+    assert.equal(await rangesRead(view, Array(64).fill(current)), true)
+    page.setEnd(nodes[1], 1)
+    assert.equal(withinReadBoundary(view, CFI.collapse(current)), true)
+    assert.equal(await rangesRead(view, [earlier, current]), false)
+    assert.equal(await rangesRead(view, [current]), false)
+    assert.equal(await rangesRead(view, [earlier]), true)
+})
+
+test('missing, invalid, non-range and cross-document anchors never authorize history', async () => {
+    const { view, page, opened } = fixture()
+    const current = view.getCFI(1, page)
+    for (const input of [null, [], [null], [current, ''], [CFI.collapse(current)],
+        Array(65).fill(current), [current, view.getCFI(2, page)],
+        [current.replace('!', '!/2000')], [current.replace(/:[0-9]+\)$/, ':9999)')],
+        [current.replace(',', ',/6/6!')], [current.replace(')', ',/1:1)')],
+        ['epubcfi(/6/4!/2,/1:0,/1:0)'], [current, 'notCFI']]) {
+        assert.equal(await rangesRead(view, input), false, String(input))
+    }
+    assert.deepEqual(opened, [])
+    assert.equal(await rangesRead(view, [current], () => true), false)
+    view.renderer.getPageRange = () => null
+    assert.equal(await rangesRead(view, [current]), false)
+})
+
+test('range checks fail if older sections cannot open or the reader turns back while waiting', async () => {
+    const { view, page, nodes, sections } = fixture()
+    const current = view.getCFI(1, page)
+    const r = sections[0].doc.createRange()
+    r.setStart(sections[0].nodes[0], 0)
+    r.setEnd(sections[0].nodes[0], 1)
+    const earlier = view.getCFI(0, r)
+    view.book.sections[0].createDocument = async () => { throw new Error('offline') }
+    assert.equal(await rangesRead(view, [earlier]), false)
+    view.book.sections[0].createDocument = async () => {
+        page.setEnd(nodes[1], 1)
+        return sections[0].doc
+    }
+    assert.equal(await rangesRead(view, [current, earlier]), false)
+})
+
 test('a missing position, a cancelled scan and a backward turn do not extend the scope', async () => {
     const { view, opened, page, nodes, sections } = fixture()
     assert.equal(await findEvidence(view, [], false, () => true), null)
@@ -149,4 +198,53 @@ test('frequent names leave room for late evidence and higher-ranked passages', a
     const mixed = await findEvidence(view, ['阿南', '王子'], true, () => false)
     assert.equal(mixed.sources.length, 12)
     assert.equal(mixed.sources.at(-1).text, '阿南上岸')
+})
+
+test('overview retains a short middle or final section and both ends after paragraph thinning', async () => {
+    for (const sizes of [[95, 1], [60, 2, 59], [96], [100, 1, 1], Array(12).fill(96)]) {
+        const { view } = fixture()
+        let n = 0
+        const parts = sizes.map(length => section(Array.from({ length }, () => '段落' + n++)))
+        view.book.sections = parts.map(({ doc }) => ({ createDocument: async () => doc }))
+        const result = await findEvidence(view, [], true, () => false)
+        assert.equal(result.partial, false)
+        assert.equal(result.sources.length, 12)
+        assert.deepEqual([...new Set(result.sources.map(s => s.section))], sizes.map((_, i) => i + 1))
+        const positions = result.sources.map(s => Number(s.text.slice(2)))
+        assert.equal(positions[0], 0)
+        assert.equal(positions.at(-1), n - 1)
+        assert.ok(positions.every((v, i) => !i || positions[i - 1] < v))
+        for (const source of result.sources) {
+            const { index, anchor } = view.resolveCFI(source.range)
+            assert.equal(index, source.section - 1)
+            const r = anchor(parts[index].doc)
+            assert.equal(r.startContainer.data.slice(r.startOffset, r.endOffset), source.text)
+        }
+    }
+})
+
+test('overview samples unique passages across many sections, keeping the first and last', async () => {
+    const { view } = fixture()
+    view.book.sections = Array.from({ length: 150 }, (_, i) => ({
+        createDocument: async () => section(['重复标题', '这是第' + i + '节特有的正文。']).doc,
+    }))
+    const { sources } = await findEvidence(view, [], true, () => false)
+    assert.equal(sources.length, 12)
+    assert.equal(new Set(sources.map(s => s.text)).size, 12)
+    assert.equal(new Set(sources.map(s => s.section)).size, 12)
+    assert.equal(sources[0].section, 1)
+    assert.equal(sources.at(-1).section, 150)
+    assert.ok(sources.some(s => s.section > 60 && s.section < 90))
+})
+
+test('the latest overview sample ends at the frozen page even when its section is tiny', async () => {
+    const { view, opened } = fixture()
+    const long = section(Array.from({ length: 95 }, (_, i) => '旧段落' + i))
+    view.book.sections[0].createDocument = async () => long.doc
+    const { sources, boundary } = await findEvidence(view, [], false, () => false)
+    assert.equal(sources.length, 12)
+    assert.equal(sources.at(-1).text, '小南也叫阿南。')
+    assert.ok(!sources.some(s => /王子|密探|令牌/.test(s.text)))
+    assert.ok(withinReadBoundary(view, boundary))
+    assert.deepEqual(opened, [])
 })

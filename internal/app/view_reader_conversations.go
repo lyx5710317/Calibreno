@@ -1,14 +1,14 @@
+//go:build !lite
+
 package app
 
 import (
 	"fmt"
-	"regexp"
-	"strconv"
+	"math"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/app/icons"
@@ -19,56 +19,44 @@ import (
 	"dalibre/internal/readingtext"
 )
 
-var assistantCitation = regexp.MustCompile(`\[([0-9]{1,9})\]`)
-
-// Older reports often start with a single bold title and a soft break.
-// Separate the title for display, preserving the source for copying and notes.
-func readingMarkdown(text string, count int) string {
-	if first, rest, ok := strings.Cut(text, "\n"); ok && !strings.HasPrefix(rest, "\n") {
-		title := strings.TrimSpace(first)
-		if len(title) > 4 && strings.HasPrefix(title, "**") && strings.HasSuffix(title, "**") && strings.Count(title, "**") == 2 {
-			text = first + "\n\n" + rest
+// Render only while a turn is waiting for its first visible token. The
+// timestamps belong to the request, so switching tabs doesn't restart it.
+func (r *bookReader) replyIndicator(c *ui.Context) {
+	t := &r.tools
+	label, start := locales.ReadingGathering(), t.taskStarted
+	if p := t.pending; p != nil && !p.started.IsZero() {
+		label, start = locales.ReadingGenerating(), p.started
+		if t.progress != "" {
+			label = t.progress
+		} else if r.a.settings.ReadingEffort != "off" && r.supportsBookService() {
+			label = locales.ReadingReflecting()
 		}
 	}
-	return assistantCitation.ReplaceAllStringFunc(text, func(s string) string {
-		id, _ := strconv.Atoi(s[1 : len(s)-1])
-		if id < 1 || id > count {
-			return s
-		}
-		return fmt.Sprintf(`[【%d】](#source-%d)`, id, id)
+	elapsed := max(time.Duration(0), c.Now().Sub(start))
+	if start.IsZero() {
+		elapsed = 0
+	}
+	const tick = 200 * time.Millisecond
+	c.After(tick - elapsed%tick)
+	ui.Row(c.Key("waiting")).Height(24).AlignItems(ui.Center).Gap(7).Children(func() {
+		alpha := float32(0.72 + 0.28*math.Cos(elapsed.Seconds()*math.Pi))
+		ui.Icon(c, icons.Sparkle).FontSize(16).TextColor(pal().TextAccent).Opacity(alpha)
+		ui.Text(c, label).SingleLine().MinWidth(0).Shrink(1).FontSize(13).TextColor(pal().TextSecondary)
+		ui.Text(c, fmt.Sprintf("· %d:%02d", elapsed/time.Minute, elapsed/time.Second%60)).FontSize(13).TextColor(pal().TextSecondary)
 	})
 }
 
-// Only local fragments from the reviewed request are navigable. A note
-// uses its own sources even after the conversation has been deleted.
-func renderReadingAnswer(c *ui.Context, text string, sources []readingtext.Fragment, visit func(string)) {
-	const body = 14
-	style := markdown.Theme{FontSize: body, LineHeight: 1.6, Link: pal().TextAccent, LinkWeight: 600,
-		BlockSpacing: float32(theme.Space12) / body, ItemSpacing: float32(theme.Space6) / body}
-	for level, size := range []float32{18, 17, 16, 15, 14, 14} {
-		style.Headings[level] = markdown.HeadingStyle{Size: size / body, Weight: 600,
-			Top: float32(theme.Space16) / body, Bottom: float32(theme.Space6) / body}
-	}
-	md := markdown.View(c.Key("markdown"), readingMarkdown(text, len(sources)), &markdown.Options{
-		Theme: &style,
-		OnLink: func(url string) {
-			idText, ok := strings.CutPrefix(url, "#source-")
-			if !ok {
-				return
-			}
-			id, err := strconv.Atoi(idText)
-			if err == nil && id >= 1 && id <= len(sources) {
-				visit(sources[id-1].Locator)
-			}
-		},
+func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, streaming bool) {
+	ui.Column(c.Key(index)).Gap(theme.Space8).AlignItems(ui.Stretch).Children(func() {
+		r.answerContent(c, h, streaming)
+		if !streaming {
+			r.answerActions(c, h, index)
+		}
 	})
-	if !strings.Contains(text, "\n") && len(text) < 1024 {
-		md.Label(text)
-	}
 }
 
-func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, actions bool) {
-	_, height := c.Size()
+func (r *bookReader) answerContent(c *ui.Context, h assistantTurn, streaming bool) {
+	window, height := c.Size()
 	if h.Material.Scope.IsSearch() {
 		label := fmt.Sprintf("%s · %s %d", h.Material.label(), locales.ReadingScopeCount(), len(h.Sources))
 		if strings.TrimSpace(h.Question) != "" {
@@ -80,32 +68,64 @@ func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, 
 		}
 	} else if len(h.Sources) > 1 {
 		serviceMessage(c, locales.ReadingDigestHint(), false)
-	} else if height >= 600 {
-		source := h.Sources[0]
-		ui.Column(c.Key("excerpt")).Padding(theme.Space10).Gap(theme.Space4).Radius(theme.RadiusMD).Background(pal().Subtle).AlignItems(ui.Stretch).Children(func() {
-			ui.Text(c, source.Text).FontSize(13).MaxLines(2).Selectable()
-			if source.Chapter != "" {
-				ui.Text(c, source.Chapter).FontSize(12).TextColor(pal().TextSecondary).SingleLine()
-			}
-		})
 	}
 	question := strings.TrimSpace(h.Question)
 	if question == "" {
 		question = assistantMode(h.Mode)
 	}
-	ui.Text(c, question).FontSize(14).FontWeight(600).TextColor(pal().TextAccent).Selectable()
-	readerCard(c.Key("reply"), func() {
-		renderReadingAnswer(c, h.Answer, h.Sources, r.visitCitation)
-		ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
-			for i, source := range h.Sources {
-				label := fmt.Sprintf("[%d]", i+1)
-				if i == 0 {
-					label = locales.ReadingLocate() + " " + label
-				}
-				widgets.ButtonSized(c.Key(i), widgets.Secondary, nil, label, theme.ControlS).OnClick(func() { r.visitCitation(source.Locator) })
+	ui.Column(c.Key("question")).AlignSelf(ui.End).MaxWidth(r.sidebarWidth(window)*0.8).Gap(6).Padding(10, 12).Radius(10).Background(pal().Selected).Children(func() {
+		if len(h.Sources) == 1 && height >= 600 {
+			label := h.Material.label()
+			if chapter := h.Sources[0].Chapter; chapter != "" {
+				label += " · " + chapter
 			}
-			widgets.ButtonSized(c, widgets.Secondary, icons.Copy, locales.ReadingCopy(), theme.ControlS).OnClick(func() { copyText(h.Answer) })
-		})
+			ui.Text(c, label).FontSize(12).TextColor(pal().TextAccent).SingleLine()
+		}
+		ui.Text(c, question).FontSize(14).FontWeight(500).Selectable()
+	})
+	if streaming && strings.TrimSpace(h.Answer) == "" {
+		if r.tools.cancel != nil {
+			r.replyIndicator(c)
+		}
+		return
+	}
+	if h.Answer == "" {
+		return
+	}
+	ui.Column(c.Key("reply")).AlignItems(ui.Stretch).Gap(10).Children(func() {
+		renderReadingAnswer(c, h.Answer, h.Sources, func(src readingtext.Fragment) { r.visitSource(src.Locator, src.Range) })
+		if streaming {
+			return
+		}
+		if len(h.Sources) == 1 && height >= 600 {
+			src := h.Sources[0]
+			location := locales.ReadingLocate() + " [1]"
+			ui.ButtonBase(c.Key("origin")).Column().AlignItems(ui.Stretch).Padding(12).Gap(6).Radius(8).Border(1, pal().BorderSubtle).Background(pal().Surface).Label(location).OnClick(func() { r.visitSource(src.Locator, src.Range) }).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+					title := location
+					if src.Chapter != "" {
+						title += " · " + src.Chapter
+					}
+					ui.Text(c, title).SingleLine().Grow(1).MinWidth(0).FontSize(12).TextColor(pal().TextAccent)
+					ui.Icon(c, icons.ChevronRight).FontSize(16).TextColor(pal().TextAccent)
+				})
+				excerpt := src.Quote
+				if excerpt == "" {
+					excerpt = src.Text
+				}
+				ui.Text(c, excerpt).FontSize(14).MaxLines(2).TextColor(pal().TextSecondary)
+			})
+		} else {
+			ui.Row(c).Gap(theme.Space6).Wrap().Children(func() {
+				for i, source := range h.Sources {
+					label := fmt.Sprintf("[%d]", i+1)
+					if i == 0 {
+						label = locales.ReadingLocate() + " " + label
+					}
+					widgets.ButtonSized(c.Key(i), widgets.Secondary, nil, label, theme.ControlS).OnClick(func() { r.visitSource(source.Locator, source.Range) })
+				}
+			})
+		}
 		cited := false
 		for _, ref := range readingai.ResolveAnswer(h.Answer, h.Sources).References {
 			cited = cited || ref.Valid
@@ -117,64 +137,157 @@ func (r *bookReader) assistantAnswer(c *ui.Context, h assistantTurn, index int, 
 			serviceMessage(c, locales.ReadingNoEvidenceCitation(), true)
 		}
 	})
-	if actions {
-		ui.Row(c).Gap(theme.Space8).Wrap().Children(func() {
-			saveLabel := locales.ReadingSaveNote()
+}
+
+// Keep completed turns at their original height while another is loading.
+func (r *bookReader) answerActions(c *ui.Context, h assistantTurn, index int) {
+	locked := r.tools.cancel != nil
+	ui.Row(c).Gap(2).Children(func() {
+		saveLabel := locales.ReadingSaveNote()
+		saveIcon := icons.Pencil
+		if h.ChapterSummary {
+			saveLabel = locales.ReadingSaveSummary()
+		}
+		if _, saved := r.notes.byID[h.noteID]; saved {
+			saveLabel = locales.ReadingOpenNote()
+			saveIcon = icons.Check
 			if h.ChapterSummary {
-				saveLabel = locales.ReadingSaveSummary()
+				saveLabel = locales.ReadingOpenSummary()
 			}
-			if _, saved := r.notes.byID[h.noteID]; saved {
-				saveLabel = locales.ReadingOpenNote()
-				if h.ChapterSummary {
-					saveLabel = locales.ReadingOpenSummary()
-				}
-			}
-			widgets.ButtonSized(c, widgets.Secondary, icons.Bookmark, saveLabel, theme.ControlS).Label(fmt.Sprintf("%s · %d", saveLabel, index+1)).OnClick(func() { r.noteFromAnswer(h) })
-			widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingAgain(), theme.ControlS).Label(fmt.Sprintf("%s · %d", locales.ReadingAgain(), index+1)).OnClick(func() { r.tools.restartQuestion(index) })
+		}
+		widgets.IconButton(c.Key("note"), saveIcon, saveLabel, false).Size(28, 28).Label(fmt.Sprintf("%s · %d", saveLabel, index+1)).Disabled(locked).OnClick(func() { r.saveAnswer(h) })
+		copyIcon, copyTip := icons.Copy, locales.ReadingCopy()
+		if r.history.copied == h.noteID && c.Now().Before(r.history.copiedUntil) {
+			copyIcon, copyTip = icons.Check, locales.ReadingCopiedAnswer()
+			c.After(r.history.copiedUntil.Sub(c.Now()))
+		}
+		widgets.IconButton(c.Key("copy"), copyIcon, copyTip, false).Size(28, 28).Label(locales.ReadingCopy()).OnClick(func() {
+			copyText(h.Answer)
+			r.history.copied, r.history.copiedUntil = h.noteID, c.Now().Add(1400*time.Millisecond)
 		})
-	}
+		widgets.IconButton(c.Key("again"), icons.Refresh, locales.ReadingAgain(), false).Size(28, 28).Label(fmt.Sprintf("%s · %d", locales.ReadingAgain(), index+1)).Disabled(locked).OnClick(func() {
+			t := &r.tools
+			if t.hasDraft() && (t.question != h.draftQuestion() || !h.matches(t.turnSources(), t.activeMaterial(), t.access)) {
+				r.parkDraft()
+			}
+			t.restartQuestion(index)
+		})
+	})
 }
 
 func (r *bookReader) assistantShelf(c *ui.Context) {
 	t := &r.tools
-	title := locales.ReadingHistory()
-	switch t.shelf {
-	case readingstate.Prompt:
-		title = locales.ReadingPrompts()
-	}
-	ui.Row(c).AlignItems(ui.Center).Gap(theme.Space8).Children(func() {
-		widgets.ButtonSized(c, widgets.Ghost, icons.ChevronLeft, locales.ReadingBack(), theme.ControlS).OnClick(func() {
-			t.shelf, t.entries, t.removing, t.message = "", nil, "", ""
-		})
-		ui.Text(c, title).FontSize(14).FontWeight(600)
-	})
 	if t.shelf == readingstate.Prompt {
 		r.promptVariables(c)
 		serviceMessage(c, locales.ReadingPromptHint(), false)
+		if len(t.entries) == 0 {
+			serviceMessage(c, locales.ReadingEmptyList(), false)
+		}
+		for _, item := range t.entries {
+			r.promptRow(c.Key(item.ID), item)
+		}
+		return
 	}
-	if len(t.entries) == 0 {
-		serviceMessage(c, locales.ReadingEmptyList(), false)
+	h := &r.history
+	query := strings.ToLower(strings.TrimSpace(h.query))
+	shown := 0
+	for i := len(r.drafts) - 1; i >= 0; i-- {
+		d := r.drafts[i]
+		if r.supportsAttachedBook() && d.inBook != t.inBook {
+			continue
+		}
+		title := conversationTitle(d.question)
+		if title == "" {
+			title = shortReadingTitle(d.source.Text)
+		}
+		if title == "" {
+			title = assistantMode(d.mode)
+		}
+		if !strings.Contains(strings.ToLower(title), query) {
+			continue
+		}
+		shown++
+		widgets.Button(c.Key(i), widgets.Ghost, icons.Pencil, locales.ReadingDraft()+" · "+title).Justify(ui.Start).OnClick(func() { r.restoreDraft(i) })
 	}
+	now := time.Now()
+	group := ""
 	for _, item := range t.entries {
-		row := c.Key(item.ID)
-		readerCard(row, func() {
-			b := ui.ButtonBase(row).Label(item.Title).AlignItems(ui.Stretch).OnClick(func() { r.openAssistantItem(item) })
-			fg := pal().Text
-			if b.Hovered() {
-				fg = pal().TextAccent
-			}
-			b.Children(func() { ui.Text(row, item.Title).FontSize(13).TextColor(fg).FontWeight(500).MaxLines(3) })
-			ui.Row(row).AlignItems(ui.Center).Gap(theme.Space8).Children(func() {
-				if t.removing == item.ID {
-					widgets.ButtonSized(row, widgets.Secondary, nil, locales.ReadingCancelRemove(), theme.ControlS).OnClick(func() { t.removing = "" })
-					widgets.ButtonSized(row, widgets.Danger, nil, locales.ReadingConfirmRemove(), theme.ControlS).OnClick(func() { r.removeAssistant(item) })
-				} else {
-					ui.Text(row, time.Unix(0, item.Updated).Local().Format("2006-01-02 15:04")).FontSize(12).TextColor(pal().TextSecondary).Grow(1)
-					widgets.ButtonSized(row, widgets.Ghost, nil, locales.ReadingRemoveItem(), theme.ControlS).OnClick(func() { t.removing = item.ID })
-				}
+		info := h.labels[item.ID]
+		stamp := time.Unix(0, item.Updated).Local()
+		if info.Question != "" && item.Title == shortReadingTitle(info.Question) {
+			item.Title = conversationTitle(info.Question)
+		}
+		search := strings.Join([]string{item.Title, info.Question, info.Chapter, info.Excerpt, stamp.Format("2006-01-02 15:04")}, " ")
+		if !strings.Contains(strings.ToLower(search), query) {
+			continue
+		}
+		shown++
+		header := conversationDate(now, stamp)
+		if group != header {
+			ui.Row(c.Key("date/"+header)).Padding(7, 4, 2, 4).Children(func() {
+				ui.Text(c, header).FontSize(12).FontWeight(500).TextColor(pal().TextSecondary)
 			})
+			group = header
+		}
+		r.conversationRow(c.Key(item.ID), item)
+	}
+	if shown == 0 {
+		if query == "" {
+			serviceMessage(c, locales.ReadingNoChats(), false)
+		} else {
+			serviceMessage(c, locales.ReadingNoResults(), false)
+			widgets.Button(c, widgets.Secondary, nil, locales.MainClearFilters()).OnClick(func() { h.query = "" })
+		}
+	}
+}
+
+func (r *bookReader) conversationRow(c *ui.Context, item readingstate.Item) {
+	t, h := &r.tools, &r.history
+	if h.renaming == item.ID {
+		ui.TextInput(c.Key("rename"), &h.title).Label(locales.ReadingRename())
+		ui.Row(c).Gap(8).Children(func() {
+			widgets.Button(c, widgets.Secondary, nil, locales.CommonCancel()).OnClick(func() { h.renaming = "" })
+			widgets.Button(c, widgets.Primary, nil, locales.CommonSave()).Disabled(strings.TrimSpace(h.title) == "").OnClick(func() { r.renameConversation(item) })
+		})
+		return
+	}
+	current := t.item.ID == item.ID
+	row := ui.Row(c).Padding(3, 6, 3, 10).Gap(4).Radius(7).AlignItems(ui.Center)
+	fg := pal().Text
+	if current {
+		row.Background(pal().Selected)
+		fg = pal().TextAccent
+	} else if row.Hovered() {
+		row.Background(pal().Hover)
+	}
+	row.Children(func() {
+		b := ui.ButtonBase(c.Key("open")).Grow(1).MinWidth(0).Height(30).Justify(ui.Start).AlignItems(ui.Center).Label(item.Title).Tooltip(item.Title).OnClick(func() { r.openAssistantItem(item) })
+		b.Children(func() { ui.Text(c, item.Title).SingleLine().MinWidth(0).FontSize(14).TextColor(fg) })
+		h.menu.show(c, item.ID, item.Title, current || row.Hovered() || b.Hovered() || b.Focused(), func(closeMenu func()) {
+			widgets.Button(c, widgets.Ghost, icons.Pencil, locales.ReadingRename()).Justify(ui.Start).OnClick(func() { closeMenu(); h.renaming, h.title, t.removing = item.ID, item.Title, "" })
+			widgets.Button(c, widgets.Ghost, icons.Trash, locales.ReadingRemoveItem()).Justify(ui.Start).OnClick(func() { closeMenu(); t.removing = item.ID; h.renaming = "" })
+		})
+	})
+	r.removePromptOrChat(c, item)
+}
+
+func (r *bookReader) removePromptOrChat(c *ui.Context, item readingstate.Item) {
+	if r.tools.removing == item.ID {
+		ui.Row(c.Key("confirm")).Gap(6).Children(func() {
+			widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingCancelRemove(), theme.ControlS).OnClick(func() { r.tools.removing = "" })
+			widgets.ButtonSized(c, widgets.Danger, nil, locales.ReadingConfirmRemove(), theme.ControlS).OnClick(func() { r.removeAssistant(item) })
 		})
 	}
+}
+
+func (r *bookReader) promptRow(c *ui.Context, item readingstate.Item) {
+	readerCard(c, func() {
+		ui.Row(c.Key("row")).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.ButtonBase(c.Key("open")).Grow(1).MinWidth(0).Label(item.Title).OnClick(func() { r.openAssistantItem(item) }).Children(func() { ui.Text(c, item.Title).FontSize(14).MaxLines(2) })
+			widgets.IconButton(c.Key("remove"), icons.Trash, locales.ReadingRemoveItem(), false).OnClick(func() { r.tools.removing = item.ID })
+		})
+		r.removePromptOrChat(c, item)
+	})
 }
 
 // Variable buttons append the placeholder to the editable draft. Reading
@@ -190,9 +303,15 @@ func (r *bookReader) promptVariables(c *ui.Context) {
 				{"chapterText", locales.ReadingPromptBody()}, {"chapter", locales.ReadingPromptChapter()},
 				{"chapterNumber", locales.ReadingPromptNumber()}, {"chapterCount", locales.ReadingPromptCount()},
 				{"progress", locales.ReadingPromptProgress()},
+				{"language", locales.ReadingComposeLanguage()}, {"word_count", locales.ReadingComposeWords()},
+				{"read_content", locales.ReadingReadScope()}, {"book_content", locales.ReadingAllBook()},
 			} {
 				widgets.ButtonSized(c.Key(field.key), widgets.Secondary, nil, field.label, theme.ControlS).OnClick(func() {
+					t.releaseAutomaticSource()
 					t.question += "{{" + field.key + "}}"
+					if t.source.Locator == "" && t.pendingScope == "" {
+						t.pendingScope = templateScope(t.question)
+					}
 					t.shelf, t.entries, t.removing, t.message = "", nil, "", ""
 					if !t.allParts && !t.explicitMode {
 						t.mode = readingai.Ask

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -11,6 +12,7 @@ import (
 	"dalibre/internal/app/icons"
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
+	"dalibre/internal/edition"
 	"dalibre/internal/readingstate"
 )
 
@@ -25,7 +27,10 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 		ui.Progress(c, -1).Height(3).Label(locales.ReadingNotes())
 		return
 	}
-	if !edit {
+	if b == nil {
+		r.noteFilters(c)
+	}
+	if !edit && (b != nil || shelf.filter != "" || shelf.fromAssistant) {
 		ui.Row(c.Key("nav")).Padding(theme.Space8, theme.Space16).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 			widgets.ButtonSized(c, widgets.Ghost, icons.ChevronLeft, locales.ReadingBack(), theme.ControlS).OnClick(func() {
 				t.message, t.bad = "", false
@@ -49,7 +54,13 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 	if b != nil {
 		key = fmt.Sprintf("note/%s/%t", b.item.ID, edit)
 	}
-	ui.Scroll(c.Key(key)).Grow(1).MinHeight(0).Padding(theme.Space16).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
+	scroll := ui.Scroll(c.Key(key)).Grow(1).MinHeight(0).Padding(theme.Space16).Gap(theme.Space12).AlignItems(ui.Stretch)
+	if b == nil {
+		scroll.Gap(6).TrackScroll(&shelf.scroll)
+	} else {
+		scroll.TrackScroll(&b.scroll)
+	}
+	scroll.Children(func() {
 		if b == nil {
 			r.noteList(c)
 			return
@@ -75,7 +86,7 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 			if b.data.Body != "" {
 				readerCard(c.Key("body"), func() {
 					if b.data.Body == b.data.Answer {
-						renderReadingAnswer(c.Key("note-body"), b.data.Answer, b.data.Sources, r.visitNote)
+						renderReadingAnswer(c.Key("note-body"), b.data.Answer, b.data.Sources, r.visitNoteSource)
 					} else {
 						ui.Text(c, b.data.Body).FontSize(14).Selectable()
 					}
@@ -100,7 +111,7 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 				if b.data.Question != "" {
 					ui.Text(c, b.data.Question).FontSize(13).TextColor(pal().TextAccent).Selectable()
 				}
-				renderReadingAnswer(c, b.data.Answer, b.data.Sources, r.visitNote)
+				renderReadingAnswer(c, b.data.Answer, b.data.Sources, r.visitNoteSource)
 			}
 		}
 		if !edit {
@@ -124,6 +135,9 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 }
 
 func (r *bookReader) noteSource(c *ui.Context, b *bookNote, edit bool) {
+	if len(b.data.Sources) == 0 {
+		return
+	}
 	readerCard(c.Key("source"), func() {
 		readerPager(c.Key("part"), locales.ReadingPart(), b.source, len(b.data.Sources), func(i int) { b.source = i; b.fullText = false })
 		src := b.data.Sources[b.source]
@@ -153,49 +167,273 @@ func (r *bookReader) noteSource(c *ui.Context, b *bookNote, edit bool) {
 			}
 		})
 		if edit && src.Range != "" {
-			label := locales.ReadingUnderline()
-			if len(b.data.Sources) > 1 && len([]rune(src.Quote)) >= 160 {
-				label = locales.ReadingUnderlineFull()
-			}
-			ui.Checkbox(c.Key(b.source), &b.checked[b.source], label)
+			r.markStylePicker(c, b)
 		} else if !edit && slices.Contains(b.data.Marks, src.Range) {
-			serviceMessage(c, locales.ReadingUnderlined(), false)
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				markChip(c, b.data.MarkStyle, b.data.MarkColor)
+				ui.Text(c, markStyleLabel(b.data.MarkStyle)).FontSize(12).TextColor(pal().TextSecondary)
+			})
 		}
 	})
 }
 
-func (r *bookReader) noteList(c *ui.Context) {
+func markStyleLabel(style string) string {
+	if style == "highlight" {
+		return locales.ReadingHighlight()
+	}
+	return locales.ReadingLineMark()
+}
+
+func markTint(name string) ui.Color {
+	switch name {
+	case "yellow":
+		return ui.Hex("#e8b528")
+	case "orange":
+		return ui.Hex("#ef8b42")
+	case "green":
+		return ui.Hex("#40b778")
+	case "blue":
+		return ui.Hex("#5d87ef")
+	case "purple":
+		return ui.Hex("#af80e8")
+	}
+	return pal().TextAccent
+}
+
+func markChip(c *ui.Context, style, color string) {
+	ui.Box(c).Size(16, 16).Center().Children(func() {
+		h := float32(3)
+		if style == "highlight" {
+			h = 11
+		}
+		ui.Box(c).Size(14, h).Radius(2).Background(markTint(color))
+	})
+}
+
+func (r *bookReader) markStylePicker(c *ui.Context, b *bookNote) {
+	on := b.checked[b.source]
+	if len(b.data.Sources) > 1 && len([]rune(b.data.Sources[b.source].Quote)) >= 160 {
+		ui.Text(c, locales.ReadingUnderlineFull()).FontSize(12).TextColor(pal().TextSecondary)
+	}
+	ui.Row(c.Key("styles")).Gap(4).Wrap().Children(func() {
+		for i, label := range []string{locales.ReadingNoMark(), locales.ReadingHighlight(), locales.ReadingLineMark()} {
+			active := []bool{!on, on && b.data.MarkStyle == "highlight", on && b.data.MarkStyle != "highlight"}[i]
+			btn := widgets.ButtonSized(c.Key(i), widgets.Ghost, nil, label, theme.ControlS).Selected(active)
+			if active {
+				btn.Background(pal().Selected).TextColor(pal().TextAccent)
+			}
+			btn.OnClick(func() {
+				b.checked[b.source] = i != 0
+				if i != 0 {
+					style := []string{"", "highlight", "underline"}[i]
+					if style != b.data.MarkStyle || !readingstate.ValidMarkColor(b.data.MarkColor) {
+						b.data.MarkColor = r.markColor(style)
+					}
+					b.data.MarkStyle = style
+				}
+			})
+		}
+	})
+	if !on {
+		return
+	}
+	labels := markColorLabels()
+	ui.Row(c.Key("colors")).Gap(8).Children(func() {
+		for i, name := range markColorNames {
+			selected := name == b.data.MarkColor
+			dot := ui.ButtonBase(c.Key(name)).Size(26, 26).Radius(13).Center().Label(labels[i]).Tooltip(labels[i]).Selected(selected)
+			if selected || dot.Hovered() {
+				dot.Background(pal().Surface).Border(1, pal().TextAccent)
+			}
+			dot.OnClick(func() { b.data.MarkColor = name }).Children(func() { ui.Box(c).Size(18, 18).Radius(9).Background(markTint(name)) })
+		}
+	})
+}
+
+func noteCategoryLabels() []string {
+	return []string{locales.ReadingAllNotes(), locales.ReadingLineMark(), locales.ReadingAiNotes(), locales.ReadingHighlight(), locales.ReadingNotePersonal()}
+}
+
+func (r *bookReader) noteFilters(c *ui.Context) {
 	n := &r.notes
-	shown := 0
+	ui.Column(c.Key("filters")).Padding(10, 16, 0, 16).Gap(6).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
+			labels := noteCategoryLabels()
+			title := locales.ReadingNotes()
+			if n.category != 0 {
+				title = labels[n.category]
+			}
+			ui.Text(c, fmt.Sprintf("%s  %d", title, len(n.matches()))).Grow(1).MinWidth(0).SingleLine().FontSize(14).FontWeight(600)
+			btn := widgets.IconButton(c.Key("filter"), icons.Sliders, locales.ReadingFilterNotes(), n.filterOpen || n.category != 0)
+			if btn.Clicked() {
+				n.filterOpen = !n.filterOpen
+			}
+			ui.PopoverBase(c.Key("filter-list"), btn, &n.filterOpen, func(panel ui.Element) {
+				popoverPanel(panel, btn, 154).Padding(6).Gap(2).Children(func() {
+					for _, i := range []int{0, 3, 1, 4, 2} {
+						if i == 2 && edition.Lite && !n.hasSavedAnswers {
+							continue
+						}
+						b := widgets.Button(c.Key(i), widgets.Ghost, nil, labels[i]).Justify(ui.Start).Selected(n.category == i)
+						if n.category == i {
+							b.Background(pal().Selected).TextColor(pal().TextAccent)
+						}
+						b.OnClick(func() { n.category = i; n.filterOpen = false; n.scroll.Y = 0; n.folded = nil })
+					}
+				})
+			})
+			order := locales.MainSortAscending()
+			if n.oldestFirst {
+				order = locales.MainSortDescending()
+			}
+			widgets.IconButton(c.Key("sort-notes"), icons.Sort, order, n.oldestFirst).OnClick(func() { n.oldestFirst = !n.oldestFirst; n.scroll.Y = 0 })
+			widgets.IconButton(c.Key("export-notes"), icons.Download, locales.ReadingExportNotes(), false).Disabled(len(n.matches()) == 0 || n.exporting).OnClick(r.exportReaderNotes)
+		})
+		if ui.TextInput(c.Key("find-note"), &n.query).Placeholder(locales.ReadingNoteSearch()).Label(locales.ReadingNoteSearch()).Changed() {
+			n.scroll.Y = 0
+			n.folded = nil
+		}
+	})
+}
+
+func (n *readerNotes) matches() []readingstate.NoteIndex {
+	q := strings.ToLower(strings.TrimSpace(n.query))
+	var out []readingstate.NoteIndex
 	for _, row := range n.items {
-		if n.filter != "" && !slices.Contains(row.Marks, n.filter) {
+		if n.filter != "" && !slices.Contains(row.Marks, n.filter) || !(strings.Contains(row.SearchText, q) || strings.Contains(strings.ToLower(row.Chapter), q) || strings.Contains(strings.ToLower(row.Preview), q)) {
 			continue
 		}
-		shown++
-		ctx := c.Key(row.ID)
-		readerCard(ctx, func() {
-			if row.SummaryHref != "" {
-				widgets.Overline(ctx, locales.ReadingChapterSummary())
+		switch n.category {
+		case 1:
+			if len(row.Marks) == 0 || row.MarkStyle == "highlight" {
+				continue
 			}
-			ui.ButtonBase(ctx).Label(row.Title).AlignItems(ui.Stretch).OnClick(func() { r.openNote(row.Item) }).Children(func() {
-				ui.Text(ctx, row.Title).FontSize(14).FontWeight(600).MaxLines(3)
-			})
-			r.noteActions(ctx, row.Item)
-		})
+		case 2:
+			if !row.FromAI {
+				continue
+			}
+		case 3:
+			if len(row.Marks) == 0 || row.MarkStyle != "highlight" {
+				continue
+			}
+		case 4:
+			if row.FromAI || row.Preview == "" {
+				continue
+			}
+		}
+		out = append(out, row)
 	}
-	if shown == 0 {
-		serviceMessage(c, locales.ReadingNoNotes(), false)
+	if n.oldestFirst {
+		slices.Reverse(out)
+	}
+	return out
+}
+
+func (r *bookReader) noteList(c *ui.Context) {
+	n := &r.notes
+	rows := n.matches()
+	if len(rows) == 0 {
+		ui.Column(c).Padding(32, 12).Center().Gap(12).Children(func() {
+			ui.Icon(c, icons.Pencil).FontSize(28).TextColor(pal().IconMuted)
+			if n.query != "" || n.filter != "" || n.category != 0 {
+				ui.Text(c, locales.ReadingNoResults()).FontSize(14)
+				widgets.Button(c, widgets.Secondary, nil, locales.MainClearFilters()).OnClick(func() { n.query, n.filter, n.category = "", "", 0; n.folded = nil })
+			} else {
+				ui.Text(c, locales.ReadingNoNotes()).FontSize(13).TextAlign(ui.Center).TextColor(pal().TextSecondary)
+			}
+		})
+		return
+	}
+	var groups []string
+	byChapter := make(map[string][]readingstate.NoteIndex)
+	for _, row := range rows {
+		title := row.Chapter
+		if title == "" {
+			title = locales.ReadingBookNotes()
+		}
+		if byChapter[title] == nil {
+			groups = append(groups, title)
+		}
+		byChapter[title] = append(byChapter[title], row)
+	}
+	for _, title := range groups {
+		entries := byChapter[title]
+		group := c.Key("chapter/" + title)
+		folded := n.folded[title]
+		ui.ButtonBase(group).Justify(ui.Start).Height(26).Gap(6).AlignItems(ui.Center).Label(title).OnClick(func() {
+			if n.folded == nil {
+				n.folded = make(map[string]bool)
+			}
+			n.folded[title] = !folded
+		}).Children(func() {
+			icon := icons.ChevronDown
+			if folded {
+				icon = icons.ChevronRight
+			}
+			ui.Icon(c, icon).FontSize(14).TextColor(pal().IconMuted)
+			ui.Text(c, title).FontSize(13).FontWeight(500).SingleLine().MinWidth(0).Grow(1).TextColor(pal().TextSecondary)
+			ui.Text(c, fmt.Sprint(len(entries))).FontSize(12).TextColor(pal().TextSecondary)
+		})
+		if !folded {
+			for _, entry := range entries {
+				r.noteRow(group.Key(entry.ID), entry)
+			}
+		}
 	}
 }
 
-func (r *bookReader) noteActions(c *ui.Context, item readingstate.Item) {
-	ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
-		if r.notes.removing == item.ID {
-			widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingCancelRemove(), theme.ControlS).OnClick(func() { r.notes.removing = "" })
-			widgets.ButtonSized(c, widgets.Danger, nil, locales.ReadingConfirmRemove(), theme.ControlS).OnClick(func() { r.deleteNote(item) })
-			return
+func (r *bookReader) noteRow(c *ui.Context, row readingstate.NoteIndex) {
+	n := &r.notes
+	title := row.Title
+	// The selection is the default title. Show it once, as the jump target.
+	if title == shortReadingTitle(row.Excerpt) && !row.FromAI {
+		title = locales.ReadingNotePersonal()
+		if len(row.Marks) > 0 {
+			title = markStyleLabel(row.MarkStyle)
 		}
-		ui.Text(c, time.Unix(0, item.Updated).Local().Format("2006-01-02 15:04")).FontSize(12).TextColor(pal().TextSecondary).Grow(1)
-		widgets.ButtonSized(c, widgets.Ghost, nil, locales.ReadingRemoveItem(), theme.ControlS).OnClick(func() { r.notes.removing = item.ID })
+	}
+	slot := ui.Column(c).AlignItems(ui.Stretch).Gap(4).Padding(5, 8).Radius(7)
+	if slot.Hovered() {
+		slot.Background(pal().Hover)
+	}
+	slot.Children(func() {
+		ui.Row(c.Key("head")).Gap(6).AlignItems(ui.Center).Children(func() {
+			if row.FromAI {
+				ui.Icon(c, icons.Sparkle).FontSize(15).TextColor(pal().TextAccent)
+			} else if len(row.Marks) > 0 {
+				markChip(c, row.MarkStyle, row.MarkColor)
+			} else {
+				ui.Icon(c, icons.Pencil).FontSize(15).TextColor(pal().IconMuted)
+			}
+			btn := ui.ButtonBase(c.Key("open")).Grow(1).MinWidth(0).Height(28).Justify(ui.Start).AlignItems(ui.Center).Label(row.Title).Tooltip(row.Title).OnClick(func() { r.openNote(row.Item) })
+			btn.Children(func() { ui.Text(c, title).SingleLine().MinWidth(0).FontSize(14).FontWeight(500) })
+			n.menu.show(c, row.ID, row.Title, true, func(closeMenu func()) {
+				widgets.Button(c, widgets.Ghost, icons.Pencil, locales.ReadingEditNote()).Justify(ui.Start).OnClick(func() { closeMenu(); r.openNoteWith(row.Item, "edit") })
+				widgets.Button(c, widgets.Ghost, icons.Copy, locales.ReadingCopyNote()).Justify(ui.Start).OnClick(func() { closeMenu(); r.openNoteWith(row.Item, "copy") })
+				widgets.Button(c, widgets.Ghost, icons.Trash, locales.ReadingRemoveItem()).Justify(ui.Start).OnClick(func() { closeMenu(); n.removing = row.ID })
+			})
+		})
+		excerpt := row.Excerpt
+		if excerpt != "" && row.Locator != "" {
+			ui.ButtonBase(c.Key("excerpt")).Justify(ui.Start).AlignItems(ui.Stretch).Gap(8).Padding(2, 0).Label(locales.ReadingJumpPassage() + " · " + row.Title).Tooltip(locales.ReadingJumpPassage()).OnClick(func() { r.visitNote(row.Locator) }).Children(func() {
+				tint := pal().Border
+				if len(row.Marks) > 0 {
+					tint = markTint(row.MarkColor)
+				}
+				ui.Box(c).Width(3).Radius(1).Background(tint)
+				ui.Text(c, excerpt).Grow(1).MinWidth(0).MaxLines(2).FontSize(13).TextColor(pal().TextSecondary)
+			})
+		} else if excerpt != "" && excerpt != row.Title {
+			ui.Text(c, excerpt).FontSize(13).MaxLines(2).TextColor(pal().TextSecondary)
+		}
+		if row.Preview != "" && row.Preview != row.Title {
+			ui.Text(c, row.Preview).MaxLines(2).FontSize(13).TextColor(pal().TextSecondary)
+		}
+		if n.removing == row.ID {
+			ui.Row(c.Key("confirm")).Gap(6).Children(func() {
+				widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingCancelRemove(), theme.ControlS).OnClick(func() { n.removing = "" })
+				widgets.ButtonSized(c, widgets.Danger, nil, locales.ReadingConfirmRemove(), theme.ControlS).OnClick(func() { r.deleteNote(row.Item) })
+			})
+		}
 	})
 }
