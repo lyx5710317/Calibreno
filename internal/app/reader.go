@@ -41,13 +41,15 @@ func (k readerKey) writingPreferenceKey() string {
 }
 
 type appReaders struct {
-	modelWindow *mygo.Window
-	ai, dav     serviceEditor
-	windows     map[readerKey]*bookReader
-	store       *readingstate.Store
-	setupErr    error
-	offQuit     func()
-	quitting    bool
+	archiveBusy, confirmRestore bool
+	archiveMessage              string
+	modelWindow                 *mygo.Window
+	ai, dav                     serviceEditor
+	windows                     map[readerKey]*bookReader
+	store                       *readingstate.Store
+	setupErr                    error
+	offQuit                     func()
+	quitting                    bool
 }
 
 type readerChapter struct {

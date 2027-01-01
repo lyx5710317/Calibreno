@@ -205,6 +205,21 @@ func (a *App) installAppUpdateWithTimeout(idle time.Duration) {
 	u.status, u.err, u.done, u.total = auDownloading, "", 0, 0
 	u.cancel = func() { cancel(context.Canceled) }
 	a.run(func() {
+		if store := a.readers.store; store != nil {
+			if err := store.Snapshot(ctx, "update", time.Now()); err != nil {
+				cancelled := ctx.Err() != nil
+				cancel(nil)
+				a.post(func() {
+					u.cancel = nil
+					if cancelled {
+						u.status = auAvailable
+						return
+					}
+					u.status, u.err = auInstallFailed, locales.ReaderArchiveFailed()
+				})
+				return
+			}
+		}
 		timer := time.AfterFunc(idle, func() { cancel(context.DeadlineExceeded) })
 		last := -1
 		var received int64

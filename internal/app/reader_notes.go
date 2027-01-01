@@ -22,6 +22,11 @@ import (
 const sectionNotes settingsSection = -1
 
 type readerNotes struct {
+	previous                             []readingstate.Key
+	older                                bool
+	oldIndex                             int
+	oldRows                              []readingstate.NoteIndex
+	oldOpen                              *bookNote
 	exporting                            bool
 	marking, filterOpen                  bool
 	menu                                 readerListMenu
@@ -72,6 +77,7 @@ func (r *bookReader) refreshNotes() {
 	r.a.run(func() {
 		defer cancel()
 		rows, err := store.NoteIndex(ctx, key)
+		previous, oldErr := store.PreviousNotes(ctx, key)
 		r.a.post(func() {
 			if r.closed || r.closing || r.notes.revision != version || r.positionKey() != key {
 				return
@@ -82,6 +88,9 @@ func (r *bookReader) refreshNotes() {
 					r.tools.message, r.tools.bad = locales.ReadingStorageError(), true
 				}
 			} else {
+				if oldErr == nil {
+					r.notes.previous = previous
+				}
 				r.notes.indexRows(rows, r.state.TOC)
 				r.notes.hasSavedAnswers = false
 				r.notes.byID = make(map[string]readingstate.Item, len(rows))
@@ -143,6 +152,8 @@ func (r *bookReader) enterNotes() bool {
 	}
 	r.notes.opened = nil
 	r.notes.direct = false
+	r.notes.older = false
+	r.notes.oldOpen = nil
 	r.notes.removing, r.notes.filter = "", ""
 	r.tools.message, r.tools.bad = "", false
 	return true

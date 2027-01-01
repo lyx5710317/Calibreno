@@ -84,17 +84,28 @@ func (r *bookReader) exportReaderNotes() {
 		return
 	}
 	rows := n.matches()
+	if n.older {
+		rows = n.oldRows
+	}
 	if len(rows) == 0 {
 		return
 	}
 	n.exporting = true
 	key, store, title := r.positionKey(), r.a.readers.store, r.book.Title
+	source := key
+	if n.older {
+		if n.oldIndex >= len(n.previous) {
+			n.exporting = false
+			return
+		}
+		source = n.previous[n.oldIndex]
+	}
 	opts := mygo.SaveDialogOptions{Parent: r.win, Title: locales.ReadingExportNotes(), DefaultPath: "Calibreno-" + time.Now().Format("20060102-150405") + ".md", Filters: []mygo.FileFilter{{Name: "Markdown", Extensions: []string{"md"}}}}
 	r.a.run(func() {
 		path, err := mygo.Dialog.Save(opts)
 		if err == nil && path != "" {
 			err = writeNotesFile(path, title, rows, func(item readingstate.Item) (readingstate.NoteData, error) {
-				raw, e := store.LoadItem(context.Background(), key, readingstate.Note, item)
+				raw, e := store.LoadItem(context.Background(), source, readingstate.Note, item)
 				if e != nil {
 					return readingstate.NoteData{}, e
 				}

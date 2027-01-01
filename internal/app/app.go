@@ -337,6 +337,7 @@ func (a *App) Attach(win *mygo.Window) {
 			}
 		})
 	}
+	a.startReadingBackup()
 	registerBookScheme()
 	a.pluginDir = plugin.DefaultDir()
 	a.watchEvery = defaultWatchEvery

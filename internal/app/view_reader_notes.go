@@ -29,6 +29,10 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 		ui.Progress(c, -1).Height(3).Label(locales.ReadingNotes())
 		return
 	}
+	if shelf.older && len(shelf.previous) > 0 {
+		r.previousNotesPanel(c)
+		return
+	}
 	if b == nil {
 		r.noteFilters(c)
 	}
@@ -80,6 +84,9 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 			serviceMessage(c, locales.ReadingPartialHits(), true)
 		}
 		r.noteSource(c, b, edit)
+		if edit && b.item.ID == "" && b.data.Scope == "selection" && b.data.Body == "" && b.data.Thoughts == "" && len(shelf.previous) > 0 {
+			widgets.ButtonSized(c, widgets.Ghost, icons.Refresh, locales.ReaderOldNotes(), theme.ControlS).OnClick(func() { r.loadPreviousNotes(0) })
+		}
 		if edit {
 			labeled(c, locales.ReadingNoteBody(), func() {
 				ui.TextArea(c.Key("body"), &b.data.Body).Label(locales.ReadingNoteBody()).Lines(3, 7)
@@ -311,6 +318,9 @@ func (r *bookReader) noteFilters(c *ui.Context) {
 			widgets.IconButton(c.Key("sort-notes"), icons.Sort, order, n.oldestFirst).OnClick(func() { n.oldestFirst = !n.oldestFirst; n.scroll.Y = 0 })
 			widgets.IconButton(c.Key("export-notes"), icons.Download, locales.ReadingExportNotes(), false).Disabled(len(n.matches()) == 0 || n.exporting).OnClick(r.exportReaderNotes)
 		})
+		if len(n.previous) > 0 {
+			widgets.ButtonSized(c.Key("previous-edition"), widgets.Ghost, icons.ChevronLeft, locales.ReaderOldNotes(), theme.ControlS).OnClick(func() { r.loadPreviousNotes(0) })
+		}
 		if ui.TextInput(c.Key("find-note"), &n.query).Placeholder(locales.ReadingNoteSearch()).Label(locales.ReadingNoteSearch()).Changed() {
 			n.scroll.Y = 0
 			n.folded = nil

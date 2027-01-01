@@ -14887,6 +14887,146 @@ func (msgs Messages) LinkNotBook(link string) string {
 	return Catalog.Format(msgs.locale, "linkNotBook", map[string]any{"link": link})
 }
 
+// ReaderArchive says "Reading backups"
+// in the language the app shows.
+func ReaderArchive() string { return In(i18n.Locale()).ReaderArchive() }
+
+// ReaderArchive says "Reading backups"
+// in the language of msgs.
+func (msgs Messages) ReaderArchive() string {
+	return Catalog.Format(msgs.locale, "readerArchive", nil)
+}
+
+// ReaderArchiveBody says "Progress, bookmarks, notes, conversations and prompts across libraries. Archives are private, unencrypted files. Keep…"
+// in the language the app shows.
+func ReaderArchiveBody() string { return In(i18n.Locale()).ReaderArchiveBody() }
+
+// ReaderArchiveBody says "Progress, bookmarks, notes, conversations and prompts across libraries. Archives are private, unencrypted files. Keep…"
+// in the language of msgs.
+func (msgs Messages) ReaderArchiveBody() string {
+	return Catalog.Format(msgs.locale, "readerArchiveBody", nil)
+}
+
+// ReaderArchiveExport says "Export backup"
+// in the language the app shows.
+func ReaderArchiveExport() string { return In(i18n.Locale()).ReaderArchiveExport() }
+
+// ReaderArchiveExport says "Export backup"
+// in the language of msgs.
+func (msgs Messages) ReaderArchiveExport() string {
+	return Catalog.Format(msgs.locale, "readerArchiveExport", nil)
+}
+
+// ReaderArchiveImport says "Restore backup"
+// in the language the app shows.
+func ReaderArchiveImport() string { return In(i18n.Locale()).ReaderArchiveImport() }
+
+// ReaderArchiveImport says "Restore backup"
+// in the language of msgs.
+func (msgs Messages) ReaderArchiveImport() string {
+	return Catalog.Format(msgs.locale, "readerArchiveImport", nil)
+}
+
+// ReaderArchiveFolder says "Backup folder"
+// in the language the app shows.
+func ReaderArchiveFolder() string { return In(i18n.Locale()).ReaderArchiveFolder() }
+
+// ReaderArchiveFolder says "Backup folder"
+// in the language of msgs.
+func (msgs Messages) ReaderArchiveFolder() string {
+	return Catalog.Format(msgs.locale, "readerArchiveFolder", nil)
+}
+
+// ReaderArchiveConfirm says "Only add missing records. Existing records will be kept. Choose a trusted backup."
+// in the language the app shows.
+func ReaderArchiveConfirm() string { return In(i18n.Locale()).ReaderArchiveConfirm() }
+
+// ReaderArchiveConfirm says "Only add missing records. Existing records will be kept. Choose a trusted backup."
+// in the language of msgs.
+func (msgs Messages) ReaderArchiveConfirm() string {
+	return Catalog.Format(msgs.locale, "readerArchiveConfirm", nil)
+}
+
+// ReaderArchiveClosed says "Close the reading windows before restoring."
+// in the language the app shows.
+func ReaderArchiveClosed() string { return In(i18n.Locale()).ReaderArchiveClosed() }
+
+// ReaderArchiveClosed says "Close the reading windows before restoring."
+// in the language of msgs.
+func (msgs Messages) ReaderArchiveClosed() string {
+	return Catalog.Format(msgs.locale, "readerArchiveClosed", nil)
+}
+
+// ReaderArchiveFailed says "Reading backup failed. Check the file, available space and permissions."
+// in the language the app shows.
+func ReaderArchiveFailed() string { return In(i18n.Locale()).ReaderArchiveFailed() }
+
+// ReaderArchiveFailed says "Reading backup failed. Check the file, available space and permissions."
+// in the language of msgs.
+func (msgs Messages) ReaderArchiveFailed() string {
+	return Catalog.Format(msgs.locale, "readerArchiveFailed", nil)
+}
+
+// ReaderArchiveAdded says "Records restored"
+// in the language the app shows.
+func ReaderArchiveAdded() string { return In(i18n.Locale()).ReaderArchiveAdded() }
+
+// ReaderArchiveAdded says "Records restored"
+// in the language of msgs.
+func (msgs Messages) ReaderArchiveAdded() string {
+	return Catalog.Format(msgs.locale, "readerArchiveAdded", nil)
+}
+
+// ReaderOldNotes says "Previous editions"
+// in the language the app shows.
+func ReaderOldNotes() string { return In(i18n.Locale()).ReaderOldNotes() }
+
+// ReaderOldNotes says "Previous editions"
+// in the language of msgs.
+func (msgs Messages) ReaderOldNotes() string {
+	return Catalog.Format(msgs.locale, "readerOldNotes", nil)
+}
+
+// ReaderRelink says "Match original text"
+// in the language the app shows.
+func ReaderRelink() string { return In(i18n.Locale()).ReaderRelink() }
+
+// ReaderRelink says "Match original text"
+// in the language of msgs.
+func (msgs Messages) ReaderRelink() string {
+	return Catalog.Format(msgs.locale, "readerRelink", nil)
+}
+
+// ReaderLinked says "Matched"
+// in the language the app shows.
+func ReaderLinked() string { return In(i18n.Locale()).ReaderLinked() }
+
+// ReaderLinked says "Matched"
+// in the language of msgs.
+func (msgs Messages) ReaderLinked() string {
+	return Catalog.Format(msgs.locale, "readerLinked", nil)
+}
+
+// ReaderUnlinked says "Unmatched or already saved"
+// in the language the app shows.
+func ReaderUnlinked() string { return In(i18n.Locale()).ReaderUnlinked() }
+
+// ReaderUnlinked says "Unmatched or already saved"
+// in the language of msgs.
+func (msgs Messages) ReaderUnlinked() string {
+	return Catalog.Format(msgs.locale, "readerUnlinked", nil)
+}
+
+// ReaderOldHelp says "Only unique, exact passages are copied. Original notes are kept. Export all previous notes as Markdown."
+// in the language the app shows.
+func ReaderOldHelp() string { return In(i18n.Locale()).ReaderOldHelp() }
+
+// ReaderOldHelp says "Only unique, exact passages are copied. Original notes are kept. Export all previous notes as Markdown."
+// in the language of msgs.
+func (msgs Messages) ReaderOldHelp() string {
+	return Catalog.Format(msgs.locale, "readerOldHelp", nil)
+}
+
 // ReaderShowContents says "Show contents"
 // in the language the app shows.
 func ReaderShowContents() string { return In(i18n.Locale()).ReaderShowContents() }

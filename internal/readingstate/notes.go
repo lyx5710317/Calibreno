@@ -255,3 +255,36 @@ func (s *Store) SelectionNote(ctx context.Context, key Key, n NoteData) (Item, [
 	}
 	return item, raw, err
 }
+
+// PreviousNotes never treats the same book ID from a different library or
+// a different format as an earlier edition. No note bodies are read here.
+func (s *Store) PreviousNotes(ctx context.Context, key Key) ([]Key, error) {
+	key, err := key.normalized()
+	if err != nil {
+		return nil, err
+	}
+	db, err := s.database()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT scope FROM assistant_items WHERE kind='note' AND
+ CASE WHEN json_valid(scope) THEN json_extract(scope,'$.BookID') END = ?
+ GROUP BY scope ORDER BY MAX(updated) DESC,scope`, key.BookID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Key
+	for rows.Next() {
+		var scope string
+		if err := rows.Scan(&scope); err != nil {
+			return nil, err
+		}
+		var k Key
+		if json.Unmarshal([]byte(scope), &k) == nil && k.Library == key.Library && k.BookID == key.BookID &&
+			k.Format == key.Format && k.Fingerprint != "" && k.Fingerprint != key.Fingerprint {
+			out = append(out, k)
+		}
+	}
+	return out, rows.Err()
+}
