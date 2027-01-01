@@ -29,6 +29,7 @@ const maxRecord = 32 << 20
 var ErrArchive = errors.New("invalid or oversized reading archive")
 
 type backupRecord struct {
+	Opened   int64 `json:",omitempty"`
 	Kind     string
 	Key      Key
 	Position *Position       `json:",omitempty"`
@@ -44,6 +45,12 @@ func (v backupRecord) valid() bool {
 			return false
 		}
 	} else if v.Key != (Key{}) {
+		return false
+	}
+	if v.Kind == "recent" {
+		return v.Opened > 0 && v.Position == nil && v.Bookmark == nil && v.Item == nil && v.Content == nil
+	}
+	if v.Opened != 0 {
 		return false
 	}
 	switch v.Kind {
@@ -67,6 +74,7 @@ func exportRecords(ctx context.Context, tx *sql.Tx, w io.Writer) error {
 	}
 	remaining := maxArchive - len(backupHeader)
 	for _, query := range []string{
+		"SELECT library,book_id,format,fingerprint,opened FROM reading_recent",
 		"SELECT library,book_id,format,fingerprint,locator,fraction FROM reading_positions",
 		"SELECT library,book_id,format,fingerprint,locator,fraction,chapter,excerpt,created FROM reading_bookmarks",
 		"SELECT scope,kind,id,title,updated,content FROM assistant_items WHERE kind IN ('note','conversation','prompt')",
@@ -83,7 +91,12 @@ func exportRecords(ctx context.Context, tx *sql.Tx, w io.Writer) error {
 		for rows.Next() {
 			var v backupRecord
 			k := &v.Key
-			if cols[0] == "scope" {
+			if len(cols) == 5 {
+				v.Kind = "recent"
+				if err = rows.Scan(&k.Library, &k.BookID, &k.Format, &k.Fingerprint, &v.Opened); err != nil {
+					return err
+				}
+			} else if cols[0] == "scope" {
 				var scope string
 				var item Item
 				var data []byte
@@ -244,6 +257,8 @@ func (s *Store) Restore(ctx context.Context, path string) (int, error) {
 		var result sql.Result
 		var err error
 		switch v.Kind {
+		case "recent":
+			result, err = tx.ExecContext(ctx, "INSERT INTO reading_recent(library,book_id,format,fingerprint,opened) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING", k.Library, k.BookID, k.Format, k.Fingerprint, v.Opened)
 		case "position":
 			p := v.Position
 			result, err = tx.ExecContext(ctx, "INSERT INTO reading_positions(library,book_id,format,fingerprint,locator,fraction) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING", k.Library, k.BookID, k.Format, k.Fingerprint, p.Locator, p.Fraction)

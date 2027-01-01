@@ -114,6 +114,9 @@ func (a *App) readingArchiveDialog(restore bool) {
 				message = locales.ReaderArchiveFailed()
 			}
 			r.archiveMessage = message
+			if restore && err == nil && message != "" {
+				a.loadReadingShelf()
+			}
 		})
 	})
 }

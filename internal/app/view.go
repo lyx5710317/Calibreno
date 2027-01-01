@@ -42,6 +42,9 @@ func (a *App) view(c *ui.Context) {
 	}
 	a.welcome.missing = nil // looked at again when the welcome screen next shows
 	a.drainImports()
+	if shelf := &a.readers.recent; shelf.confirm && ui.AlertDialog(c, &shelf.confirm, locales.ReaderClearRecent(), locales.ReaderClearHelp(), locales.CommonCancel(), locales.ReaderClearRecent()) == 1 {
+		a.clearReadingShelf()
+	}
 
 	dv := a.deviceView()
 	if a.page == pageDevice && dv == nil {
@@ -219,6 +222,7 @@ func (a *App) sidebar(c *ui.Context) {
 				a.navItem(c, "all", icons.Library, locales.MainNavAllBooks(), a.counts.All, a.page == pageLibrary && a.query.Shelf == catalog.AllBooks && len(a.query.Facets) == 0, nil, func() {
 					a.setQuery(catalog.AllBooks, catalog.Filter{})
 				})
+				a.recentBooks(c)
 				a.navItem(c, "recent", icons.Clock, locales.MainNavRecentlyAdded(), a.counts.Recent, a.page == pageLibrary && a.query.Shelf == catalog.RecentlyAdded, nil, func() {
 					a.setQuery(catalog.RecentlyAdded, catalog.Filter{})
 				})

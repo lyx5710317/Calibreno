@@ -118,3 +118,35 @@ func TestReadingBackupRotation(t *testing.T) {
 		t.Fatal("manual export removed")
 	}
 }
+
+func TestReadingBackupRollsBackOnWriteError(t *testing.T) {
+	ctx := t.Context()
+	s, dst := NewStore(""), NewStore("")
+	defer s.Close()
+	defer dst.Close()
+	k := Key{"local", 9, "EPUB", "abc"}
+	pos := Position{"epubcfi(/6/2!/4/2:3)", .45}
+	if err := s.Save(k, pos); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddBookmark(ctx, k, Bookmark{Position: pos}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "restore.crbackup")
+	if err := s.Export(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	db, err := dst.database()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER fail_restore BEFORE INSERT ON reading_bookmarks BEGIN SELECT RAISE(ABORT,'test write error'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := dst.Restore(ctx, path); n != 0 || err == nil {
+		t.Fatal(n, err)
+	}
+	if _, ok, err := dst.Load(k); ok || err != nil {
+		t.Fatal("position survived rollback", err)
+	}
+}

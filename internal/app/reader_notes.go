@@ -89,7 +89,11 @@ func (r *bookReader) refreshNotes() {
 				}
 			} else {
 				if oldErr == nil {
-					r.notes.previous = previous
+					n := &r.notes
+					if n.older && (n.oldIndex >= len(previous) || n.oldIndex >= len(n.previous) || n.previous[n.oldIndex] != previous[n.oldIndex]) {
+						n.older, n.oldRows, n.oldOpen = false, nil, nil
+					}
+					n.previous = previous
 				}
 				r.notes.indexRows(rows, r.state.TOC)
 				r.notes.hasSavedAnswers = false

@@ -41,6 +41,7 @@ func (k readerKey) writingPreferenceKey() string {
 }
 
 type appReaders struct {
+	recent                      readingShelf
 	archiveBusy, confirmRestore bool
 	archiveMessage              string
 	modelWindow                 *mygo.Window
@@ -59,6 +60,9 @@ type readerChapter struct {
 }
 
 type readerViewState struct {
+	FindStep        int    `json:"findStep"`
+	FindStepID      uint64 `json:"findStepID"`
+	FindRequest     uint64 `json:"findRequest"`
 	Locator         string `json:"locator"`
 	CitationError   uint64 `json:"citationError"`
 	InvalidBookmark string `json:"invalidBookmark"`
@@ -88,6 +92,7 @@ type readerViewState struct {
 }
 
 type bookReader struct {
+	find              bookFind
 	notes             readerNotes
 	quotes            readerQuotes
 	tools             readerTools
@@ -162,6 +167,9 @@ func (a *App) openBookReader(lib *calibre.Library, b *calibre.Book, file calibre
 		}
 		existing.win.Show()
 		existing.win.Focus()
+		if existing.state.Status == readerReady {
+			existing.recordOpen()
+		}
 		return
 	}
 
@@ -355,11 +363,22 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annot
 						r.state = state
 						if state.Status == readerReady {
 							if previous.Status != readerReady {
+								r.recordOpen()
 								r.refreshNotes()
 								r.loadBookmarks()
 							}
+							if state.FindStepID != 0 && state.FindStepID != previous.FindStepID && r.find.active && r.tools.panel == 0 {
+								r.stepFind(state.FindStep)
+							}
+							if state.FindRequest != 0 && state.FindRequest != previous.FindRequest {
+								r.openFind()
+							}
 							if state.CitationError != previous.CitationError && state.CitationError != 0 {
-								r.reportCitationError()
+								if r.find.active && r.tools.panel == 0 {
+									r.find.problem = locales.ReadingNoCitation()
+								} else {
+									r.reportCitationError()
+								}
 							}
 							if state.InvalidBookmark != previous.InvalidBookmark {
 								r.bookmarks.invalid = state.InvalidBookmark
@@ -560,6 +579,7 @@ func (r *bookReader) releaseResources() {
 }
 
 func (r *bookReader) stopWatching() {
+	r.find.stop()
 	r.quotes.reset()
 	r.releaseBook()
 	r.closeTools()
@@ -594,6 +614,9 @@ func (r *bookReader) onClosed() {
 	r.state.TOC = nil
 	if r.a.readers.windows[r.key] == r {
 		delete(r.a.readers.windows, r.key)
+		if !r.a.readers.quitting {
+			r.a.loadReadingShelf()
+		}
 	}
 }
 

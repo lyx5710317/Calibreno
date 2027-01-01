@@ -116,6 +116,24 @@ func checkQuoteNavigation(r *bookReader) error {
 	}); err != nil {
 		return err
 	}
+	value, err := eval(ctx, `globalThis.calibrenoReader.findInBook("probe","聲鐘",true,0)`)
+	if err != nil {
+		return err
+	}
+	raw, _ := value.(string)
+	page, err := decodeFindPage(raw, 0)
+	if err != nil || page.Total != 1 || page.Hits[0].Text != "声钟" {
+		return fmt.Errorf("folded search: %+v, %v", page, err)
+	}
+	mygo.RunOnMain(func() { r.find = bookFind{active: true, page: page}; r.visitFind(0) })
+	if err := wait("find and highlight", func(at location) bool { return at.Index == 1 && at.CanReturn && at.Highlighted }); err != nil {
+		return err
+	}
+	mygo.RunOnMain(func() { r.closeFind(); r.action("returnFromCitation()") })
+	if err := wait("return after find", func(at location) bool { return at.Index == 0 && !at.CanReturn && at.Locator == start.Locator }); err != nil {
+		return err
+	}
+	fmt.Println("offline find, simplified/traditional matching and return verified")
 	fmt.Println("unique quotation, duplicate rejection, mismatch guard, highlight and return verified")
 	return nil
 }

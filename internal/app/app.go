@@ -587,6 +587,8 @@ func (a *App) startLibraryOpen() {
 			a.weRead.duplicate, a.weRead.resend, a.weRead.manual = nil, weReadRequest{}, weReadRequest{}
 			a.act.results, a.act.review = nil, nil
 			a.setBooks(snapshot)
+			a.readers.recent = readingShelf{}
+			a.loadReadingShelf()
 			a.settings.Opened(root, uuid)
 			a.saveSettings()
 			if a.win != nil {

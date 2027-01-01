@@ -250,6 +250,12 @@ func (r *bookReader) selectTab(tab settingsSection) {
 func (r *bookReader) backInSidebar() {
 	t := &r.tools
 	switch {
+	case t.panel == sectionNotes && r.notes.older:
+		if r.notes.oldOpen != nil {
+			r.notes.oldOpen = nil
+		} else {
+			r.notes.older = false
+		}
 	case r.backInAssistant():
 		return
 	case t.panel == sectionNotes && r.notes.opened != nil && !r.notes.editing():

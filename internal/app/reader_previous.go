@@ -68,12 +68,16 @@ func (r *bookReader) previousNotesPanel(c *ui.Context) {
 				n.oldOpen = nil
 			} else {
 				n.older = false
+				r.tools.message, r.tools.bad = "", false
 				n.oldRows = nil
 			}
 		})
 		ui.Text(c, fmt.Sprintf("%s  %d", locales.ReaderOldNotes(), len(n.oldRows))).Grow(1).SingleLine().FontWeight(600)
 		widgets.IconButton(c, icons.Download, locales.ReadingExportNotes(), false).Disabled(n.exporting || len(n.oldRows) == 0).OnClick(r.exportReaderNotes)
 	})
+	if r.tools.message != "" {
+		ui.Column(c).Padding(4, 16).Children(func() { serviceMessage(c, r.tools.message, r.tools.bad) })
+	}
 	ui.Scroll(c.Key("older")).Grow(1).MinHeight(0).Padding(16).Gap(8).AlignItems(ui.Stretch).Children(func() {
 		if b := n.oldOpen; b != nil {
 			ui.Text(c, b.item.Title).FontWeight(600)

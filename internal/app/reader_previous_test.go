@@ -2,9 +2,13 @@ package app
 
 import (
 	"context"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/readingstate"
 	"dalibre/internal/readingtext"
-	"testing"
 )
 
 func TestReaderPreviousNotes(t *testing.T) {
@@ -50,5 +54,42 @@ func TestReaderPreviousNotes(t *testing.T) {
 		if err != nil || len(got) != 1 || len(got[0].Marks) != 1 || got[0].Marks[0] != want || got[0].MarkColor != "green" || got[0].Preview != "私人笔记" {
 			t.Fatal(got, err)
 		}
+	}
+}
+
+func TestReaderPreviousManualRelinkUsesFreshSelection(t *testing.T) {
+	a := newTestApp(t)
+	r := serviceReader(t, a)
+	key := r.positionKey()
+	old := key
+	old.Fingerprint = "previous"
+	const span = "epubcfi(/6/4!/4/2,/1:0,/1:8)"
+	data := readingstate.NoteData{NoteVersion: 1, Scope: "selection", Body: "保留旧版的个人笔记", MarkStyle: "underline", MarkColor: "orange", Marks: []string{span}, Sources: []readingtext.Fragment{{Text: "旧的文字", Range: span, Locator: "epubcfi(/6/4!/4/2/1:0)"}}}
+	if _, err := a.readers.store.SaveNote(t.Context(), old, readingstate.Item{Title: "旧版批注"}, data); err != nil {
+		t.Fatal(err)
+	}
+	r.showNotes()
+	tt := ui.NewTester(r.view, 980, 720)
+	tt.Frame()
+	clickBatch(t, tt, locales.ReaderOldNotes())
+	clickBatch(t, tt, "旧版批注")
+	if !tt.HasText(data.Body) || len(r.commands) > 0 {
+		t.Fatal(tt.Texts())
+	}
+	r.backInSidebar()
+	r.backInSidebar()
+	const newSpan = "epubcfi(/6/6!/4/2,/1:0,/1:5)"
+	r.newNote(readingstate.NoteData{NoteVersion: 1, Scope: "selection", Sources: []readingtext.Fragment{{Text: "修改后的文字", Range: newSpan, Locator: "epubcfi(/6/6!/4/2/1:0)"}}})
+	tt.Frame()
+	clickBatch(t, tt, locales.ReaderOldNotes())
+	clickBatch(t, tt, "旧版批注")
+	clickBatch(t, tt, locales.ReaderRelink())
+	if r.notes.draft == nil || r.notes.draft.data.Body != data.Body || len(r.notes.items) != 0 {
+		t.Fatal("missing draft or prematurely saved", tt.Texts())
+	}
+	clickBatch(t, tt, locales.ReadingCommitNote())
+	rows, err := a.readers.store.NoteIndex(t.Context(), key)
+	if err != nil || len(rows) != 1 || len(rows[0].Marks) != 1 || rows[0].Marks[0] != newSpan || rows[0].MarkColor != "orange" {
+		t.Fatal(rows, err)
 	}
 }

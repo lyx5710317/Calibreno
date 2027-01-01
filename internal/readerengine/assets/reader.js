@@ -3,7 +3,7 @@ import { Overlayer } from './foliate/overlayer.js'
 import { cleanDocument, restrictBookContent } from './book-content.js'
 import { bookSource } from './reader-file.js'
 import { canScrollInside, createWheelPager } from './reader-wheel.js'
-import { findBookQuotes, findEvidence, quoteRange, rangesRead, withinReadBoundary } from './reader-search.js'
+import { findInBook, searchRange, findBookQuotes, findEvidence, quoteRange, rangesRead, withinReadBoundary } from './reader-search.js'
 import { passage, selectionSnapshot, visiblePage } from './reader-passage.js'
 
 const view = document.createElement('foliate-view')
@@ -54,6 +54,10 @@ function markNotice(text) {
 }
 let noteEvent
 let noteSerial = 0
+let findRequest = 0
+let findStep = 0
+let findStepID = 0
+let findID
 let searchID
 let quoteScan
 
@@ -148,9 +152,17 @@ view.addEventListener('external-link', event => event.preventDefault())
 function keyboard(event) {
     if (state !== 'ready' || event.defaultPrevented || event.altKey ||
         event.target?.closest?.('a, button, input, textarea')) return
+    if (event.key === 'F3' && !view.isFixedLayout) {
+        findStep = event.shiftKey ? -1 : 1
+        findStepID++
+        event.preventDefault()
+        return
+    }
     if (event.ctrlKey || event.metaKey) {
         if (view.isFixedLayout) return
         switch (event.key) {
+            case 'F':
+            case 'f': findRequest++; break
             case '+':
             case '=': changeFont(10); break
             case '-': changeFont(-10); break
@@ -492,6 +504,7 @@ function checkpoint() {
 }
 
 function finish() {
+    findID = undefined
     quoteScan?.cancel()
     finishing ??= navigation.catch(() => {}).then(flushPosition)
         .catch(err => console.warn('Could not save reading position', err)).then(() => snapshot(false))
@@ -672,7 +685,7 @@ function snapshot(includeTOC, label, annotate) {
     if (typeof label === 'string') askLabel = label
     return JSON.stringify({
         status: state, error, toc: includeTOC && state === 'ready' ? toc : undefined,
-        noteEvent, noteSelection: pendingSelection?.note,
+        findRequest, findStep, findStepID, noteEvent, noteSelection: pendingSelection?.note,
         selectionAction: pendingSelection?.action, selectionColor: pendingSelection?.color,
         locator: position?.locator, invalidBookmark, citationError, progress: position?.fraction, selectionID: pendingSelection?.id, canReturn: !!returnPoint,
         fontSize, fixedLayout: view.isFixedLayout, activeHref, rightToLeft,
@@ -713,6 +726,16 @@ globalThis.calibrenoReader = Object.freeze({
         pendingSelection = null
         return JSON.stringify(value)
     },
+    findInBook: async (id, query, fold, offset) => {
+        if (state !== 'ready' || finishing) return null
+        findID = id
+        const cancelled = () => findID !== id || state !== 'ready' || !!finishing
+        const result = await findInBook(view, toc, query, fold, offset, cancelled)
+        return !result || cancelled() ? null : JSON.stringify(result)
+    },
+    cancelFind: id => { if (findID === id) findID = undefined },
+    visitFind: (locator, span, text) => visitCitation(locator, span,
+        (doc, index) => searchRange(view, doc, index, locator, span, text)),
     matchQuotes,
     cancelQuotes: id => { if (quoteScan?.id === id) quoteScan?.cancel() },
     visitCitation: (locator, span) => visitCitation(locator, span),

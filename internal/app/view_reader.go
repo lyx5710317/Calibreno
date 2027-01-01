@@ -59,6 +59,15 @@ func (r *bookReader) view(c *ui.Context) {
 }
 
 func (r *bookReader) shortcuts(c *ui.Context) {
+	if !r.state.FixedLayout && !r.notes.editing() {
+		c.OnWindowShortcut(ui.Cmd, ui.KeyF, r.openFind)
+	}
+	if r.find.active && r.tools.panel == 0 {
+		c.OnWindowShortcut(0, ui.KeyEscape, r.closeFind)
+		c.OnWindowShortcut(0, ui.KeyF3, func() { r.stepFind(1) })
+		c.OnWindowShortcut(ui.Shift, ui.KeyF3, func() { r.stepFind(-1) })
+		return
+	}
 	if r.tools.panel != 0 {
 		c.OnWindowShortcut(0, ui.KeyEscape, r.backInSidebar)
 		return
@@ -95,6 +104,10 @@ func (r *bookReader) toolbar(c *ui.Context, ready, failed bool) {
 			}
 			widgets.IconButton(c.Key("toggle-contents"), icons.List, label, r.showContents && r.tools.panel == 0).
 				OnClick(func() {
+					if r.find.active {
+						r.find.stop()
+						r.find = bookFind{}
+					}
 					r.showContents = !r.showContents || r.tools.panel != 0
 					r.hideTools()
 					r.a.settings.ReaderContentsHidden = !r.showContents
@@ -231,7 +244,16 @@ func (r *bookReader) fontControls(c *ui.Context, ready bool) {
 func (r *bookReader) contents(c *ui.Context, ready bool) {
 	ui.Column(c.Key("contents")).Width(theme.SidebarWidth).Shrink(0).AlignItems(ui.Stretch).
 		Background(pal().BgSidebar).BorderWidth(0, 1, 0, 0).BorderColor(pal().BorderSubtle).Children(func() {
-		widgets.Overline(c, locales.EditorContents()).Margin(theme.Space20, theme.Space16, theme.Space12, theme.Space16)
+		if ready && r.find.active {
+			r.findPanel(c)
+			return
+		}
+		ui.Row(c).Padding(theme.Space12, theme.Space16).AlignItems(ui.Center).Children(func() {
+			widgets.Overline(c, locales.EditorContents()).Grow(1)
+			if ready && !r.state.FixedLayout {
+				widgets.IconButton(c.Key("find"), icons.Search, locales.ReaderFind(), false).OnClick(r.openFind)
+			}
+		})
 		if !ready {
 			return
 		}
@@ -336,6 +358,9 @@ func (r *bookReader) footer(c *ui.Context, ready bool) {
 				ui.Text(c, strconv.Itoa(percent)+"%").Font(theme.FontMono).FontSize(12).TextColor(pal().TextSecondary)
 			}
 		})
+		if ready {
+			r.finishBookButton(c)
+		}
 		if showPaging {
 			widgets.IconButton(c.Key("right"), rightIcon, rightLabel, false).Disabled(!ready).OnClick(rightAction)
 		}

@@ -15027,6 +15027,126 @@ func (msgs Messages) ReaderOldHelp() string {
 	return Catalog.Format(msgs.locale, "readerOldHelp", nil)
 }
 
+// ReaderFindPrevious says "Previous match"
+// in the language the app shows.
+func ReaderFindPrevious() string { return In(i18n.Locale()).ReaderFindPrevious() }
+
+// ReaderFindPrevious says "Previous match"
+// in the language of msgs.
+func (msgs Messages) ReaderFindPrevious() string {
+	return Catalog.Format(msgs.locale, "readerFindPrevious", nil)
+}
+
+// ReaderFindNext says "Next match"
+// in the language the app shows.
+func ReaderFindNext() string { return In(i18n.Locale()).ReaderFindNext() }
+
+// ReaderFindNext says "Next match"
+// in the language of msgs.
+func (msgs Messages) ReaderFindNext() string {
+	return Catalog.Format(msgs.locale, "readerFindNext", nil)
+}
+
+// ReaderFind says "Find in book"
+// in the language the app shows.
+func ReaderFind() string { return In(i18n.Locale()).ReaderFind() }
+
+// ReaderFind says "Find in book"
+// in the language of msgs.
+func (msgs Messages) ReaderFind() string {
+	return Catalog.Format(msgs.locale, "readerFind", nil)
+}
+
+// ReaderRecent says "Recently read"
+// in the language the app shows.
+func ReaderRecent() string { return In(i18n.Locale()).ReaderRecent() }
+
+// ReaderRecent says "Recently read"
+// in the language of msgs.
+func (msgs Messages) ReaderRecent() string {
+	return Catalog.Format(msgs.locale, "readerRecent", nil)
+}
+
+// ReaderResume says "Continue reading"
+// in the language the app shows.
+func ReaderResume() string { return In(i18n.Locale()).ReaderResume() }
+
+// ReaderResume says "Continue reading"
+// in the language of msgs.
+func (msgs Messages) ReaderResume() string {
+	return Catalog.Format(msgs.locale, "readerResume", nil)
+}
+
+// ReaderClearRecent says "Clear reading history"
+// in the language the app shows.
+func ReaderClearRecent() string { return In(i18n.Locale()).ReaderClearRecent() }
+
+// ReaderClearRecent says "Clear reading history"
+// in the language of msgs.
+func (msgs Messages) ReaderClearRecent() string {
+	return Catalog.Format(msgs.locale, "readerClearRecent", nil)
+}
+
+// ReaderClearHelp says "Clear recent books in this library? Progress, bookmarks and notes will be kept."
+// in the language the app shows.
+func ReaderClearHelp() string { return In(i18n.Locale()).ReaderClearHelp() }
+
+// ReaderClearHelp says "Clear recent books in this library? Progress, bookmarks and notes will be kept."
+// in the language of msgs.
+func (msgs Messages) ReaderClearHelp() string {
+	return Catalog.Format(msgs.locale, "readerClearHelp", nil)
+}
+
+// ReaderMarkRead says "Mark as read"
+// in the language the app shows.
+func ReaderMarkRead() string { return In(i18n.Locale()).ReaderMarkRead() }
+
+// ReaderMarkRead says "Mark as read"
+// in the language of msgs.
+func (msgs Messages) ReaderMarkRead() string {
+	return Catalog.Format(msgs.locale, "readerMarkRead", nil)
+}
+
+// ReaderFindFailed says "Search incomplete. Some pages could not be read."
+// in the language the app shows.
+func ReaderFindFailed() string { return In(i18n.Locale()).ReaderFindFailed() }
+
+// ReaderFindFailed says "Search incomplete. Some pages could not be read."
+// in the language of msgs.
+func (msgs Messages) ReaderFindFailed() string {
+	return Catalog.Format(msgs.locale, "readerFindFailed", nil)
+}
+
+// ReaderFindLong says "Enter up to 120 characters"
+// in the language the app shows.
+func ReaderFindLong() string { return In(i18n.Locale()).ReaderFindLong() }
+
+// ReaderFindLong says "Enter up to 120 characters"
+// in the language of msgs.
+func (msgs Messages) ReaderFindLong() string {
+	return Catalog.Format(msgs.locale, "readerFindLong", nil)
+}
+
+// ReaderFindVariants says "Match simplified and traditional Chinese"
+// in the language the app shows.
+func ReaderFindVariants() string { return In(i18n.Locale()).ReaderFindVariants() }
+
+// ReaderFindVariants says "Match simplified and traditional Chinese"
+// in the language of msgs.
+func (msgs Messages) ReaderFindVariants() string {
+	return Catalog.Format(msgs.locale, "readerFindVariants", nil)
+}
+
+// ReaderFindGroup says "Section"
+// in the language the app shows.
+func ReaderFindGroup() string { return In(i18n.Locale()).ReaderFindGroup() }
+
+// ReaderFindGroup says "Section"
+// in the language of msgs.
+func (msgs Messages) ReaderFindGroup() string {
+	return Catalog.Format(msgs.locale, "readerFindGroup", nil)
+}
+
 // ReaderShowContents says "Show contents"
 // in the language the app shows.
 func ReaderShowContents() string { return In(i18n.Locale()).ReaderShowContents() }

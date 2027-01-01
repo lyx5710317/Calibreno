@@ -1,3 +1,4 @@
+import { variants } from './reader-variants.js'
 import { cleanDocument } from './book-content.js'
 import * as CFI from './foliate/epubcfi.js'
 
@@ -93,7 +94,7 @@ function textBlock(doc, node) {
 // UTF-16 coordinates alongside Unicode characters until a hit is selected.
 function* excerpts(doc, boundary, budget) {
     const walker = doc.createTreeWalker(doc.body, 4)
-    let block, chars = [], positions = [], carried = 0
+    let block, chars = [], positions = [], carried = 0, gap = false
     const emit = () => {
         if (budget) {
             if (chars.length <= carried) return null
@@ -127,11 +128,13 @@ function* excerpts(doc, boundary, budget) {
         let offset = 0
         for (const ch of node.data.slice(0, end)) {
             if (budget && layoutSpace.test(ch)) {
+                gap = true
                 if (++offset % 4096 === 0) yield null
                 continue
             }
             chars.push(ch)
-            positions.push({ node, offset, end: offset + ch.length })
+            positions.push({ node, offset, end: offset + ch.length, gap })
+            gap = false
             offset += ch.length
             if (chars.length === chunkSize) {
                 yield emit()
@@ -155,7 +158,12 @@ function eligibleQuote(text) {
 // still resolve after the book's text has moved. Use the same text rules for
 // the detached lookup and the mounted document (including ruby annotations).
 export function quoteRange(view, doc, index, locator, span, text) {
-    if (!eligibleQuote(text) || !doc?.body || !view.book.sections[index] ||
+    if (!eligibleQuote(text)) return null
+    return searchRange(view, doc, index, locator, span, text)
+}
+
+export function searchRange(view, doc, index, locator, span, text) {
+    if (typeof text !== 'string' || !text || text.length > 240 || !doc?.body || !view.book.sections[index] ||
         view.book.sections[index].linear === 'no') return null
     const resolved = view.resolveCFI(span)
     if (resolved?.index !== index) return null
@@ -358,4 +366,95 @@ export async function findEvidence(view, terms, whole, cancelled) {
     if (cancelled() || (edge && !withinReadBoundary(view, edge.locator))) return null
     const sources = words.length ? rankedMatches(ranks) : overview(ranks[0].items, sections, tail)
     return { whole, partial, boundary: edge?.locator, through: last + 1, sources }
+}
+
+// Search folding never changes ebook text or coordinates. A match carries
+// the literal text back to searchRange, including its original spelling.
+const simplified = new Map()
+for (let i = 0; i < variants.length; i += 2) simplified.set(variants[i], variants[i + 1])
+
+function headingFor(view, toc) {
+    const headings = new Map()
+    for (const item of toc) {
+        if (!item.href || !item.label) continue
+        try {
+            const [id, fragment] = view.book.splitTOCHref(item.href)
+            if (!headings.has(id)) headings.set(id, [])
+            headings.get(id).push({ fragment, label: item.label.slice(0, 150) })
+        } catch { /* Fall back to the section number for a broken TOC. */ }
+    }
+    return (doc, section) => {
+        const anchors = []
+        for (const { fragment, label } of headings.get(section.id) ?? []) {
+            try {
+                const el = fragment ? view.book.getTOCFragment(doc, fragment) : doc.body
+                if (el) anchors.push({ el, label })
+            } catch { /* Missing chapter anchor. */ }
+        }
+        return node => {
+            let title = ''
+            for (const { el, label } of anchors) {
+                if (el === doc.body || el.contains(node) || (el.compareDocumentPosition(node) & 4)) title = label
+            }
+            return title
+        }
+    }
+}
+
+// Count every match but serialize only one page of CFIs. Match positions
+// refer to Unicode code points, while the locator offsets stay UTF-16.
+export async function findInBook(view, toc, query, fold, offset, cancelled = () => false) {
+    if (view.isFixedLayout || !Number.isSafeInteger(offset) || offset < 0 ||
+        typeof query !== 'string' || query.length > 240) return null
+    const normalize = ch => {
+        const lower = ch.toLowerCase()
+        return fold ? simplified.get(lower) ?? lower : lower
+    }
+    const needle = Array.from(compact(query), normalize)
+    if (!needle.length || needle.length > maxQuote) return null
+    const term = needle.join('')
+    const budget = { units: 64 * 1024 * 1024, nodes: 2000000 }
+    const result = { hits: [], total: 0 }
+    let lastYield = Date.now()
+    const heading = headingFor(view, toc)
+    try {
+        for (const [index, section] of view.book.sections.entries()) {
+            if (cancelled()) return null
+            if (section.linear === 'no') continue
+            const doc = cleanDocument(await section.createDocument())
+            if (!doc?.body || cancelled()) return null
+            const title = heading(doc, section)
+            for (const chunk of excerpts(doc, null, budget)) {
+                if (Date.now() - lastYield >= 12) {
+                    await new Promise(resolve => setTimeout(resolve, 0))
+                    lastYield = Date.now()
+                }
+                if (cancelled()) return null
+                if (!chunk) continue
+                const { text, positions, carriedUnits } = chunk
+                const chars = Array.from(text)
+                const folded = chars.map(normalize)
+                const normalized = folded.join('')
+                // Avoid producing a CFI for just half of a case expansion.
+                if (!normalized.includes(term)) continue
+                const carried = Array.from(text.slice(0, carriedUnits)).length
+                let unit = 0
+                for (let start = 0; start + needle.length <= chars.length; unit += folded[start++].length) {
+                    const end = start + needle.length
+                    if (end <= carried || !normalized.startsWith(term, unit) ||
+                        folded.slice(start, end).join('') !== term) continue
+                    if (result.total++ < offset || result.hits.length === 40) continue
+                    const first = positions[start], last = positions[end - 1]
+                    const match = locate(view, index, { first, last, text: chars.slice(start, end).join('') })
+                    if (!match) return null
+                    const snippet = (a, b) => chars.slice(a, b)
+                        .map((ch, i) => (positions[a + i].gap ? ' ' : '') + ch).join('')
+                    const before = snippet(Math.max(0, start - 16), start).trimStart() + (first.gap ? ' ' : '')
+                    const after = snippet(end, end + 22)
+                    result.hits.push({ ...match, chapter: title(first.node), before, after })
+                }
+            }
+        }
+        return cancelled() ? null : result
+    } catch { return null }
 }

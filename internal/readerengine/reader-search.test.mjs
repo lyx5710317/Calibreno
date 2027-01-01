@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findBookQuotes, findEvidence, quoteRange, rangesRead, withinReadBoundary } from './assets/reader-search.js'
+import { findInBook, searchRange, findBookQuotes, findEvidence, quoteRange, rangesRead, withinReadBoundary } from './assets/reader-search.js'
 import * as CFI from './assets/foliate/epubcfi.js'
 
 // Minimal text DOM with real Foliate CFI serialization and resolution.
@@ -317,4 +317,39 @@ test('the latest overview sample ends at the frozen page even when its section i
     assert.ok(!sources.some(s => /王子|密探|令牌/.test(s.text)))
     assert.ok(withinReadBoundary(view, boundary))
     assert.deepEqual(opened, [])
+})
+
+test('offline find groups chapters and keeps short original ranges independent from quote validation', async () => {
+    const { view } = fixture()
+    const { doc } = section([['第一段繁體', '書和簡體書'], '第二段体书'])
+    view.book.sections[0] = { id: 'ch1', createDocument: async () => doc }
+    view.book.splitTOCHref = href => [href]
+    const toc = [{ href: 'ch1', label: '第一章' }]
+    const result = await findInBook(view, toc, '体书', true, 0)
+    assert.equal(result.total, 3)
+    assert.deepEqual(result.hits.map(x => x.text), ['體書', '體書', '体书'])
+    const h = result.hits[0]
+    assert.equal(h.chapter, '第一章')
+    assert.ok(searchRange(view, doc, 0, h.locator, h.range, h.text))
+    assert.equal(searchRange(view, doc, 0, h.locator, h.range, '体书'), null)
+    assert.equal(quoteRange(view, doc, 0, h.locator, h.range, h.text), null)
+    assert.equal((await findInBook(view, toc, '体书', false, 0)).total, 1)
+})
+
+test('offline find counts beyond a page and does not duplicate chunk boundaries', async () => {
+    const { view } = fixture()
+    const { doc } = section(['𠀀'.repeat(511) + 'AbC𠀀', 'abc'.repeat(85)])
+    view.book.sections[0].createDocument = async () => doc
+    for (const [offset, size] of [[0, 40], [40, 40], [80, 6]]) {
+        const result = await findInBook(view, [], 'aBc', false, offset)
+        assert.equal(result.total, 86)
+        assert.equal(result.hits.length, size)
+        for (const h of result.hits) assert.ok(searchRange(view, doc, 0, h.locator, h.range, h.text))
+    }
+    assert.equal((await findInBook(view, [], '𠀀', true, 0)).total, 512)
+    assert.equal(await findInBook(view, [], 'abc', true, 0, () => true), null)
+    assert.equal(await findInBook(view, [], '', true, 0), null)
+    assert.equal(await findInBook(view, [], 'a'.repeat(121), false, 0), null)
+    view.book.sections[2].createDocument = async () => { throw Error('unavailable') }
+    assert.equal(await findInBook(view, [], 'abc', true, 0), null)
 })

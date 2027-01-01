@@ -106,7 +106,7 @@ func initializeReadingStore(db *sql.DB) error {
 		locator TEXT NOT NULL,
 		fraction REAL NOT NULL,
 		PRIMARY KEY (library, book_id, format, fingerprint)
-	);` + assistantSchema + bookmarkSchema + linksSchema)
+	);` + assistantSchema + bookmarkSchema + linksSchema + recentSchema)
 	if err != nil {
 		return err
 	}
