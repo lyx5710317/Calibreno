@@ -137,6 +137,10 @@ func checkIllustratedReading(r *bookReader) error {
         for (let n = 0; n < count - 1; n++) {
             const i = forward ? n : count - 1 - n
             const before = await check(i)
+            if (typeof WeakRef === 'function') {
+                const departed = globalThis.departedDocs ??= []
+                departed.push(new WeakRef(view.renderer.getContents()[0].doc))
+            }
             if (n === 0 && !(await fetch(before)).ok) throw Error('Active image unavailable')
             await reader.setFontSize(i % 2 ? 100 : 110)
             if (JSON.parse(reader.snapshot(false)).fontSize !== (i % 2 ? 100 : 110))
@@ -175,6 +179,20 @@ func checkIllustratedReading(r *bookReader) error {
 	if stale > 0 {
 		return fmt.Errorf("%d departed illustrations remained reachable", stale)
 	}
+	if passes >= 20 {
+		// Weak references are observational only. Collection timing and
+		// private memory in the browser processes vary by WebView version.
+		time.Sleep(5 * time.Second)
+		live, err := r.evaluate(ctx, "globalThis.departedDocs?.filter(x => x.deref()).length ?? -1")
+		if err != nil {
+			return err
+		}
+		_, web, err := webViewPrivate()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("idle=5s live_old_documents=%v webview_private=%.1f MiB\n", live, web)
+	}
 	// Simulate one failed ZIP read. A retry must still use the original
 	// section index, and should succeed when the source becomes available.
 	_, err := r.evaluate(ctx, `(async () => {
@@ -186,16 +204,43 @@ func checkIllustratedReading(r *bookReader) error {
         const load = section.load
         let attempted = false
         section.load = async () => { attempted = true; throw Error('Simulated read failure') }
-        try { await reader.goTo(section.id) } finally { section.load = load }
-        if (!attempted || view.renderer.getContents()[0].index !== current)
+        const before = JSON.parse(reader.snapshot(false))
+        const turn = current === 0 ? reader.next : reader.prev
+        try { await turn() }
+        catch (err) { if (!String(err).includes('Simulated read failure')) throw err }
+        finally { section.load = load }
+        const after = JSON.parse(reader.snapshot(false))
+        if (!attempted || view.renderer.getContents()[0].index !== current ||
+            view.lastLocation.index !== current || before.locator !== after.locator ||
+            before.progress !== after.progress)
             throw Error('Failed read lost current section')
         if (current === 0) await reader.next()
         else await reader.prev()
         if (view.lastLocation.index !== next) throw Error('Retry lost target')
+        // Test the same navigation queue and checkpoint as remote resume.
+        // Each sample chapter fits on one page, so every saved fraction is
+        // exactly a chapter edge. A stale CFI must not advance one chapter.
+        const saved = JSON.parse(reader.snapshot(false))
+        if (!saved.locator || !saved.progress) throw Error('Missing resume position')
+        const away = current === 0 ? reader.prev : reader.next
+        const relocate = async locator => {
+            await away()
+            if (view.lastLocation.index !== current || !(await reader.checkpoint()))
+                throw Error('Missing checkpoint')
+            if (!await reader.syncPosition({ locator, fraction: saved.progress }))
+                throw Error('Resume failed')
+            if (view.lastLocation.index !== next)
+                throw Error('Resume crossed chapter edge')
+        }
+        await relocate(saved.locator)
+        await relocate('epubcfi(/6/999998)')
+        await Promise.all([away(), turn(), away(), turn()])
+        if (view.lastLocation.index !== next || !(await reader.checkpoint()))
+            throw Error('Rapid turn lost position')
     })()`)
 	if err != nil {
 		return fmt.Errorf("illustrated section retry: %w", err)
 	}
-	fmt.Println("failed read preserved current section and retry succeeded")
+	fmt.Println("failed read recovered, exact/fallback resume and queued turns verified")
 	return nil
 }

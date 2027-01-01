@@ -33,8 +33,10 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 		r.previousNotesPanel(c)
 		return
 	}
+	var rows []readingstate.NoteIndex
 	if b == nil {
-		r.noteFilters(c)
+		rows = shelf.matches()
+		r.noteFilters(c, len(rows))
 	}
 	if !edit && (b != nil || shelf.filter != "" || shelf.fromAssistant) {
 		ui.Row(c.Key("nav")).Padding(theme.Space8, theme.Space16).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
@@ -71,7 +73,7 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 	}
 	scroll.Children(func() {
 		if b == nil {
-			r.noteList(c)
+			r.noteList(c, rows)
 			return
 		}
 		if edit {
@@ -280,7 +282,7 @@ func noteCategoryLabels() []string {
 	return []string{locales.ReadingAllNotes(), locales.ReadingLineMark(), locales.ReadingAiNotes(), locales.ReadingHighlight(), locales.ReadingNotePersonal(), locales.ReadingProfiles(), locales.ReadingBookReport(), locales.ReadingBookTimeline()}
 }
 
-func (r *bookReader) noteFilters(c *ui.Context) {
+func (r *bookReader) noteFilters(c *ui.Context, count int) {
 	n := &r.notes
 	ui.Column(c.Key("filters")).Padding(10, 16, 0, 16).Gap(6).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
@@ -289,7 +291,7 @@ func (r *bookReader) noteFilters(c *ui.Context) {
 			if n.category != 0 {
 				title = labels[n.category]
 			}
-			ui.Text(c, fmt.Sprintf("%s  %d", title, len(n.matches()))).Grow(1).MinWidth(0).SingleLine().FontSize(14).FontWeight(600)
+			ui.Text(c, fmt.Sprintf("%s  %d", title, count)).Grow(1).MinWidth(0).SingleLine().FontSize(14).FontWeight(600)
 			btn := widgets.IconButton(c.Key("filter"), icons.Sliders, locales.ReadingFilterNotes(), n.filterOpen || n.category != 0)
 			if btn.Clicked() {
 				n.filterOpen = !n.filterOpen
@@ -311,12 +313,11 @@ func (r *bookReader) noteFilters(c *ui.Context) {
 					}
 				})
 			})
-			order := locales.MainSortAscending()
-			if n.oldestFirst {
-				order = locales.MainSortDescending()
-			}
-			widgets.IconButton(c.Key("sort-notes"), icons.Sort, order, n.oldestFirst).OnClick(func() { n.oldestFirst = !n.oldestFirst; n.scroll.Y = 0 })
-			widgets.IconButton(c.Key("export-notes"), icons.Download, locales.ReadingExportNotes(), false).Disabled(len(n.matches()) == 0 || n.exporting).OnClick(r.exportReaderNotes)
+			readingSortButton(c.Key("sort-notes"), n.order, orderNewest, len(n.items), func(order readerListOrder) {
+				n.order = order
+				n.scroll.Y = 0
+			})
+			r.readingExportButton(c.Key("export-notes"), sectionNotes, count)
 		})
 		if len(n.previous) > 0 {
 			widgets.ButtonSized(c.Key("previous-edition"), widgets.Ghost, icons.ChevronLeft, locales.ReaderOldNotes(), theme.ControlS).OnClick(func() { r.loadPreviousNotes(0) })
@@ -332,7 +333,16 @@ func (n *readerNotes) matches() []readingstate.NoteIndex {
 	q := strings.ToLower(strings.TrimSpace(n.query))
 	var out []readingstate.NoteIndex
 	isRange := readingtext.IsTextRange(n.filter)
-	for _, row := range n.items {
+	// Cache only pointers. Parsing every CFI on every frame becomes
+	// expensive in books with hundreds of highlighted passages.
+	if n.order == orderPosition && n.byPosition == nil {
+		n.byPosition = orderedReportRows(n.items)
+	}
+	for i := range n.items {
+		row := n.items[i]
+		if n.order == orderPosition {
+			row = *n.byPosition[i]
+		}
 		if n.filter != "" && !(isRange && noteHasPassage(row, n.filter)) && !slices.Contains(row.Marks, n.filter) || !row.MatchesText(q) {
 			continue
 		}
@@ -368,15 +378,14 @@ func (n *readerNotes) matches() []readingstate.NoteIndex {
 		}
 		out = append(out, row)
 	}
-	if n.oldestFirst {
+	if n.order == orderOldest {
 		slices.Reverse(out)
 	}
 	return out
 }
 
-func (r *bookReader) noteList(c *ui.Context) {
+func (r *bookReader) noteList(c *ui.Context, rows []readingstate.NoteIndex) {
 	n := &r.notes
-	rows := n.matches()
 	if len(rows) == 0 {
 		ui.Column(c).Padding(32, 12).Center().Gap(12).Children(func() {
 			ui.Icon(c, icons.Pencil).FontSize(28).TextColor(pal().IconMuted)
@@ -481,6 +490,48 @@ func (r *bookReader) noteRow(c *ui.Context, row readingstate.NoteIndex) {
 				widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingCancelRemove(), theme.ControlS).OnClick(func() { n.removing = "" })
 				widgets.ButtonSized(c, widgets.Danger, nil, locales.ReadingConfirmRemove(), theme.ControlS).OnClick(func() { r.deleteNote(row.Item) })
 			})
+		}
+	})
+}
+
+func (r *bookReader) readingExportButton(c *ui.Context, panel settingsSection, count int) {
+	label := locales.ReadingExportMatchingNotes()
+	if panel == sectionBookmarks {
+		label = locales.ReadingExportBookmarks()
+	}
+	widgets.IconButton(c, icons.Download, label, false).Disabled(r.notes.exporting).PopoverMenuButton(func(m *ui.Menu) {
+		if m.Item(label).Disabled(count == 0).Chosen() {
+			if panel == sectionBookmarks {
+				r.exportReading(readingExport{source: r.positionKey(), bookmarks: r.bookmarks.results()}, label)
+			} else {
+				r.exportReaderNotes()
+			}
+		}
+		if m.Item(locales.ReadingExportAll()).Chosen() {
+			r.exportReading(readingExport{source: r.positionKey(), all: true}, locales.ReadingExportAll())
+		}
+	})
+}
+
+type readerListOrder uint8
+
+const (
+	orderPosition readerListOrder = iota + 1
+	orderNewest
+	orderOldest
+)
+
+// Zero preserves the default ordering returned by each local query.
+func readingSortButton(c *ui.Context, order, initial readerListOrder, count int, choose func(readerListOrder)) {
+	if order == 0 {
+		order = initial
+	}
+	labels := [...]string{orderPosition: locales.ReadingReadingOrder(), orderNewest: locales.ReadingRecent(), orderOldest: locales.ReadingOldest()}
+	widgets.IconButton(c, icons.Sort, labels[order], order != initial).Disabled(count < 2).PopoverMenuButton(func(m *ui.Menu) {
+		for _, option := range []readerListOrder{orderPosition, orderNewest, orderOldest} {
+			if m.Item(labels[option]).Checked(order == option).Chosen() {
+				choose(option)
+			}
 		}
 	})
 }

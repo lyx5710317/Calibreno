@@ -2,6 +2,7 @@
 // only the ZIP directory and members it opens, keeping at most 2 MiB of blocks.
 const blockSize = 256 * 1024
 const maxBlocks = 8
+const maxRequests = 3
 
 export async function bookSource(url, size, get = fetch) {
     if (!url.endsWith('.epub') || !Number.isSafeInteger(size) || size < 4 * 1024 * 1024)
@@ -38,37 +39,74 @@ export async function bookSource(url, size, get = fetch) {
     // A mislabeled MOBI still needs the original format detection path.
     if (head[0] !== 0x50 || head[1] !== 0x4b || head[2] !== 3 || head[3] !== 4)
         return url
-    cache.set(0, Promise.resolve(head))
-
-    function block(start) {
-        let data = cache.get(start)
-        if (data) cache.delete(start)
-        else {
-            data = request(start).then(res => decode(res, start))
-            data.catch(() => {
-                if (cache.get(start) === data) cache.delete(start)
-            })
+    cache.set(0, head)
+    // Keep outstanding reads separate from the LRU. An image spanning many
+    // blocks must not evict a request that another ZIP member is waiting on.
+    const pending = new Map()
+    const waiting = []
+    let active = 0
+    async function load(start) {
+        if (active >= maxRequests) await new Promise(resolve => waiting.push(resolve))
+        else active++
+        try {
+            const data = await decode(await request(start), start)
+            cache.set(start, data)
+            if (cache.size > maxBlocks) cache.delete(cache.keys().next().value)
+            return data
+        } finally {
+            const next = waiting.shift()
+            if (next) next()
+            else active--
         }
-        cache.set(start, data)
-        if (cache.size > maxBlocks) cache.delete(cache.keys().next().value)
-        return data
+    }
+    function block(start) {
+        const data = cache.get(start)
+        if (data) {
+            cache.delete(start)
+            cache.set(start, data)
+            return data
+        }
+        if (!pending.has(start)) {
+            const work = load(start).finally(() => pending.delete(start))
+            pending.set(start, work)
+        }
+        return pending.get(start)
+    }
+
+    // Warm one ZIP block only when the foreground reader is idle. Do not
+    // decode resources or create object URLs before the chapter is opened.
+    async function prefetch(at) {
+        if (active || !Number.isSafeInteger(at) || at < 0 || at >= size) return
+        const base = at - at % blockSize
+        if (cache.has(base)) return
+        try { await block(base) } catch { /* The real read will retry. */ }
     }
 
     const offset = n => n < 0 ? Math.max(0, size + n) : Math.min(n, size)
     async function read(start, end) {
         // Do not hand the decoder a shared block that it can mutate or detach.
         const result = new Uint8Array(Math.max(0, end - start))
-        for (let pos = start; pos < end;) {
-            const base = pos - pos % blockSize
-            const data = await block(base)
-            const next = Math.min(base + data.length, end)
-            result.set(data.subarray(pos - base, next - base), pos - start)
-            pos = next
+        const first = start - start % blockSize
+        let cursor = first
+        async function copy() {
+            while (cursor < end) {
+                const base = cursor
+                cursor += blockSize
+                const data = await block(base)
+                const from = Math.max(start, base)
+                const to = Math.min(base + data.length, end)
+                result.set(data.subarray(from - base, to - base), from - start)
+            }
+        }
+        if (end > start) {
+            const count = Math.min(maxRequests, Math.ceil((end - first) / blockSize))
+            try { await Promise.all(Array.from({ length: count }, copy)) }
+            catch (err) { cursor = end; throw err }
         }
         return result.buffer
     }
     return {
-        size,
+        size, prefetch,
         arrayBuffer: () => read(0, size),
         slice: (start = 0, end = size) => ({
             arrayBuffer: () => read(offset(start), offset(end)),

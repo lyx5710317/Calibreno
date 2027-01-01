@@ -230,6 +230,7 @@ test('notes redraw on section change and only real clicks open a local mark', as
     view.book.sections = [{}, {}]
     view.renderer = { getContents: () => [{ index: 1, doc, overlayer }] }
     view.resolveCFI = value => {
+        if (value === 'epubcfi(/6/8)') return { index: 0 } // original page
         if (value !== mark) throw Error('bad CFI')
         return { index: 1, anchor: () => range }
     }
@@ -518,4 +519,37 @@ test('sidebar resizing keeps the exact location without saving each newly visibl
     await api.checkpoint()
     assert.equal(saved.length, 2)
     assert.equal(saved[1].fraction, 0.42)
+})
+
+test('prefetch follows chapter direction, skips non-linear sections and stops on close', async () => {
+    const { api, timers, events, view } = await reader()
+    const warmed = []
+    view.book.sections = [0, 1, 2, 3].map(i => ({
+        linear: i === 1 ? 'no' : 'yes', prefetch() { warmed.push(i) },
+    }))
+    const move = index => events.relocate({ detail: { index, fraction: index / 4 } })
+    move(0)
+    for (const callback of timers) callback()
+    move(3)
+    move(2)
+    for (const callback of timers) callback()
+    move(0)
+    await api.finish()
+    for (const callback of timers) callback()
+    assert.deepEqual(warmed, [2, 0])
+})
+
+test('a mismatched return target preserves the original location for retry', async () => {
+    const { api, view } = await reader()
+    await api.next()
+    view.book.sections = [{}, {}]
+    view.resolveCFI = locator => ({ index: locator === 'mark' ? 1 : 0 })
+    view.lastLocation = { index: 1 }
+    assert.equal(await api.visitNote('mark'), true)
+    await api.returnFromCitation()
+    assert.equal(JSON.parse(api.snapshot()).canReturn, true)
+    assert.equal(JSON.parse(api.snapshot()).citationError, 1)
+    view.lastLocation = { index: 0 }
+    await api.returnFromCitation()
+    assert.equal(JSON.parse(api.snapshot()).canReturn, false)
 })

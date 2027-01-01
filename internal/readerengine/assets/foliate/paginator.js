@@ -1,6 +1,17 @@
 import { frameSource } from './frame.js'
 
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+// Release the navigation lock on the next paint instead of imposing a
+// fixed delay on every key press. Hidden WebViews may suspend animation frames.
+const nextPaint = () => new Promise(resolve => {
+    const timer = setTimeout(() => {
+        cancelAnimationFrame(frame)
+        resolve()
+    }, 32)
+    const frame = requestAnimationFrame(() => {
+        clearTimeout(timer)
+        resolve()
+    })
+})
 
 const debounce = (f, wait, immediate) => {
     let timeout
@@ -1118,10 +1129,14 @@ export class Paginator extends HTMLElement {
         this.#locked = true
         try {
             const prev = dir === -1
-            const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
+            // Never publish the blank margin column as an actual reading
+            // position while the next section loads (or if that read fails).
+            const edge = this.#view && !this.scrolled &&
+                (prev ? this.page <= 1 : this.page >= this.pages - 2)
+            const shouldGo = edge || await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
             const index = shouldGo ? this.#adjacentIndex(dir) : null
             if (index != null) await this.#goTo({ index, anchor: prev ? () => 1 : () => 0 })
-            if (shouldGo || !this.hasAttribute('animated')) await wait(100)
+            if (shouldGo || !this.hasAttribute('animated')) await nextPaint()
         } finally {
             this.#locked = false
         }

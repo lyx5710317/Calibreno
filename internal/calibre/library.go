@@ -472,3 +472,30 @@ func (l *Library) Details(b *Book) (*Details, error) {
 	}
 	return d, rows.Err()
 }
+
+// ReadingFile fetches only the selected format. Large descriptions and the
+// remaining formats do not participate in opening a book. A refreshed record
+// with a reused numeric ID must never open a different book.
+func (l *Library) ReadingFile(b *Book, format string) (FormatFile, error) {
+	if b == nil || b.ID <= 0 {
+		return FormatFile{}, sql.ErrNoRows
+	}
+	var f FormatFile
+	var uuid, dir string
+	err := l.db.QueryRow(`SELECT IFNULL(b.uuid,''),b.path,upper(d.format),d.name,d.uncompressed_size
+          FROM books b JOIN data d ON d.book=b.id
+          WHERE b.id=? AND upper(d.format)=?`, b.ID, strings.ToUpper(format)).
+		Scan(&uuid, &dir, &f.Format, &f.Name, &f.Size)
+	if err != nil {
+		return FormatFile{}, err
+	}
+	if b.UUID != uuid || dir != b.Path {
+		return FormatFile{}, ErrBookChanged
+	}
+	rel := libraryScanPath(dir, f.Name, f.Format)
+	if rel == "" || strings.Contains(f.Format, ".") {
+		return FormatFile{}, ErrLibraryFileOutside
+	}
+	f.Path = filepath.Join(l.Root, rel)
+	return f, nil
+}

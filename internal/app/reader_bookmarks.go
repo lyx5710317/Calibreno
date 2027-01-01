@@ -16,13 +16,14 @@ import (
 const sectionBookmarks settingsSection = -2
 
 type readerBookmarks struct {
-	menu                 readerListMenu
-	query                string
-	items                []readingstate.Bookmark
-	busy, recent, failed bool
-	invalid              string
-	undo                 *readingstate.Bookmark
-	scroll               ui.ScrollState
+	menu         readerListMenu
+	query        string
+	items        []readingstate.Bookmark
+	busy, failed bool
+	order        readerListOrder
+	invalid      string
+	undo         *readingstate.Bookmark
+	scroll       ui.ScrollState
 }
 
 func (r *bookReader) chapterLabel() string {

@@ -81,7 +81,7 @@ func runProcessSamples(t *testing.T, large bool) {
 		cmd.Env = append(os.Environ(), probeLibrary+"="+root, "CALIBRENO_PROBE_EPUB="+sample,
 			"APPDATA="+profile, "LOCALAPPDATA="+profile, "WEBVIEW2_USER_DATA_FOLDER="+filepath.Join(profile, "wv2"))
 		if illustrated || os.Getenv(probeQuotes) == "1" {
-			// Keep the normal 100 ms page turn delay in the hidden test window.
+			// Avoid throttling the page turn timers in the hidden test window.
 			cmd.Env = append(cmd.Env, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--disable-background-timer-throttling")
 		}
 		out, runErr := cmd.CombinedOutput()

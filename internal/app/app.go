@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1098,24 +1099,20 @@ func (a *App) openBookFile(b *calibre.Book, format string, external bool) {
 	}
 	lib := a.lib
 	a.run(func() {
-		d, err := lib.Details(b)
-		if err == nil {
+		f, err := lib.ReadingFile(b, format)
+		if errors.Is(err, sql.ErrNoRows) {
 			err = errNoFile
-			for _, f := range d.Files {
-				if f.Format != format {
-					continue
-				}
-				if !external && isReaderFormat(format) {
-					a.post(func() {
-						if a.lib == lib {
-							a.openBookReader(lib, b, f)
-						}
-					})
-					return
-				}
-				err = mygo.Shell.OpenPath(f.Path)
-				break
+		}
+		if err == nil {
+			if !external && isReaderFormat(f.Format) {
+				a.post(func() {
+					if a.lib == lib {
+						a.openBookReader(lib, b, f)
+					}
+				})
+				return
 			}
+			err = mygo.Shell.OpenPath(f.Path)
 		}
 		if err != nil {
 			a.post(func() { a.toastError(err) })

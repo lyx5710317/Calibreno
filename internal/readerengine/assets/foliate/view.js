@@ -1,5 +1,5 @@
 import * as CFI from './epubcfi.js'
-import { TOCProgress, SectionProgress } from './progress.js'
+import { pageEndAnchor, TOCProgress, SectionProgress } from './progress.js'
 import { Overlayer } from './overlayer.js'
 import { textWalker } from './text-walker.js'
 
@@ -11,6 +11,8 @@ const isZip = async file => {
 }
 
 const makeZipLoader = async file => {
+    // Read the ZIP directory while loading the decoder.
+    void file.prefetch?.(file.size - 1)
     const [{ configure, ZipReader, BlobReader, TextWriter, BlobWriter }, { Inflate }] =
         await Promise.all([import('./vendor/zip.js'), import('./vendor/fflate.js')])
     class ZIPDecompressionStream extends TransformStream {
@@ -39,7 +41,8 @@ const makeZipLoader = async file => {
     const loadText = load(entry => entry.getData(new TextWriter()))
     const loadBlob = load((entry, type) => entry.getData(new BlobWriter(type)))
     const getSize = name => map.get(name)?.uncompressedSize ?? 0
-    return { loadText, loadBlob, getSize }
+    const prefetch = file.prefetch && (name => file.prefetch(map.get(name)?.offset))
+    return { loadText, loadBlob, getSize, prefetch }
 }
 
 const getFileEntries = async entry => entry.isFile ? entry
@@ -447,7 +450,9 @@ export class View extends HTMLElement {
         }
     }
     async goToFraction(frac) {
-        const [index, anchor] = this.#sectionProgress.getSection(frac)
+        const paged = !this.isFixedLayout && !this.renderer.scrolled
+        const [index, local] = this.#sectionProgress.getSection(frac, paged || this.isFixedLayout)
+        const anchor = paged ? () => pageEndAnchor(local, this.renderer.pages - 2) : local
         await this.renderer.goTo({ index, anchor })
         this.history.pushState({ fraction: frac })
     }

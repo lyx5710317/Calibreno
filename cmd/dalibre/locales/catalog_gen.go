@@ -15797,6 +15797,16 @@ func (msgs Messages) ReadingRecent() string {
 	return Catalog.Format(msgs.locale, "readingRecent", nil)
 }
 
+// ReadingOldest says "Oldest first"
+// in the language the app shows.
+func ReadingOldest() string { return In(i18n.Locale()).ReadingOldest() }
+
+// ReadingOldest says "Oldest first"
+// in the language of msgs.
+func (msgs Messages) ReadingOldest() string {
+	return Catalog.Format(msgs.locale, "readingOldest", nil)
+}
+
 // ReadingCurrent says "Current position"
 // in the language the app shows.
 func ReadingCurrent() string { return In(i18n.Locale()).ReadingCurrent() }
@@ -20691,6 +20701,56 @@ func ReadingFilterNotes() string { return In(i18n.Locale()).ReadingFilterNotes()
 // in the language of msgs.
 func (msgs Messages) ReadingFilterNotes() string {
 	return Catalog.Format(msgs.locale, "readingFilterNotes", nil)
+}
+
+// ReadingExportMatchingNotes says "Export matching notes"
+// in the language the app shows.
+func ReadingExportMatchingNotes() string { return In(i18n.Locale()).ReadingExportMatchingNotes() }
+
+// ReadingExportMatchingNotes says "Export matching notes"
+// in the language of msgs.
+func (msgs Messages) ReadingExportMatchingNotes() string {
+	return Catalog.Format(msgs.locale, "readingExportMatchingNotes", nil)
+}
+
+// ReadingExportBookmarks says "Export matching bookmarks"
+// in the language the app shows.
+func ReadingExportBookmarks() string { return In(i18n.Locale()).ReadingExportBookmarks() }
+
+// ReadingExportBookmarks says "Export matching bookmarks"
+// in the language of msgs.
+func (msgs Messages) ReadingExportBookmarks() string {
+	return Catalog.Format(msgs.locale, "readingExportBookmarks", nil)
+}
+
+// ReadingExportAll says "Export all notes, highlights, underlines and bookmarks"
+// in the language the app shows.
+func ReadingExportAll() string { return In(i18n.Locale()).ReadingExportAll() }
+
+// ReadingExportAll says "Export all notes, highlights, underlines and bookmarks"
+// in the language of msgs.
+func (msgs Messages) ReadingExportAll() string {
+	return Catalog.Format(msgs.locale, "readingExportAll", nil)
+}
+
+// ReadingRecordsSaved says "Reading records exported"
+// in the language the app shows.
+func ReadingRecordsSaved() string { return In(i18n.Locale()).ReadingRecordsSaved() }
+
+// ReadingRecordsSaved says "Reading records exported"
+// in the language of msgs.
+func (msgs Messages) ReadingRecordsSaved() string {
+	return Catalog.Format(msgs.locale, "readingRecordsSaved", nil)
+}
+
+// ReadingRecordsEmpty says "No saved notes or bookmarks in this edition."
+// in the language the app shows.
+func ReadingRecordsEmpty() string { return In(i18n.Locale()).ReadingRecordsEmpty() }
+
+// ReadingRecordsEmpty says "No saved notes or bookmarks in this edition."
+// in the language of msgs.
+func (msgs Messages) ReadingRecordsEmpty() string {
+	return Catalog.Format(msgs.locale, "readingRecordsEmpty", nil)
 }
 
 // ReadingExportNotes says "Export notes"

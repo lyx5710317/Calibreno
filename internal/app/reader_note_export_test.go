@@ -11,6 +11,7 @@ import (
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/readingstate"
 	"dalibre/internal/readingtext"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestReaderNotesFilteredExport(t *testing.T) {
@@ -222,5 +223,155 @@ func TestReaderNotePositionUsesStartAndIgnoresAssertions(t *testing.T) {
 	}
 	if notePosition("epubcfi(/6/nope)") != nil || notePosition("") != nil {
 		t.Fatal("invalid position")
+	}
+}
+
+func TestReaderCombinedExportEditionAndMarks(t *testing.T) {
+	store := readingstate.NewStore(t.TempDir())
+	defer store.Close()
+	ctx := t.Context()
+	key := readingstate.Key{Library: "library", BookID: 17, Format: "epub", Fingerprint: "current"}
+	old := key
+	old.Fingerprint = "previous"
+	fragment := readingtext.Fragment{Chapter: "归帆", Text: "船", Locator: "epubcfi(/6/2)", Range: "epubcfi(/6/2!/4,/2:0,/2:1)"}
+	data := readingstate.NoteData{NoteVersion: 1, Scope: "selection", Sources: []readingtext.Fragment{fragment}, Marks: []string{fragment.Range}, MarkStyle: "highlight", MarkColor: "green", Body: "我的改写", Answer: "弃用的回答"}
+	if _, err := store.SaveNote(ctx, key, readingstate.Item{Title: "摘录"}, data); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SaveNote(ctx, old, readingstate.Item{Title: "旧版笔记"}, data); err != nil {
+		t.Fatal(err)
+	}
+	add := func(k readingstate.Key, locator, excerpt string, fraction float64) {
+		t.Helper()
+		b := readingstate.Bookmark{Position: readingstate.Position{Locator: locator, Fraction: fraction}, Chapter: "灯塔\n第三章", Excerpt: excerpt}
+		if err := store.AddBookmark(ctx, k, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(old, "epubcfi(/6/4)", "旧版书签", 0.1)
+	add(key, "epubcfi(/6/6)", "港口\n![封面](file:///x)", 0.91)
+	add(key, "epubcfi(/6/4)", "帆船<script>", 0.21)
+	path := filepath.Join(t.TempDir(), "全书")
+	e := readingExport{source: key, all: true}
+	if err := e.save(ctx, store, path, "航海记"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path + ".md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, s := range []string{"我的改写", locales.ReadingHighlight(), locales.ReadingBookmarks(), "灯塔 第三章 · 21%", "帆船&lt;script&gt;", "91%", "港口\n> \\!\\[封面\\]"} {
+		if !strings.Contains(text, s) {
+			t.Fatalf("missing %q in %s", s, text)
+		}
+	}
+	for _, s := range []string{"旧版", "弃用的回答", "epubcfi", "<script>", "![封面]"} {
+		if strings.Contains(text, s) {
+			t.Fatalf("unexpected %q in %s", s, text)
+		}
+	}
+	if strings.Index(text, "21%") > strings.Index(text, "91%") {
+		t.Fatal("bookmarks not in reading order")
+	}
+	if err := e.save(ctx, store, path, "另存"); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("overwrote file: %v", err)
+	}
+	e.source.Fingerprint = "empty"
+	if err := e.save(ctx, store, path+"2", "空"); !errors.Is(err, errEmptyReadingExport) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path + "2.md"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("empty export created a file")
+	}
+}
+
+func TestReaderBookmarkExportKeepsFilterAndSort(t *testing.T) {
+	b := readerBookmarks{query: "灯", order: orderNewest, items: []readingstate.Bookmark{
+		{Created: 1, Excerpt: "灯火"},
+		{Created: 3, Excerpt: "不匹配"},
+		{Created: 2, Chapter: "灯塔"},
+	}}
+	e := readingExport{bookmarks: b.results()}
+	b.items[0].Excerpt = "改写"
+	path := filepath.Join(t.TempDir(), "筛选.md")
+	if err := e.save(t.Context(), nil, path, "样书"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if !strings.Contains(text, "灯塔") || !strings.Contains(text, "灯火") || strings.Contains(text, "不匹配") ||
+		strings.Index(text, "灯塔") > strings.Index(text, "灯火") {
+		t.Fatal(text)
+	}
+	err = writeReadingFile(path+"x.md", "样书", []readingstate.NoteIndex{{}}, e.bookmarks, func(readingstate.Item) (readingstate.NoteData, error) { return readingstate.NoteData{}, os.ErrNotExist })
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path + "x.md"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("incomplete export was left on disk")
+	}
+}
+
+func TestReaderExportMenus(t *testing.T) {
+	for _, panel := range []settingsSection{sectionNotes, sectionBookmarks} {
+		r := serviceReader(t, newTestApp(t))
+		r.toggleTools(panel)
+		v := ui.NewTester(r.view, 1150, 780)
+		v.SetLocale("zh-Hans")
+		v.Frame()
+		label := locales.ReadingExportMatchingNotes()
+		if panel == sectionBookmarks {
+			label = locales.ReadingExportBookmarks()
+		}
+		clickBatch(t, v, label)
+		if _, ok := v.Find(locales.ReadingExportAll()); !ok {
+			t.Fatalf("missing whole edition export in panel %d: %v", panel, v.Texts())
+		}
+	}
+}
+
+func TestReaderReadingOrderAndFilter(t *testing.T) {
+	a := readingstate.NoteIndex{Item: readingstate.Item{ID: "a", Title: "first"}, Chapter: "甲", Locator: "epubcfi(/6/2)", SearchText: "first"}
+	b := readingstate.NoteIndex{Item: readingstate.Item{ID: "b", Title: "last"}, Chapter: "乙", Locator: "epubcfi(/6/10)", SearchText: "last"}
+	n := readerNotes{}
+	n.indexRows([]readingstate.NoteIndex{b, a}, nil)
+	if n.matches()[0].Chapter != "乙" {
+		t.Fatal("changed default sort")
+	}
+	n.order = orderPosition
+	if n.matches()[0].Chapter != "甲" {
+		t.Fatal("wrong reading order")
+	}
+	n.query = "last"
+	if rows := n.matches(); len(rows) != 1 || rows[0].Chapter != "乙" {
+		t.Fatal(rows)
+	}
+	n.query = ""
+	n.indexRows([]readingstate.NoteIndex{b}, nil)
+	if n.matches()[0].Chapter != "乙" {
+		t.Fatal("stale sort after refresh")
+	}
+	r := serviceReader(t, newTestApp(t))
+	r.toggleTools(sectionNotes)
+	r.notes.indexRows([]readingstate.NoteIndex{b, a}, nil)
+	v := ui.NewTester(r.view, 1100, 780)
+	v.SetLocale("zh-Hans")
+	v.Frame()
+	clickBatch(t, v, locales.ReadingRecent())
+	clickBatch(t, v, locales.ReadingReadingOrder())
+	if r.notes.order != orderPosition {
+		t.Fatal("reading order not selected")
+	}
+	r.selectTab(sectionBookmarks)
+	r.bookmarks.items = []readingstate.Bookmark{{Position: readingstate.Position{Locator: "epubcfi(/6/2)"}, Excerpt: "a", Created: 10}, {Position: readingstate.Position{Locator: "epubcfi(/6/4)"}, Excerpt: "b", Created: 3}}
+	v.Frame()
+	clickBatch(t, v, locales.ReadingReadingOrder())
+	clickBatch(t, v, locales.ReadingOldest())
+	if r.bookmarks.results()[0].Excerpt != "b" {
+		t.Fatal("bookmark order not selected")
 	}
 }

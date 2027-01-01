@@ -24,6 +24,8 @@ let writingMode = 'original'
 let canSetWritingMode = false
 let reflowing = false
 let layoutAnchor = null
+let lastSection
+let warmTimer
 let activeHref = ''
 let rightToLeft = false
 let navigation = Promise.resolve()
@@ -128,12 +130,31 @@ globalThis.addEventListener('resize', () => {
     if (position?.locator) layoutAnchor ??= position
 })
 
+// Follow the last direction of travel. Delay speculation until reflow and
+// rapid TOC jumps settle, and skip non-linear spine items such as footnotes.
+function warmAdjacent(index) {
+    if (!Number.isInteger(index) || index === lastSection) return
+    const direction = index < lastSection ? -1 : 1
+    lastSection = index
+    clearTimeout(warmTimer)
+    if (finishing) return
+    const sections = view.book.sections
+    let next = index + direction
+    while (sections[next]?.linear === 'no') next += direction
+    if (!sections[next]?.prefetch) return
+    warmTimer = setTimeout(() => {
+        if (!finishing && lastSection === index) void sections[next].prefetch()
+    }, 45)
+}
+
 view.addEventListener('relocate', ({ detail }) => {
     selectionMenu?.remove()
     const fraction = Number.isFinite(detail.fraction)
         ? Math.min(1, Math.max(0, detail.fraction))
         : 0
-    if (!reflowing && detail.reason !== 'anchor') layoutAnchor = null
+    const crossed = Number.isInteger(detail.index) && lastSection != null && detail.index !== lastSection
+    if (!reflowing && (crossed || detail.reason !== 'anchor')) layoutAnchor = null
+    warmAdjacent(detail.index)
     const previous = position
     position = layoutAnchor ?? { locator: detail.cfi ?? '', fraction }
     activeHref = detail.tocItem?.href ?? ''
@@ -504,6 +525,7 @@ function checkpoint() {
 }
 
 function finish() {
+    clearTimeout(warmTimer)
     findID = undefined
     quoteScan?.cancel()
     finishing ??= navigation.catch(() => {}).then(flushPosition)
@@ -527,6 +549,8 @@ async function moveToLocation(locator, fraction, resume = false, validate) {
             await view.goToFraction(fraction)
         } else {
             if (!(await view.goTo(locator))) throw Error('Missing location')
+            if (Number.isInteger(view.lastLocation?.index) && view.lastLocation.index !== target.index)
+                throw Error('Unexpected section')
             if (!view.isFixedLayout) {
                 content = view.renderer.getContents().find(x => x.index === target.index)
                 if (!content?.doc || !target.anchor(content.doc)?.startContainer) throw Error('Missing text')
@@ -743,7 +767,13 @@ globalThis.calibrenoReader = Object.freeze({
         (doc, index) => quoteRange(view, doc, index, locator, span, text)),
     returnFromCitation: () => navigate(async () => {
         clearCitation?.()
-        if (returnPoint && await view.goTo(returnPoint)) returnPoint = ''
+        if (!returnPoint) return
+        try {
+            await moveToLocation(returnPoint, null)
+            returnPoint = ''
+        } catch {
+            citationError++
+        }
     }),
     searchBook: async (id, terms, whole) => {
         if (state !== 'ready' || reflowing || finishing) return null

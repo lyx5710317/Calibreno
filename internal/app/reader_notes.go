@@ -43,7 +43,8 @@ type readerNotes struct {
 	removing, filter                     string
 	query                                string
 	category                             int
-	oldestFirst                          bool
+	order                                readerListOrder
+	byPosition                           []*readingstate.NoteIndex
 	hasSavedAnswers                      bool
 	hasProfiles, hasReports, hasTimeline bool
 	rangeCounts                          map[string]int
@@ -259,6 +260,7 @@ func (n *readerNotes) indexRows(rows []readingstate.NoteIndex, toc []readerChapt
 		}
 	}
 	n.items = rows
+	n.byPosition = nil
 	if !n.hasNoteCategory(n.category) {
 		n.category = 0
 	}

@@ -57,30 +57,31 @@ export class TOCProgress {
 
 export class SectionProgress {
     constructor(sections, sizePerLoc, sizePerTimeUnit) {
-        this.sizes = sections.map(s => s.linear != 'no' && s.size > 0 ? s.size : 0)
+        this.sizes = sections.map(s =>
+            s.linear !== 'no' && Number.isFinite(s.size) && s.size > 0 ? s.size : 0)
+        if (!this.sizes.some(Boolean)) {
+            this.sizes = sections.map(s => s.linear === 'no' ? 0 : 1)
+            if (!this.sizes.some(Boolean)) this.sizes.fill(1)
+        }
         this.sizePerLoc = sizePerLoc
         this.sizePerTimeUnit = sizePerTimeUnit
-        this.sizeTotal = this.sizes.reduce((a, b) => a + b, 0)
-        this.sectionFractions = this.#getSectionFractions()
-    }
-    #getSectionFractions() {
-        const { sizeTotal } = this
-        const results = [0]
-        let sum = 0
-        for (const size of this.sizes) results.push((sum += size) / sizeTotal)
-        return results
+        this.offsets = [0]
+        let total = 0
+        for (const size of this.sizes) this.offsets.push(total += size)
+        this.sizeTotal = total
+        this.sectionFractions = this.offsets.map(offset => total ? offset / total : 0)
     }
     // get progress given index of and fractions within a section
     getProgress(index, fractionInSection, pageFraction = 0) {
         const { sizes, sizePerLoc, sizePerTimeUnit, sizeTotal } = this
         const sizeInSection = sizes[index] ?? 0
-        const sizeBefore = sizes.slice(0, index).reduce((a, b) => a + b, 0)
+        const sizeBefore = this.offsets[index] ?? 0
         const size = sizeBefore + fractionInSection * sizeInSection
-        const nextSize = size + pageFraction * sizeInSection
+        const nextSize = sizeBefore + Math.max(0, Math.min(1, fractionInSection + pageFraction)) * sizeInSection
         const remainingTotal = sizeTotal - size
         const remainingSection = (1 - fractionInSection) * sizeInSection
         return {
-            fraction: nextSize / sizeTotal,
+            fraction: sizeTotal ? nextSize / sizeTotal : 0,
             section: {
                 current: index,
                 total: sizes.length,
@@ -98,16 +99,28 @@ export class SectionProgress {
     }
     // the inverse of `getProgress`
     // get index of and fraction in section based on total fraction
-    getSection(fraction) {
-        if (fraction <= 0) return [0, 0]
-        if (fraction >= 1) return [this.sizes.length - 1, 1]
-        fraction = fraction + Number.EPSILON
-        const { sizeTotal } = this
-        let index = this.sectionFractions.findIndex(x => x > fraction) - 1
-        if (index < 0) return [0, 0]
-        while (!this.sizes[index]) index++
-        const fractionInSection = (fraction - this.sectionFractions[index])
-            / (this.sizes[index] / sizeTotal)
-        return [index, fractionInSection]
+    getSection(fraction, pageEnd = false) {
+        const edges = this.sectionFractions
+        if (!this.sizeTotal) return [0, 0]
+        const value = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0
+        // A saved paginated position reports the end of a page. At a chapter
+        // boundary it belongs to the preceding non-empty reading section.
+        const trailing = value === 1 || (pageEnd && value > 0)
+        let low = 0, high = this.sizes.length - 1
+        while (low < high) {
+            const mid = Math.floor((low + high) / 2)
+            if (trailing ? edges[mid + 1] >= value : edges[mid + 1] > value) high = mid
+            else low = mid + 1
+        }
+        const start = edges[low], end = edges[low + 1]
+        return [low, (value - start) / (end - start)]
     }
+}
+
+// Paginator anchors span the first to last page, while progress reports
+// page numbers divided by the number of pages. Invert after layout.
+export function pageEndAnchor(fraction, count) {
+    if (!(count > 1)) return 0
+    const page = Math.ceil(fraction * count - 1e-8)
+    return Math.max(0, Math.min(1, (page - 1) / (count - 1)))
 }

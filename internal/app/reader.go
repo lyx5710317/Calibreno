@@ -313,7 +313,7 @@ func readerTimedOut(status string, loading, silence time.Duration) bool {
 // large table of contents does not need to cross the bridge again.
 func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annotateLabel string) {
 	// Detect the first usable page promptly without increasing idle polling.
-	tick := time.NewTicker(60 * time.Millisecond)
+	tick := time.NewTicker(35 * time.Millisecond)
 	defer tick.Stop()
 	starting := true
 	var last readerViewState

@@ -84,3 +84,41 @@ test('a wrong revision, malformed range or incomplete response cannot poison the
     await assert.rejects(file.slice(block, block + 10).arrayBuffer())
     assert.deepEqual(new Uint8Array(await file.slice(block, block + 10).arrayBuffer()), data.slice(block, block + 10))
 })
+
+test('overlapping image reads share requests and respect a per-book limit', async () => {
+    const { calls, get } = fixture()
+    let active = 0, peak = 0
+    const source = await bookSource(name, size, async (...args) => {
+        peak = Math.max(peak, ++active)
+        await new Promise(resolve => setImmediate(resolve))
+        active--
+        return get(...args)
+    })
+    const ranges = [[block + 8, 5 * block], [block * 2, block * 6 + 9], [block * 6, block * 8]]
+    const reads = ranges.map(([a, b]) => source.slice(a, b).arrayBuffer())
+    await source.prefetch(10 * block)
+    const results = await Promise.all(reads)
+    for (const [i, [start, end]] of ranges.entries())
+        assert.deepEqual(new Uint8Array(results[i]), data.slice(start, end))
+    assert.equal(peak, 3)
+    assert.deepEqual(calls.sort((a, b) => a - b), Array.from({ length: 8 }, (_, i) => i * block))
+})
+
+test('prefetch ignores bad offsets, retries failures and shares the cache', async () => {
+    const { calls, get } = fixture()
+    let fail = false, failed = 0
+    const source = await bookSource(name, size, (...args) => {
+        if (fail) { failed++; return new Response(null, { status: 409 }) }
+        return get(...args)
+    })
+    for (const at of [undefined, -2, 1.2, size, size + 8]) await source.prefetch(at)
+    fail = true
+    await source.prefetch(block)
+    fail = false
+    const value = await source.slice(block, block + 5).arrayBuffer()
+    assert.equal(failed, 1)
+    assert.deepEqual(new Uint8Array(value), data.slice(block, block + 5))
+    await source.prefetch(size - 1)
+    await source.slice(-1).arrayBuffer()
+    assert.deepEqual(calls, [0, block, 20 * block])
+})

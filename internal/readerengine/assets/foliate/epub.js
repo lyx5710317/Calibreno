@@ -930,7 +930,8 @@ export class EPUB {
     parser = new DOMParser()
     #loader
     #encryption
-    constructor({ loadText, loadBlob, getSize, sha1 }) {
+    constructor({ loadText, loadBlob, getSize, sha1, prefetch }) {
+        this.prefetch = prefetch
         this.loadText = loadText
         this.loadBlob = loadBlob
         this.getSize = getSize
@@ -956,10 +957,11 @@ ${doc.querySelector('parsererror').innerText}`)
 
         if (!opfs.length) throw new Error('No package document defined in container')
         const opfPath = opfs[0].fullPath
-        const opf = await this.#loadXML(opfPath)
+        const [opf, $encryption] = await Promise.all([
+            this.#loadXML(opfPath), this.#loadXML('META-INF/encryption.xml'),
+        ])
         if (!opf) throw new Error('Failed to load package document')
 
-        const $encryption = await this.#loadXML('META-INF/encryption.xml')
         await this.#encryption.init($encryption, opf)
 
         this.resources = new Resources({
@@ -984,6 +986,7 @@ ${doc.querySelector('parsererror').innerText}`)
                 id: item.href,
                 load: () => this.#loader.loadItem(item),
                 unload: () => this.#loader.unloadItem(item),
+                prefetch: this.prefetch && (() => this.prefetch(item.href)),
                 createDocument: () => this.loadDocument(item),
                 size: this.getSize(item.href),
                 cfi: this.resources.cfis[index],

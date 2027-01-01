@@ -55,8 +55,13 @@ func (b *readerBookmarks) results() []readingstate.Bookmark {
 	items := slices.DeleteFunc(slices.Clone(b.items), func(item readingstate.Bookmark) bool {
 		return q != "" && !strings.Contains(strings.ToLower(item.Chapter+" "+item.Excerpt+" "+progressLabel(item.Fraction)), q)
 	})
-	if b.recent {
-		slices.SortStableFunc(items, func(a, b readingstate.Bookmark) int { return cmp.Compare(b.Created, a.Created) })
+	if b.order == orderNewest || b.order == orderOldest {
+		slices.SortStableFunc(items, func(a, other readingstate.Bookmark) int {
+			if b.order == orderOldest {
+				return cmp.Compare(a.Created, other.Created)
+			}
+			return cmp.Compare(other.Created, a.Created)
+		})
 	}
 	return items
 }
@@ -68,11 +73,11 @@ func (r *bookReader) bookmarksPanel(c *ui.Context) {
 	ui.Column(c).Padding(10, 16, 0, 16).Gap(6).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locales.ReadingBookmarks()+"  "+strconv.Itoa(len(items))).FontSize(14).FontWeight(600).Grow(1)
-			order := locales.ReadingReadingOrder()
-			if b.recent {
-				order = locales.ReadingRecent()
-			}
-			widgets.IconButton(c.Key("sort"), icons.Sort, order, b.recent).Disabled(len(b.items) < 2).OnClick(func() { b.recent = !b.recent; b.scroll.Y = 0 })
+			readingSortButton(c.Key("sort"), b.order, orderPosition, len(b.items), func(order readerListOrder) {
+				b.order = order
+				b.scroll.Y = 0
+			})
+			r.readingExportButton(c.Key("export-bookmarks"), sectionBookmarks, len(items))
 			if marked {
 				widgets.IconButton(c.Key("marked"), icons.Check, locales.ReadingBookmarked(), true).Tooltip(locales.ReadingRemoveBookmark()).Disabled(b.busy).OnClick(r.toggleBookmark)
 			} else {
@@ -85,6 +90,9 @@ func (r *bookReader) bookmarksPanel(c *ui.Context) {
 			}
 		}
 	})
+	if t := &r.tools; t.message != "" {
+		ui.Column(c).Padding(theme.Space6, theme.Space16).Children(func() { serviceMessage(c, t.message, t.bad) })
+	}
 	r.bookmarkNotice(c)
 	if len(items) == 0 && !b.busy {
 		ui.Column(c).Grow(1).Center().Gap(10).Padding(16).Children(func() {
