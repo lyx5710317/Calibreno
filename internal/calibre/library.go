@@ -211,6 +211,9 @@ var timeLayouts = []string{
 
 func parseTime(s string) time.Time {
 	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}
+	}
 	for _, layout := range timeLayouts {
 		if t, err := time.Parse(layout, s); err == nil {
 			if t.Year() <= 101 { // calibre's UNDEFINED_DATE is 0101-01-01
@@ -232,14 +235,41 @@ func formatTime(t time.Time) string {
 
 // Books loads every book of the library, with authors, tags, series and
 // formats, in a handful of queries rather than one per book.
-func (l *Library) Books() ([]*Book, error) { return l.loadBooks(0) }
+func (l *Library) Books() ([]*Book, error) { return l.loadBooks(0, make(map[int64]*Book)) }
+
+// BooksIndexed returns the books and the same ID index used to load their
+// associations. Both belong to this snapshot and share book pointers.
+func (l *Library) BooksIndexed() ([]*Book, map[int64]*Book, error) {
+	byID := make(map[int64]*Book)
+	books, err := l.loadBooks(0, byID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return books, byID, nil
+}
+
+// Bulk imports often share timestamps. Reuse only the last value in each
+// column, with constant space even for a library of entirely unique dates.
+type bookDateColumn struct {
+	raw    sql.NullString
+	last   string
+	parsed time.Time
+}
+
+func (d *bookDateColumn) value() time.Time {
+	if d.raw.String != d.last {
+		d.last = d.raw.String
+		d.parsed = parseTime(d.last)
+	}
+	return d.parsed
+}
 
 // Book loads one book.
 func (l *Library) Book(id int64) (*Book, error) {
 	if id <= 0 {
 		return nil, fmt.Errorf("book %d: %w", id, sql.ErrNoRows)
 	}
-	books, err := l.loadBooks(id)
+	books, err := l.loadBooks(id, make(map[int64]*Book))
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +289,7 @@ func (l *Library) BookByUUID(uuid string) (*Book, error) {
 }
 
 // loadBooks loads the book with the id, or every book when id is 0.
-func (l *Library) loadBooks(id int64) ([]*Book, error) {
+func (l *Library) loadBooks(id int64, byID map[int64]*Book) ([]*Book, error) {
 	where, linkWhere := "", ""
 	var args []any
 	if id != 0 {
@@ -271,16 +301,15 @@ func (l *Library) loadBooks(id int64) ([]*Book, error) {
 		return nil, err
 	}
 	var books []*Book
-	byID := map[int64]*Book{}
+	var ts, pd, lm bookDateColumn
+	var hasCover sql.NullBool
 	for rows.Next() {
 		var b Book
-		var ts, pd, lm sql.NullString
-		var hasCover sql.NullBool
-		if err := rows.Scan(&b.ID, &b.UUID, &b.Title, &b.Sort, &b.AuthorSort, &b.SeriesIndex, &ts, &pd, &lm, &hasCover, &b.Path); err != nil {
+		if err := rows.Scan(&b.ID, &b.UUID, &b.Title, &b.Sort, &b.AuthorSort, &b.SeriesIndex, &ts.raw, &pd.raw, &lm.raw, &hasCover, &b.Path); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		b.Timestamp, b.Pubdate, b.LastModified = parseTime(ts.String), parseTime(pd.String), parseTime(lm.String)
+		b.Timestamp, b.Pubdate, b.LastModified = ts.value(), pd.value(), lm.value()
 		b.HasCover = hasCover.Bool
 		books = append(books, &b)
 		byID[b.ID] = &b
@@ -296,9 +325,9 @@ func (l *Library) loadBooks(id int64) ([]*Book, error) {
 			return err
 		}
 		defer rows.Close()
+		var id int64
+		var v string
 		for rows.Next() {
-			var id int64
-			var v string
 			if err := rows.Scan(&id, &v); err != nil {
 				return err
 			}

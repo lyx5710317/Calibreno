@@ -76,7 +76,14 @@ func recoveryMetadataValue(m calibre.Metadata, titleSort, key string) recoveryFi
 	}
 }
 
-func equalRecoveryMetadata(a, b recoveryFieldValue) bool {
+func equalRecoveryMetadata(key string, a, b recoveryFieldValue) bool {
+	// Calibre returns tags in database sort order. Recovery journals (including
+	// older ones) preserve entry order. Author and language order is meaningful.
+	if key == "tags" && !slices.Equal(a.List, b.List) {
+		a.List, b.List = slices.Clone(a.List), slices.Clone(b.List)
+		slices.Sort(a.List)
+		slices.Sort(b.List)
+	}
 	return a.Text == b.Text && slices.Equal(a.List, b.List) && a.Sort == b.Sort &&
 		a.Number == b.Number && a.Date.Equal(b.Date) && a.Exists == b.Exists
 }
@@ -150,7 +157,7 @@ func (w *metadataRecoveryWriter) prepareMetadata(lib *calibre.Library, b *calibr
 	for _, key := range keys {
 		old := recoveryMetadataValue(before, b.Sort, key)
 		next := recoveryMetadataValue(resolved, titleSort, key)
-		if !equalRecoveryMetadata(old, next) {
+		if !equalRecoveryMetadata(key, old, next) {
 			fields[key] = recoveryFieldChange{Before: old, After: next}
 		}
 	}
@@ -181,7 +188,7 @@ func (w *metadataRecoveryWriter) settleMetadata(lib *calibre.Library, entry batc
 	}
 	for key, change := range payload.Fields {
 		actual := recoveryMetadataValue(metadata, book.Sort, key)
-		if !equalRecoveryMetadata(actual, change.After) {
+		if !equalRecoveryMetadata(key, actual, change.After) {
 			// An unrelated edit or normalization not verified here is a
 			// conflict, never a new after-value that recovery can overwrite.
 			return fmt.Errorf("check saved metadata for recovery: %w", calibre.ErrBookChanged)
@@ -241,12 +248,12 @@ func metadataRecoveryRows(entry batch.RecoveryEntry, p metadataRecoveryPayload, 
 			status = batch.RecoveryAlreadyRestored
 		case entry.State == batch.RecoveryDiscarded:
 			status = batch.RecoveryMissing
-		case equalRecoveryMetadata(value, change.Before):
+		case equalRecoveryMetadata(key, value, change.Before):
 			status = batch.RecoveryAlreadyRestored
 			if entry.State == batch.RecoveryPrepared {
 				status = batch.RecoveryNotApplied
 			}
-		case equalRecoveryMetadata(value, change.After):
+		case equalRecoveryMetadata(key, value, change.After):
 			status = batch.RecoveryReady
 			if entry.State == batch.RecoveryPrepared && book.Path != p.AfterPath {
 				status = batch.RecoveryConflict
@@ -328,7 +335,7 @@ func restoreBatchMetadataRecovery(store *batch.Store, lib *calibre.Library, entr
 		return rows, err
 	}
 	for _, key := range changed {
-		if equalRecoveryMetadata(recoveryMetadataValue(current, book.Sort, key), p.Fields[key].Before) {
+		if equalRecoveryMetadata(key, recoveryMetadataValue(current, book.Sort, key), p.Fields[key].Before) {
 			p.Restored = append(p.Restored, key)
 		}
 	}

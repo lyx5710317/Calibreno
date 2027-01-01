@@ -549,11 +549,131 @@ func (msgs Messages) BinKept() string {
 	return Catalog.Format(msgs.locale, "binKept", nil)
 }
 
-// BinReviewHelp says "Choose a copy to keep. Only checked files of this format will move to the recycle bin. Other formats and book records…"
+// BinCombine says "Copy missing formats"
+// in the language the app shows.
+func BinCombine() string { return In(i18n.Locale()).BinCombine() }
+
+// BinCombine says "Copy missing formats"
+// in the language of msgs.
+func (msgs Messages) BinCombine() string {
+	return Catalog.Format(msgs.locale, "binCombine", nil)
+}
+
+// BinCombineBody says "Add the formats below to the retained book. Keep all source files and metadata intact."
+// in the language the app shows.
+func BinCombineBody() string { return In(i18n.Locale()).BinCombineBody() }
+
+// BinCombineBody says "Add the formats below to the retained book. Keep all source files and metadata intact."
+// in the language of msgs.
+func (msgs Messages) BinCombineBody() string {
+	return Catalog.Format(msgs.locale, "binCombineBody", nil)
+}
+
+// BinCombineConflict says "Choose one source for each format"
+// in the language the app shows.
+func BinCombineConflict() string { return In(i18n.Locale()).BinCombineConflict() }
+
+// BinCombineConflict says "Choose one source for each format"
+// in the language of msgs.
+func (msgs Messages) BinCombineConflict() string {
+	return Catalog.Format(msgs.locale, "binCombineConflict", nil)
+}
+
+// BinCombineDone says "Missing formats copied. The original books are unchanged."
+// in the language the app shows.
+func BinCombineDone() string { return In(i18n.Locale()).BinCombineDone() }
+
+// BinCombineDone says "Missing formats copied. The original books are unchanged."
+// in the language of msgs.
+func (msgs Messages) BinCombineDone() string {
+	return Catalog.Format(msgs.locale, "binCombineDone", nil)
+}
+
+// BinCombineBusy says "Copying missing formats…"
+// in the language the app shows.
+func BinCombineBusy() string { return In(i18n.Locale()).BinCombineBusy() }
+
+// BinCombineBusy says "Copying missing formats…"
+// in the language of msgs.
+func (msgs Messages) BinCombineBusy() string {
+	return Catalog.Format(msgs.locale, "binCombineBusy", nil)
+}
+
+// LibraryOrganize says "Organize metadata"
+// in the language the app shows.
+func LibraryOrganize() string { return In(i18n.Locale()).LibraryOrganize() }
+
+// LibraryOrganize says "Organize metadata"
+// in the language of msgs.
+func (msgs Messages) LibraryOrganize() string {
+	return Catalog.Format(msgs.locale, "libraryOrganize", nil)
+}
+
+// LibraryOrganizeHelp says "Review changes before saving. Only empty fields and newly appended tags are selected by default."
+// in the language the app shows.
+func LibraryOrganizeHelp() string { return In(i18n.Locale()).LibraryOrganizeHelp() }
+
+// LibraryOrganizeHelp says "Review changes before saving. Only empty fields and newly appended tags are selected by default."
+// in the language of msgs.
+func (msgs Messages) LibraryOrganizeHelp() string {
+	return Catalog.Format(msgs.locale, "libraryOrganizeHelp", nil)
+}
+
+// LibraryRepair says "Review missing metadata"
+// in the language the app shows.
+func LibraryRepair() string { return In(i18n.Locale()).LibraryRepair() }
+
+// LibraryRepair says "Review missing metadata"
+// in the language of msgs.
+func (msgs Messages) LibraryRepair() string {
+	return Catalog.Format(msgs.locale, "libraryRepair", nil)
+}
+
+// LibraryOrganized says "Reviewed"
+// in the language the app shows.
+func LibraryOrganized() string { return In(i18n.Locale()).LibraryOrganized() }
+
+// LibraryOrganized says "Reviewed"
+// in the language of msgs.
+func (msgs Messages) LibraryOrganized() string {
+	return Catalog.Format(msgs.locale, "libraryOrganized", nil)
+}
+
+// LibraryOrganizePending says "To review"
+// in the language the app shows.
+func LibraryOrganizePending() string { return In(i18n.Locale()).LibraryOrganizePending() }
+
+// LibraryOrganizePending says "To review"
+// in the language of msgs.
+func (msgs Messages) LibraryOrganizePending() string {
+	return Catalog.Format(msgs.locale, "libraryOrganizePending", nil)
+}
+
+// LibraryOrganizeCount says "Existing books"
+// in the language the app shows.
+func LibraryOrganizeCount() string { return In(i18n.Locale()).LibraryOrganizeCount() }
+
+// LibraryOrganizeCount says "Existing books"
+// in the language of msgs.
+func (msgs Messages) LibraryOrganizeCount() string {
+	return Catalog.Format(msgs.locale, "libraryOrganizeCount", nil)
+}
+
+// LibraryOrganizeChanged says "The book list changed. Refresh and try again."
+// in the language the app shows.
+func LibraryOrganizeChanged() string { return In(i18n.Locale()).LibraryOrganizeChanged() }
+
+// LibraryOrganizeChanged says "The book list changed. Refresh and try again."
+// in the language of msgs.
+func (msgs Messages) LibraryOrganizeChanged() string {
+	return Catalog.Format(msgs.locale, "libraryOrganizeChanged", nil)
+}
+
+// BinReviewHelp says "Choose a book to keep. Copy missing formats adds files without removing any. Removing duplicates moves only checked c…"
 // in the language the app shows.
 func BinReviewHelp() string { return In(i18n.Locale()).BinReviewHelp() }
 
-// BinReviewHelp says "Choose a copy to keep. Only checked files of this format will move to the recycle bin. Other formats and book records…"
+// BinReviewHelp says "Choose a book to keep. Copy missing formats adds files without removing any. Removing duplicates moves only checked c…"
 // in the language of msgs.
 func (msgs Messages) BinReviewHelp() string {
 	return Catalog.Format(msgs.locale, "binReviewHelp", nil)
@@ -1733,11 +1853,11 @@ func (msgs Messages) BatchFilter() string {
 	return Catalog.Format(msgs.locale, "batchFilter", nil)
 }
 
-// BatchSelectVisible says "Select all visible books"
+// BatchSelectVisible says "Select all filtered books across pages"
 // in the language the app shows.
 func BatchSelectVisible() string { return In(i18n.Locale()).BatchSelectVisible() }
 
-// BatchSelectVisible says "Select all visible books"
+// BatchSelectVisible says "Select all filtered books across pages"
 // in the language of msgs.
 func (msgs Messages) BatchSelectVisible() string {
 	return Catalog.Format(msgs.locale, "batchSelectVisible", nil)
@@ -7103,11 +7223,11 @@ func (msgs Messages) TaskHistoryConversions() string {
 	return Catalog.Format(msgs.locale, "taskHistoryConversions", nil)
 }
 
-// TaskHistoryImports says "Imports"
+// TaskHistoryImports says "Imports & edits"
 // in the language the app shows.
 func TaskHistoryImports() string { return In(i18n.Locale()).TaskHistoryImports() }
 
-// TaskHistoryImports says "Imports"
+// TaskHistoryImports says "Imports & edits"
 // in the language of msgs.
 func (msgs Messages) TaskHistoryImports() string {
 	return Catalog.Format(msgs.locale, "taskHistoryImports", nil)
@@ -7133,11 +7253,11 @@ func (msgs Messages) TaskHistoryEmptyConversions() string {
 	return Catalog.Format(msgs.locale, "taskHistoryEmptyConversions", nil)
 }
 
-// TaskHistoryEmptyImports says "No import batches for this library yet."
+// TaskHistoryEmptyImports says "No imports or metadata batches for this library yet."
 // in the language the app shows.
 func TaskHistoryEmptyImports() string { return In(i18n.Locale()).TaskHistoryEmptyImports() }
 
-// TaskHistoryEmptyImports says "No import batches for this library yet."
+// TaskHistoryEmptyImports says "No imports or metadata batches for this library yet."
 // in the language of msgs.
 func (msgs Messages) TaskHistoryEmptyImports() string {
 	return Catalog.Format(msgs.locale, "taskHistoryEmptyImports", nil)

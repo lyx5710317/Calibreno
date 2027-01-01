@@ -94,6 +94,10 @@ func (a *App) taskImportRow(c *ui.Context, entry batch.Summary) {
 		}
 	}
 	label := locales.TaskHistoryImportComplete()
+	if entry.Existing > 0 {
+		label = locales.BatchComplete()
+		counts = append(counts, locales.LibraryOrganizeCount()+" · "+groupDigits(entry.Existing), locales.BatchEnriched()+" · "+groupDigits(entry.Enriched))
+	}
 	show := locales.TaskHistoryViewBatch()
 	mode := batchResult
 	tone := pal().Success.FG

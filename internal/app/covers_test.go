@@ -196,3 +196,44 @@ func TestDeviceCoverEvictionAndFailedDecode(t *testing.T) {
 		t.Fatal("invalid thumbnail must not be retried every frame")
 	}
 }
+
+func TestCoverBudgetProtectsVisibleAndEvictsOldest(t *testing.T) {
+	now := time.Now()
+	cc := coverCache{gen: 2, bitmaps: make(map[coverKey]*cachedCover)}
+	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 512, 512)))
+	const count = coverBudget/(512*512*4) + 6
+	for i := range count {
+		use := coverUse{1, now.Add(time.Duration(i-count) * time.Millisecond)}
+		if i == 0 {
+			use.gen = cc.gen
+		}
+		cc.bitmaps[coverKey{id: int64(i)}] = &cachedCover{bmp: bmp, coverUse: use}
+	}
+	cc.sweep(now)
+	for i := range count {
+		_, ok := cc.bitmaps[coverKey{id: int64(i)}]
+		if ok != (i == 0 || i > 6) {
+			t.Fatalf("unexpected eviction for %d, remaining %d", i, len(cc.bitmaps))
+		}
+	}
+}
+
+func TestFailedCoverRetriesAfterCooldown(t *testing.T) {
+	a := newTestApp(t)
+	cc := a.covers
+	k := coverKey{id: 1}
+	cc.enqueue(a, k, func() *ui.Bitmap { return nil })
+	due := cc.bitmaps[k].retryAt
+	cc.sweep(due.Add(-time.Millisecond))
+	if bmp, hit := cc.lookup(k); !hit || bmp != nil {
+		t.Fatal("failure was not cached")
+	}
+	cc.sweep(due)
+	if _, hit := cc.lookup(k); hit {
+		t.Fatal("failure should expire even while visible")
+	}
+	cc.enqueue(a, k, func() *ui.Bitmap { return ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 8, 8))) })
+	if bmp, hit := cc.lookup(k); !hit || bmp == nil {
+		t.Fatal("repaired cover was not loaded")
+	}
+}

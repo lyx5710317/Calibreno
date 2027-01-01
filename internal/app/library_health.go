@@ -14,13 +14,16 @@ type libraryHealthScan struct {
 }
 
 type libraryHealthState struct {
-	scan        *libraryHealthScan
-	report      *calibre.LibraryHealthReport
-	err         error
-	root        string
-	version     int
-	done, total int
-	cancelled   bool
+	repairReport *calibre.LibraryHealthReport
+	repairIDs    []int64
+	cached       healthRows
+	scan         *libraryHealthScan
+	report       *calibre.LibraryHealthReport
+	err          error
+	root         string
+	version      int
+	done, total  int
+	cancelled    bool
 }
 
 func (a *App) runLibraryHealthScan() {

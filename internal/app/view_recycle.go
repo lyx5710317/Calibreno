@@ -24,6 +24,7 @@ type recycleState struct {
 }
 
 type duplicateDialog struct {
+	combine        bool
 	open, confirm  bool
 	version, group int
 	review         calibre.DuplicateReview
@@ -236,7 +237,7 @@ func (a *App) reviewGroup(r *actionResults, group int) {
 
 func (a *App) applyDuplicateReview() {
 	s := a.reviewCopies
-	if !s.open || !s.confirm || a.bin.writing || a.loading || a.lib == nil {
+	if !s.open || !s.confirm || a.bin.writing || a.loading || a.lib == nil || a.busy != "" {
 		return
 	}
 	a.reviewCopies = duplicateDialog{}
@@ -245,10 +246,23 @@ func (a *App) applyDuplicateReview() {
 		return
 	}
 	lib := a.lib
+	review := s.selection()
 	a.bin.writing = true
+	busy := locales.BinCombineBusy()
+	if s.combine {
+		a.busy = busy
+	}
 	a.run(func() {
-		err := lib.TrashDuplicates(s.selection())
+		var err error
+		if s.combine {
+			err = lib.MergeDuplicateFormats(review)
+		} else {
+			err = lib.TrashDuplicates(review)
+		}
 		a.post(func() {
+			if s.combine && a.busy == busy {
+				a.busy = ""
+			}
 			if lib != a.lib {
 				return
 			}
@@ -258,7 +272,11 @@ func (a *App) applyDuplicateReview() {
 				return
 			}
 			a.reload(func() {
-				a.toasts = append(a.toasts, toastMsg{text: locales.BinReviewDone(), action: locales.BinTitle(), onAction: a.openRecycleBin})
+				if s.combine {
+					a.toast("%s", locales.BinCombineDone())
+				} else {
+					a.toasts = append(a.toasts, toastMsg{text: locales.BinReviewDone(), action: locales.BinTitle(), onAction: a.openRecycleBin})
+				}
 				if a.act.results != nil && a.act.results.duplicates != nil {
 					a.runLibraryDuplicateScan()
 				}
@@ -276,6 +294,21 @@ func (a *App) duplicateReviewDialog(c *ui.Context) {
 	r := &s.review
 	keep := r.Books[r.Keep]
 	selection := s.selection()
+	copies, conflicts := selection.MissingFormats()
+	if s.confirm && s.combine {
+		labels := []string{locales.BinCombineBody()}
+		for _, f := range copies {
+			labels = append(labels, f.Format+" ← "+r.Books[f.Source].Title)
+		}
+		if ui.AlertDialog(c, &s.confirm, locales.BinKeepLabel()+" · "+keep.Title, strings.Join(labels, "\n"), locales.CommonCancel(), locales.BinCombine()) == 1 {
+			s.confirm = true
+			a.applyDuplicateReview()
+		}
+		if !s.confirm {
+			s.combine = false
+		}
+		return
+	}
 	if s.confirm {
 		r := &selection
 		names := []string{locales.BinKeepLabel() + " · " + keep.Title + " (" + r.Format + ")", locales.BinMove() + " · " + groupDigits(len(r.BookIDs)-1)}
@@ -303,6 +336,10 @@ func (a *App) duplicateReviewDialog(c *ui.Context) {
 	}, func() {
 		ui.Column(c).Padding(theme.Space24).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
 			ui.Text(c, locales.BinReviewHelp()).TextColor(pal().TextSecondary)
+			if len(conflicts) > 0 {
+				ui.Text(c, locales.BinCombineConflict()+" · "+strings.Join(conflicts, ", ")).FontSize(12).TextColor(pal().Warning.FG)
+			}
+
 			for i, id := range r.BookIDs {
 				b := r.Books[id]
 				ui.Row(c.Key(id)).Gap(theme.Space12).Padding(theme.Space12).AlignItems(ui.Center).Border(1, pal().BorderSubtle).Radius(theme.RadiusMD).Children(func() {
@@ -319,7 +356,11 @@ func (a *App) duplicateReviewDialog(c *ui.Context) {
 							ui.Text(c, locales.BinLast()).FontSize(12).TextColor(pal().Warning.FG)
 						}
 					})
-					widgets.FormatBadge(c, r.Format, false)
+					if len(b.Formats) > 1 {
+						ui.Text(c, strings.Join(b.Formats, " · ")).FontSize(12).MaxWidth(166).SingleLine().Tooltip(strings.Join(b.Formats, " · "))
+					} else {
+						widgets.FormatBadge(c, r.Format, false)
+					}
 					if id == r.Keep {
 						ui.Text(c, locales.BinKept()).TextColor(pal().Success.FG).FontWeight(600)
 					} else if widgets.Button(c, widgets.Secondary, nil, locales.BinKeep()).Clicked() {
@@ -333,8 +374,17 @@ func (a *App) duplicateReviewDialog(c *ui.Context) {
 		if widgets.Button(c, widgets.Secondary, nil, locales.CommonCancel()).Clicked() {
 			s.open = false
 		}
-		if widgets.Button(c, widgets.Primary, nil, locales.BinCheck()).Disabled(len(selection.BookIDs) < 2).Clicked() {
-			s.confirm = true
+		if len(copies)+len(conflicts) > 0 {
+			labels := make([]string, len(copies))
+			for i, f := range copies {
+				labels[i] = f.Format
+			}
+			if widgets.Button(c, widgets.Secondary, icons.Copy, locales.BinCombine()).Tooltip(strings.Join(labels, " · ")).Disabled(a.busy != "" || len(copies) == 0 || len(conflicts) > 0).Clicked() {
+				s.combine, s.confirm = true, true
+			}
+		}
+		if widgets.Button(c, widgets.Primary, nil, locales.BinCheck()).Disabled(a.busy != "" || len(selection.BookIDs) < 2).Clicked() {
+			s.combine, s.confirm = false, true
 		}
 	})
 }

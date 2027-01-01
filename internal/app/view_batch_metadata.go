@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -16,7 +17,11 @@ import (
 
 func (a *App) batchMetadataView(c *ui.Context) {
 	b := &a.batch
-	batchHeading(c, locales.BatchStartMetadata(), locales.BatchMetadataChoose())
+	if len(b.active.Items) > 0 && b.active.Items[0].Existing {
+		batchHeading(c, locales.LibraryOrganize(), locales.LibraryOrganizeHelp())
+	} else {
+		batchHeading(c, locales.BatchStartMetadata(), locales.BatchMetadataChoose())
+	}
 	sources := a.metadataSources()
 	var source *plugin.Plugin
 	for _, p := range sources {
@@ -59,6 +64,9 @@ func (a *App) batchMetadataView(c *ui.Context) {
 		ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locales.DetailBooksSelected(len(ids))).Grow(1).FontSize(15).FontWeight(600)
 			options := []string{locales.BatchNeedsMetadata(), locales.CommonShowAll(), locales.BatchMissingCover(), locales.BatchMissingISBN(), locales.BatchMissingDescription()}
+			if len(b.active.Items) > 0 && b.active.Items[0].Existing {
+				options[0] = locales.LibraryOrganizePending()
+			}
 			keys := []string{"", "all", "cover", "isbn", "description"}
 			current := options[0]
 			for i, k := range keys {
@@ -71,6 +79,7 @@ func (a *App) batchMetadataView(c *ui.Context) {
 					if current == label {
 						if b.filter != keys[i] {
 							b.filter = keys[i]
+							b.listPage = 0
 							clear(b.selected)
 						}
 						break
@@ -112,11 +121,12 @@ func (a *App) batchMetadataView(c *ui.Context) {
 				b.selected[item.ID] = all
 			}
 		}
-		for _, item := range visible {
+		lo, hi := batchPageRange(c, &b.listPage, len(visible), b.work)
+		for _, item := range visible[lo:hi] {
 			key := c.Key(item.ID)
 			ui.Row(key).MinHeight(38).Gap(theme.Space10).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(pal().BorderSubtle).Children(func() {
 				title := item.Metadata.Title
-				if book := a.byID[item.Book.ID]; book != nil {
+				if book := a.byID[item.Book.ID]; book != nil && book.UUID == item.Book.UUID {
 					title = book.Title
 				}
 				selected := b.selected[item.ID]
@@ -221,7 +231,11 @@ func (a *App) batchPreviewView(c *ui.Context) {
 	b := &a.batch
 	batchHeading(c, locales.BatchPreview(), locales.BatchPreviewHint())
 	batchNotice(c, icons.ShieldCheck, locales.BatchFillEmpty(), theme.Pair{FG: pal().TextAccent, BG: pal().AccentSubtle})
-	for _, id := range a.batchSelection() {
+	ids := a.batchSelection()
+	lo, hi := batchPageRange(c, &b.previewPage, len(ids), b.work)
+	page := make(map[string]bool, hi-lo)
+	for _, id := range ids[lo:hi] {
+		page[id] = true
 		if r := b.lookup[id]; r != nil {
 			a.batchLookupRow(c.Key(id), id, r)
 		}
@@ -236,7 +250,7 @@ func (a *App) batchPreviewView(c *ui.Context) {
 		hasFields := false
 		for i := range b.preview {
 			e := &b.preview[i]
-			if len(e.fields) == 0 {
+			if len(e.fields) == 0 || (len(ids) > 0 && !page[e.item]) {
 				continue
 			}
 			hasFields = true
@@ -394,4 +408,22 @@ func batchCandidateLabel(result plugin.Result) string {
 	}
 	// Put the edition evidence first. Online catalog titles can be very long.
 	return strings.Join(append(parts, result.Title), " · ")
+}
+
+const metadataPageSize = 50
+
+// Keep filters and checkboxes scoped to the full selection. Page only the
+// expensive row widgets. A book and all its proposed fields stay together.
+func batchPageRange(c *ui.Context, page *int, total int, busy bool) (int, int) {
+	last := max(0, (total-1)/metadataPageSize)
+	*page = min(last, max(0, *page))
+	if last > 0 {
+		ui.Row(c.Key("batch-pages")).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
+			widgets.IconButton(c.Key("prev"), icons.ChevronLeft, locales.OpdsPreviousPage(), false).Disabled(busy || *page == 0).OnClick(func() { *page-- })
+			ui.Text(c, fmt.Sprintf("%d / %d", *page+1, last+1)).FontSize(13).TextColor(pal().TextSecondary)
+			widgets.IconButton(c.Key("next"), icons.ChevronRight, locales.CatalogNextPage(), false).Disabled(busy || *page >= last).OnClick(func() { *page++ })
+		})
+	}
+	lo := *page * metadataPageSize
+	return lo, min(total, lo+metadataPageSize)
 }

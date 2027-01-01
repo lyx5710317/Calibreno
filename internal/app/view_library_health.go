@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"dalibre/cmd/dalibre/locales"
@@ -44,6 +45,9 @@ func (a *App) libraryHealthDialog(c *ui.Context) {
 			a.libraryHealthReport(c, h.report, h.version != a.version)
 		}
 	}, func() {
+		if ids := a.healthRepairIDs(); len(ids) > 0 && (a.healthFilter == healthAll || a.healthFilter == healthMetadata) {
+			widgets.Button(c, widgets.Secondary, icons.Pencil, locales.LibraryRepair()).Disabled(!a.canOrganize()).OnClick(func() { a.organizeBooks(ids) })
+		}
 		if h.report != nil && len(h.report.Duplicates) > 0 {
 			widgets.Button(c, widgets.Secondary, icons.Copy, locales.HealthReviewCopies()).Disabled(!a.canReviewHealthCopies()).OnClick(a.reviewHealthCopies)
 		}
@@ -113,56 +117,7 @@ func (a *App) libraryHealthReport(c *ui.Context, report *calibre.LibraryHealthRe
 		return
 	}
 
-	type row struct {
-		id           int64
-		label, extra string
-		header       bool
-	}
-	var rows []row
-	switch a.healthFilter {
-	case healthAll, healthFiles, healthMetadata:
-		for _, issue := range report.Issues {
-			metadata := healthMetadataIssue(issue.Kind)
-			if a.healthFilter == healthFiles && metadata || a.healthFilter == healthMetadata && !metadata {
-				continue
-			}
-			var info string
-			if issue.Kind == calibre.LibraryHealthSizeMismatch {
-				info = locales.LibraryHealthSizes(humanSize(issue.ExpectedSize), humanSize(issue.ActualSize))
-			}
-			if issue.Path != "" {
-				if info != "" {
-					info += " · "
-				}
-				info += issue.Path
-			}
-			label := healthIssueLabel(issue.Kind)
-			if issue.Format != "" {
-				label += " · " + issue.Format
-			}
-			rows = append(rows, row{id: issue.BookID, label: label, extra: info})
-		}
-	}
-	if a.healthFilter == healthAll || a.healthFilter == healthExact {
-		for i, group := range report.Duplicates {
-			rows = append(rows, row{label: locales.LibraryDuplicateGroup(group.Format, groupDigits(i+1)), header: true})
-			for _, id := range group.BookIDs {
-				rows = append(rows, row{id: id, label: locales.LibraryHealthDuplicate()})
-			}
-		}
-	}
-	if a.healthFilter == healthAll || a.healthFilter == healthPossible {
-		for _, group := range report.PossibleDuplicates {
-			label := locales.LibraryHealthMatchingTitleAuthor()
-			if group.Match == calibre.LibraryHealthMatchISBN {
-				label = locales.LibraryHealthMatchingISBN()
-			}
-			rows = append(rows, row{label: locales.LibraryHealthPossible() + " · " + label, header: true})
-			for _, id := range group.BookIDs {
-				rows = append(rows, row{id: id})
-			}
-		}
-	}
+	rows := a.healthRowsFor(report)
 	if len(rows) == 0 {
 		a.libraryHealthMessage(c, locales.LibraryHealthNoMatches(), false)
 		return
@@ -243,4 +198,71 @@ func healthIssueLabel(kind calibre.LibraryHealthKind) string {
 	default:
 		return locales.LibraryHealthUnreadable()
 	}
+}
+
+type healthRow struct {
+	id           int64
+	label, extra string
+	header       bool
+}
+type healthRows struct {
+	report *calibre.LibraryHealthReport
+	filter healthFilter
+	locale string
+	rows   []healthRow
+}
+
+func (a *App) healthRowsFor(report *calibre.LibraryHealthReport) []healthRow {
+	key := i18n.Locale()
+	cache := &a.health.cached
+	if cache.report == report && cache.filter == a.healthFilter && cache.locale == key {
+		return cache.rows
+	}
+	var rows []healthRow
+	switch a.healthFilter {
+	case healthAll, healthFiles, healthMetadata:
+		for _, issue := range report.Issues {
+			metadata := healthMetadataIssue(issue.Kind)
+			if a.healthFilter == healthFiles && metadata || a.healthFilter == healthMetadata && !metadata {
+				continue
+			}
+			var info string
+			if issue.Kind == calibre.LibraryHealthSizeMismatch {
+				info = locales.LibraryHealthSizes(humanSize(issue.ExpectedSize), humanSize(issue.ActualSize))
+			}
+			if issue.Path != "" {
+				if info != "" {
+					info += " · "
+				}
+				info += issue.Path
+			}
+			label := healthIssueLabel(issue.Kind)
+			if issue.Format != "" {
+				label += " · " + issue.Format
+			}
+			rows = append(rows, healthRow{id: issue.BookID, label: label, extra: info})
+		}
+	}
+	if a.healthFilter == healthAll || a.healthFilter == healthExact {
+		for i, group := range report.Duplicates {
+			rows = append(rows, healthRow{label: locales.LibraryDuplicateGroup(group.Format, groupDigits(i+1)), header: true})
+			for _, id := range group.BookIDs {
+				rows = append(rows, healthRow{id: id, label: locales.LibraryHealthDuplicate()})
+			}
+		}
+	}
+	if a.healthFilter == healthAll || a.healthFilter == healthPossible {
+		for _, group := range report.PossibleDuplicates {
+			label := locales.LibraryHealthMatchingTitleAuthor()
+			if group.Match == calibre.LibraryHealthMatchISBN {
+				label = locales.LibraryHealthMatchingISBN()
+			}
+			rows = append(rows, healthRow{label: locales.LibraryHealthPossible() + " · " + label, header: true})
+			for _, id := range group.BookIDs {
+				rows = append(rows, healthRow{id: id})
+			}
+		}
+	}
+	*cache = healthRows{report, a.healthFilter, key, rows}
+	return rows
 }

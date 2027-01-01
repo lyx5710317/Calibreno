@@ -140,7 +140,13 @@ func filterBooks(books []*calibre.Book, q Query, now time.Time, view *View) []*c
 		view.searchBytes = len(view.search) * 16
 	}
 	facets := newFacetMatcher(q.Facets, q.MatchAnyTag)
-	out := make([]*calibre.Book, 0, len(books))
+	capacity := len(books)
+	// Successive queries tend to have similar result sizes. Keep the previous
+	// result immutable and avoid allocating an entire library for every key.
+	if view != nil && len(terms) > 0 && view.shown != nil {
+		capacity = min(capacity, max(128, len(view.shown)+16))
+	}
+	out := make([]*calibre.Book, 0, capacity)
 	for i, b := range books {
 		if q.Shelf == RecentlyAdded && now.Sub(b.Timestamp) > RecentDays*24*time.Hour {
 			continue

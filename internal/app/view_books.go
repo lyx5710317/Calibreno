@@ -577,6 +577,9 @@ func (a *App) bookMenu(b *calibre.Book) func(m *ui.Menu) {
 			}
 			a.conversionMenuItem(m, b, "")
 		}
+		if m.Item(locales.LibraryOrganize()).Icon(icons.Menu(icons.Pencil)).Disabled(!a.canOrganize()).Chosen() {
+			a.organizeBooks(ids)
+		}
 		a.pluginActions(m, ids)
 		if dev := a.connectedDevice(); dev != nil {
 			info := dev.Info()

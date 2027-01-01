@@ -10,7 +10,7 @@ import (
 )
 
 // A blank before digest expects a new format. A blank source removes it.
-type pluginFormatChange struct {
+type formatChange struct {
 	format, source string
 	before, after  string
 }
@@ -51,18 +51,18 @@ func (l *Library) InstallPluginFormat(b *Book, format, source, undoDir string, k
 			return nil, ErrBookChanged
 		}
 	}
-	changes := []pluginFormatChange{{format: format, source: source, before: digest}}
+	changes := []formatChange{{format: format, source: source, before: digest}}
 	original := "ORIGINAL_" + format
 	if previous != "" && keepOriginal && !slices.Contains(b.Formats, original) {
-		changes = append(changes, pluginFormatChange{format: original, source: previous, after: digest})
+		changes = append(changes, formatChange{format: original, source: previous, after: digest})
 	}
-	if err := l.applyPluginFormats(b, changes); err != nil {
+	if err := l.applyFormatChanges(b, changes, nil); err != nil {
 		return nil, err
 	}
 	id, uuid := b.ID, b.UUID
-	revert := []pluginFormatChange{{format: format, source: previous, before: changes[0].after, after: digest}}
+	revert := []formatChange{{format: format, source: previous, before: changes[0].after, after: digest}}
 	if len(changes) == 2 {
-		revert = append(revert, pluginFormatChange{format: original, before: digest})
+		revert = append(revert, formatChange{format: original, before: digest})
 	}
 	return func() error {
 		// A metadata edit may have moved the book without changing its bytes.
@@ -73,11 +73,13 @@ func (l *Library) InstallPluginFormat(b *Book, format, source, undoDir string, k
 		if current.UUID != uuid {
 			return ErrBookChanged
 		}
-		return l.applyPluginFormats(current, revert)
+		return l.applyFormatChanges(current, revert, nil)
 	}, nil
 }
 
-func (l *Library) applyPluginFormats(b *Book, changes []pluginFormatChange) (err error) {
+// Stage before taking the writer lock. A multi-book operation also verifies
+// its source records and their files in the same transaction as the target.
+func (l *Library) applyFormatChanges(b *Book, changes []formatChange, verify func(*sql.Tx) error) (err error) {
 	type stagedFormat struct {
 		tmp, dest, backup string
 		size              int64
@@ -111,7 +113,12 @@ func (l *Library) applyPluginFormats(b *Book, changes []pluginFormatChange) (err
 	if err := checkBookVersion(tx, b); err != nil {
 		return err
 	}
-	// Check every target before moving either file.
+	if verify != nil {
+		if err := verify(tx); err != nil {
+			return err
+		}
+	}
+	// Check every target before moving any file.
 	for i, c := range changes {
 		f := &files[i]
 		dst, name, tracked, err := l.bookFormatTarget(tx, b.ID, c.format, c.source != "")

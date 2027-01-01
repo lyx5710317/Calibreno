@@ -235,6 +235,16 @@ func (a *App) batchPresence() *batchPresence {
 	return p
 }
 
+// This index is local to an operation. Replacing the batch or appending
+// items cannot leave a stale item pointer on the next run.
+func indexBatchItems(b *batch.Batch) map[string]*batch.Item {
+	items := make(map[string]*batch.Item, len(b.Items))
+	for i := range b.Items {
+		items[b.Items[i].ID] = &b.Items[i]
+	}
+	return items
+}
+
 func (a *App) openBatchMetadata() {
 	if a.batch.active == nil || a.batch.work || a.batch.loading {
 		return
@@ -282,9 +292,10 @@ func (a *App) queryBatchMetadata(ids []string, source *plugin.Plugin, retry bool
 	a.batch.source = source.Manifest.ID
 	a.busyTotal = len(ids)
 	a.run(func() {
+		items := indexBatchItems(original)
 		results := make(map[string]*batchLookup, len(ids))
 		for idx, id := range ids {
-			item := original.Item(id)
+			item := items[id]
 			if item == nil {
 				continue
 			}
@@ -352,6 +363,7 @@ func (a *App) makeBatchPreview(changed ...string) {
 		delete(previous, id)
 	}
 	a.batch.preview = nil
+	items := indexBatchItems(a.batch.active)
 	for _, id := range a.batchSelection() {
 		r := a.batch.lookup[id]
 		if r == nil || r.chosen < 0 || r.chosen >= len(r.candidates) {
@@ -362,10 +374,13 @@ func (a *App) makeBatchPreview(changed ...string) {
 			continue
 		}
 		c := r.candidates[r.chosen]
-		e := makeBatchEdit(a.batch.active.Item(id), r.book, r.meta, batchCandidateValues(c), false)
+		e := makeBatchEdit(items[id], r.book, r.meta, batchCandidateValues(c), false)
 		e.source, e.result = r.source, c
 		e.coverStamp = r.coverStamp
 		a.batch.preview = append(a.batch.preview, e)
+	}
+	if a.batch.mode != batchPreview {
+		a.batch.previewPage = 0
 	}
 	a.batch.mode = batchPreview
 }
@@ -379,9 +394,10 @@ func (a *App) previewBatchCommon() {
 	values := map[string]string{"language": calibre.LanguageCode(a.batch.language), "publisher": strings.TrimSpace(a.batch.publisher), "tags": strings.Join(tags, "\x00")}
 	a.run(func() {
 		var preview []batchMetadataEdit
+		items := indexBatchItems(b)
 		var failed int
 		for _, id := range ids {
-			item := b.Item(id)
+			item := items[id]
 			book, m, err := readBatchBook(lib, item)
 			if err != nil {
 				failed++
@@ -393,6 +409,7 @@ func (a *App) previewBatchCommon() {
 			a.endBatchWork()
 			if a.lib == lib && a.batch.active == b && a.page == pageBatch && a.batch.mode == batchCommon {
 				a.batch.lookup = nil
+				a.batch.previewPage = 0
 				a.batch.mode, a.batch.preview = batchPreview, preview
 				if failed > 0 {
 					a.toast("%s", locales.BatchMetadataFailed(failed))
@@ -401,6 +418,28 @@ func (a *App) previewBatchCommon() {
 			a.drainImports()
 		})
 	})
+}
+
+// prepareMetadataIntents records only the fields approved for this checkpoint.
+// The batch store must persist them before any corresponding library writes.
+func prepareMetadataIntents(chunk []batchMetadataEdit, items map[string]*batch.Item) bool {
+	pending := false
+	for _, edit := range chunk {
+		item := items[edit.item]
+		if item == nil {
+			continue
+		}
+		for _, field := range edit.fields {
+			if field.selected && field.key != "cover" {
+				if item.MetadataIntent == nil {
+					item.MetadataIntent = map[string]string{}
+				}
+				item.MetadataIntent[field.key] = field.after
+				pending = true
+			}
+		}
+	}
+	return pending
 }
 
 func (a *App) applyBatchMetadata() {
@@ -415,44 +454,53 @@ func (a *App) applyBatchMetadata() {
 		var failed, conflicts int
 		var remaining []batchMetadataEdit
 		if err == nil {
-			for _, edit := range edits {
-				item := b.Item(edit.item)
-				if item == nil {
-					continue
-				}
-				if !slices.ContainsFunc(edit.fields, func(field batchField) bool { return field.selected }) {
-					if item.NeedsMetadata() && len(edit.fields) > 0 {
-						remaining = append(remaining, edit)
-					}
-					continue
-				}
-				item.MetadataIntent = map[string]string{}
-				for _, field := range edit.fields {
-					if field.selected && field.key != "cover" {
-						item.MetadataIntent[field.key] = field.after
-					}
-				}
-				if len(item.MetadataIntent) > 0 {
+			items := indexBatchItems(b)
+			// A local bulk edit can contain thousands of books. Write a bounded
+			// group of intents before applying any of them. Each book still has
+			// its own durable before/after recovery entry. Keep the old per-book
+			// checkpoint for lookups (including covers) and import workflows.
+			chunkSize := 1
+			if len(b.Items) > 0 && b.Items[0].Existing && !slices.ContainsFunc(edits, func(e batchMetadataEdit) bool { return e.source != nil }) {
+				chunkSize = 50
+			}
+			for chunk := range slices.Chunk(edits, chunkSize) {
+				pending := prepareMetadataIntents(chunk, items)
+				if pending {
 					if err = a.batchStore.Save(b); err != nil {
 						break
 					}
 				}
-				wrote, changed, itemErr := applyRecoverableBatchMetadataEdit(lib, item, edit, writer)
-				if itemErr != nil {
-					failed++
-				}
-				if changed {
-					conflicts++
-				}
-				if changed || itemErr != nil {
-					if refreshed := refreshBatchEdit(lib, item, edit); len(refreshed.fields) > 0 {
-						remaining = append(remaining, refreshed)
+				for _, edit := range chunk {
+					item := items[edit.item]
+					if item == nil {
+						continue
 					}
-				}
-				if wrote || len(item.MetadataIntent) > 0 {
+					if !slices.ContainsFunc(edit.fields, func(f batchField) bool { return f.selected }) {
+						if item.NeedsMetadata() && len(edit.fields) > 0 {
+							remaining = append(remaining, edit)
+						}
+						continue
+					}
+					wrote, changed, itemErr := applyRecoverableBatchMetadataEdit(lib, item, edit, writer)
+					if itemErr != nil {
+						failed++
+					}
+					if changed {
+						conflicts++
+					}
+					if item.Existing && wrote && !changed && itemErr == nil {
+						item.Reviewed = true
+					}
+					if changed || itemErr != nil {
+						if refreshed := refreshBatchEdit(lib, item, edit); len(refreshed.fields) > 0 {
+							remaining = append(remaining, refreshed)
+						}
+					}
+					pending = pending || wrote
 					item.MetadataIntent = nil
-					if saveErr := a.batchStore.Save(b); saveErr != nil {
-						err = saveErr
+				}
+				if pending {
+					if err = a.batchStore.Save(b); err != nil {
 						break
 					}
 				}
@@ -483,6 +531,11 @@ func (a *App) keepPendingBatchLookups(remaining []batchMetadataEdit) bool {
 	pending := make(map[string]bool, len(remaining))
 	for _, edit := range remaining {
 		pending[edit.item] = true
+	}
+	// Drop completed rows from the common-field preview too. Otherwise an
+	// unchecked field on page one leaves empty pages for all saved books.
+	if a.batch.lookup == nil && len(remaining) > 0 {
+		a.batch.selected = pending
 	}
 	for id, result := range a.batch.lookup {
 		if !pending[id] && (!a.batch.selected[id] || result.chosen >= 0) {
@@ -519,7 +572,8 @@ func (a *App) recoverBatchMetadata(b *batch.Batch, lib *calibre.Library) error {
 			continue
 		}
 		for key, value := range item.MetadataIntent {
-			if batchFieldValue(book, item, metadata, key) == value {
+			actual := batchFieldValue(book, item, metadata, key)
+			if actual == value || (key == "tags" && equalRecoveryMetadata(key, recoveryFieldValue{List: metadata.Tags}, recoveryFieldValue{List: strings.Split(value, "\x00")})) {
 				clearBatchMetadataNeed(item, key)
 				item.Enriched = true
 			}
@@ -648,8 +702,9 @@ func (a *App) markBatchReviewed() {
 	a.run(func() {
 		work, err := a.batchStore.Load(b.Library, b.ID)
 		if err == nil {
+			items := indexBatchItems(work)
 			for _, id := range ids {
-				if item := work.Item(id); item != nil {
+				if item := items[id]; item != nil {
 					item.Reviewed = true
 				}
 			}

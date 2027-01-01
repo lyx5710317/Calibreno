@@ -82,6 +82,7 @@ type Intent struct {
 }
 
 type Item struct {
+	Existing        bool `json:",omitempty"`
 	ID              string
 	Path            string
 	Format          string
@@ -106,7 +107,7 @@ type Item struct {
 }
 
 func (i Item) NeedsMetadata() bool {
-	return i.State == Added && !i.Reviewed && (i.NeedTitle || i.NeedAuthor || i.NeedPublisher || i.NeedLanguage)
+	return i.State == Added && !i.Reviewed && (i.Existing || i.NeedTitle || i.NeedAuthor || i.NeedPublisher || i.NeedLanguage)
 }
 
 type Batch struct {
@@ -126,6 +127,7 @@ type Handoff struct {
 }
 
 type Summary struct {
+	Existing                                                                                       int  `json:",omitempty"`
 	RecordOnly                                                                                     bool `json:",omitempty"`
 	ID                                                                                             string
 	Source                                                                                         string
@@ -148,7 +150,11 @@ func (b *Batch) Summary() Summary {
 		case Review:
 			s.Review++
 		case Added:
-			s.Added++
+			if item.Existing {
+				s.Existing++
+			} else {
+				s.Added++
+			}
 		case Supplement:
 			s.Formats++
 		case Replaced:

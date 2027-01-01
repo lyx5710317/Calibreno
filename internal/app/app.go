@@ -641,14 +641,11 @@ type librarySnapshot struct {
 // Build the sidebar and initial ordering on the same worker as the DB read.
 // A newer query can still filter or reorder these rows on the next frame.
 func readSnapshot(lib *calibre.Library, order catalog.Query) (librarySnapshot, error) {
-	books, err := lib.Books()
+	books, byID, err := lib.BooksIndexed()
 	if err != nil {
 		return librarySnapshot{}, err
 	}
-	s := librarySnapshot{books: books, at: time.Now(), byID: make(map[int64]*calibre.Book, len(books))}
-	for _, book := range books {
-		s.byID[book.ID] = book
-	}
+	s := librarySnapshot{books: books, at: time.Now(), byID: byID}
 	s.ids, _ = lib.Identifiers()
 	s.bookTypes, _ = lib.BookTypes()
 	s.counts = catalog.Tally(books, s.at)

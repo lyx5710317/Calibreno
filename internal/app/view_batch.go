@@ -123,9 +123,17 @@ func (a *App) batchOverviewView(c *ui.Context) {
 			ui.Icon(c, icons.Folder).FontSize(22).TextColor(pal().IconMuted)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space4).Children(func() {
 				ui.Text(c, batchSource(s.Source)).FontWeight(600).FontSize(20).SingleLine()
-				ui.Text(c, s.Created.Local().Format("2006-01-02 15:04")+" · "+locales.BatchFileCount(s.Files)).FontSize(13).TextColor(pal().TextSecondary)
+				count := locales.BatchFileCount(s.Files)
+				if s.Existing > 0 {
+					count = locales.DetailBooksSelected(s.Existing)
+				}
+				ui.Text(c, s.Created.Local().Format("2006-01-02 15:04")+" · "+count).FontSize(13).TextColor(pal().TextSecondary)
 			})
-			ui.Text(c, locales.BatchFileProgress(groupDigits(s.Processed), groupDigits(s.Files))).FontSize(13).TextColor(pal().TextSecondary)
+			progress := locales.BatchFileProgress(groupDigits(s.Processed), groupDigits(s.Files))
+			if s.Existing > 0 {
+				progress = locales.LibraryOrganized() + " · " + groupDigits(s.Existing-s.Metadata) + " / " + groupDigits(s.Existing)
+			}
+			ui.Text(c, progress).FontSize(13).TextColor(pal().TextSecondary)
 			selector := widgets.Button(c, widgets.Secondary, icons.ChevronDown, locales.BatchHistory()).Disabled(b.work || b.loading)
 			selector.PopoverMenuButton(func(m *ui.Menu) {
 				for _, summary := range b.history {
@@ -138,8 +146,12 @@ func (a *App) batchOverviewView(c *ui.Context) {
 		})
 	})
 	ui.Row(c).Gap(theme.Space16).AlignItems(ui.Stretch).Children(func() {
-		a.batchTask(c.Key("review"), icons.Layers, locales.BatchReview(), locales.BatchReviewHint(), locales.BatchStartReview(), s.Review, a.firstReview)
-		a.batchTask(c.Key("metadata"), icons.Library, locales.BatchNeedsMetadata(), locales.BatchMetadataHint(), locales.BatchStartMetadata(), s.Metadata, a.openBatchMetadata)
+		if s.Existing == 0 {
+			a.batchTask(c.Key("review"), icons.Layers, locales.BatchReview(), locales.BatchReviewHint(), locales.BatchStartReview(), s.Review, a.firstReview)
+			a.batchTask(c.Key("metadata"), icons.Library, locales.BatchNeedsMetadata(), locales.BatchMetadataHint(), locales.BatchStartMetadata(), s.Metadata, a.openBatchMetadata)
+		} else {
+			a.batchTask(c.Key("metadata"), icons.Library, locales.LibraryOrganizePending(), locales.LibraryOrganizeHelp(), locales.LibraryOrganize(), s.Metadata, a.openBatchMetadata)
+		}
 	})
 	if s.Waiting > 0 {
 		if widgets.Button(c, widgets.Secondary, icons.Refresh, locales.BatchResumeImport()).Disabled(b.work || b.loading).Clicked() {
@@ -191,6 +203,15 @@ func batchItemStatus(item *batch.Item) string {
 	case batch.Failed:
 		return locales.BatchFailed()
 	case batch.Added:
+		if item.Existing {
+			if item.Enriched && item.Reviewed {
+				return locales.BatchEnriched()
+			}
+			if item.Reviewed {
+				return locales.LibraryOrganized()
+			}
+			return locales.LibraryOrganizePending()
+		}
 		switch {
 		case item.NeedsMetadata():
 			return locales.BatchNeedsMetadata()
@@ -205,13 +226,32 @@ func batchItemStatus(item *batch.Item) string {
 }
 
 func (a *App) batchItems(c *ui.Context, all bool) {
-	pending := 0
-	for i := range a.batch.active.Items {
-		item := &a.batch.active.Items[i]
+	items := a.batch.active.Items
+	pending := len(items)
+	page := &a.batch.resultPage
+	if !all {
+		page = &a.batch.summaryPage
+		pending = 0
+		for i := range items {
+			if pendingBatchItem(&items[i]) {
+				pending++
+			}
+		}
+	}
+	lo, hi := batchPageRange(c, page, pending, a.batch.work)
+	index := 0
+	for i := range items {
+		item := &items[i]
 		if !all && !pendingBatchItem(item) {
 			continue
 		}
-		pending++
+		if index >= hi {
+			break
+		}
+		index++
+		if index <= lo {
+			continue
+		}
 		key := c.Key(item.ID)
 		ui.Row(key).MinHeight(42).Padding(theme.Space6, 0).Gap(theme.Space12).AlignItems(ui.Center).
 			BorderWidth(1, 0, 0, 0).BorderColor(pal().BorderSubtle).Children(func() {
@@ -460,13 +500,15 @@ func (a *App) batchResultView(c *ui.Context) {
 		batchNotice(c, icons.Clock, locales.BatchPendingCount(s.Pending()), pal().Warning)
 	}
 	ui.Row(c).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
-		for _, m := range []struct {
+		type metric struct {
 			label string
 			value int
-		}{
-			{locales.BatchAdded(), s.Added}, {locales.BatchFormats(), s.Formats}, {locales.BatchReplaced(), s.Replaced},
-			{locales.BatchSkipped(), s.Duplicates + s.Skipped}, {locales.BatchFailed(), s.Failed}, {locales.BatchEnriched(), s.Enriched},
-		} {
+		}
+		metrics := []metric{{locales.BatchAdded(), s.Added}, {locales.BatchFormats(), s.Formats}, {locales.BatchReplaced(), s.Replaced}, {locales.BatchSkipped(), s.Duplicates + s.Skipped}, {locales.BatchFailed(), s.Failed}, {locales.BatchEnriched(), s.Enriched}}
+		if s.Existing > 0 {
+			metrics = []metric{{locales.LibraryOrganizeCount(), s.Existing}, {locales.BatchEnriched(), s.Enriched}, {locales.LibraryOrganizePending(), s.Metadata}}
+		}
+		for _, m := range metrics {
 			batchCard(c.Key(m.label), func() {
 				ui.Text(c, groupDigits(m.value)).FontSize(22).FontWeight(600)
 				ui.Text(c, m.label).FontSize(13).TextColor(pal().TextSecondary)

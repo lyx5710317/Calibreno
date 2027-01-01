@@ -23,10 +23,11 @@ const (
 )
 
 type batchView struct {
-	active        *batch.Batch
-	history       []batch.Summary
-	mode          batchPage
-	work, loading bool
+	listPage, previewPage, summaryPage, resultPage int
+	active                                         *batch.Batch
+	history                                        []batch.Summary
+	mode                                           batchPage
+	work, loading                                  bool
 
 	compare        string
 	choice         int

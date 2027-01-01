@@ -23,7 +23,12 @@ type coverKey struct {
 // coverKeep is how long a cover stays decoded once no build draws it:
 // scrolling back within it shows the cover at once; later, it loads again
 // from its thumbnail in the background.
-const coverKeep = 3 * time.Second
+const (
+	coverKeep  = 3 * time.Second
+	coverRetry = 30 * time.Second
+	// Soft per-cache limit for decoded RGBA pixels. Visible covers take priority.
+	coverBudget = 64 << 20
+)
 
 // The disk cache already limits large decodes. Bound file opens, cache
 // hits, device thumbnails and callbacks before dispatching workers too.
@@ -43,8 +48,17 @@ type coverUse struct {
 
 // cachedCover holds a decoded cover, or a failed load, and its last use.
 type cachedCover struct {
-	bmp *ui.Bitmap
+	bmp     *ui.Bitmap
+	retryAt time.Time
 	coverUse
+}
+
+func (e *cachedCover) bytes() int64 {
+	if e.bmp == nil {
+		return 0
+	}
+	w, h := e.bmp.Size()
+	return int64(w) * int64(h) * 4
 }
 
 // coverCache holds decoded covers, made from small thumbnails on disk. It
@@ -81,14 +95,36 @@ func (cc *coverCache) sweep(now time.Time) (undrawn bool) {
 		}
 		return false
 	})
+	var total int64
 	for k, e := range cc.bitmaps {
 		switch {
+		case e.bmp == nil && !now.Before(e.retryAt):
+			delete(cc.bitmaps, k)
+			continue
 		case e.gen == cc.gen:
 			e.seen = now
 		case now.Sub(e.seen) >= coverKeep:
 			delete(cc.bitmaps, k)
+			continue
 		default:
 			undrawn = true
+		}
+		total += e.bytes()
+	}
+	if total > coverBudget && undrawn {
+		var idle []coverKey
+		for k, e := range cc.bitmaps {
+			if e.gen != cc.gen && e.bmp != nil {
+				idle = append(idle, k)
+			}
+		}
+		slices.SortFunc(idle, func(a, b coverKey) int { return cc.bitmaps[a].seen.Compare(cc.bitmaps[b].seen) })
+		for _, k := range idle {
+			if total <= coverBudget {
+				break
+			}
+			total -= cc.bitmaps[k].bytes()
+			delete(cc.bitmaps, k)
 		}
 	}
 	cc.gen++
@@ -196,7 +232,12 @@ func (cc *coverCache) dispatch(a *App) {
 				cc.active--
 				if cc.loading[r.key] == r.use {
 					delete(cc.loading, r.key)
-					cc.bitmaps[r.key] = &cachedCover{bmp, *r.use}
+					e := &cachedCover{bmp: bmp, coverUse: *r.use}
+					if bmp == nil {
+						// Retry transient failures on a future redraw, without polling.
+						e.retryAt = time.Now().Add(coverRetry)
+					}
+					cc.bitmaps[r.key] = e
 				}
 				cc.dispatch(a)
 			})

@@ -118,6 +118,9 @@ func (a *App) multiDetail(c *ui.Context, ids []int64) {
 		ui.Text(c, locales.DetailBooksSelected(len(ids))).FontWeight(600).FontSize(18)
 		ui.Column(c).Gap(theme.Space8).Width(220).AlignItems(ui.Stretch).Children(func() {
 			a.selectionActions(c, ids)
+			if a.page == pageLibrary {
+				widgets.Button(c, widgets.Secondary, icons.Pencil, locales.LibraryOrganize()).Disabled(!a.canOrganize()).OnClick(func() { a.organizeBooks(ids) })
+			}
 			if widgets.Button(c, widgets.Secondary, icons.Download, locales.ExportMenu()).Disabled(!a.libraryReady()).Clicked() {
 				a.openExport(ids)
 			}
