@@ -13,16 +13,18 @@ import (
 type LibraryHealthKind string
 
 const (
-	LibraryHealthMissing       LibraryHealthKind = "missing_file"
-	LibraryHealthUnreadable    LibraryHealthKind = "unreadable"
-	LibraryHealthNonRegular    LibraryHealthKind = "not_regular"
-	LibraryHealthEmpty         LibraryHealthKind = "empty_file"
-	LibraryHealthSizeMismatch  LibraryHealthKind = "size_mismatch"
-	LibraryHealthUnsafePath    LibraryHealthKind = "unsafe_path"
-	LibraryHealthChanged       LibraryHealthKind = "changed_during_scan"
-	LibraryHealthMissingCover  LibraryHealthKind = "missing_cover"
-	LibraryHealthMissingAuthor LibraryHealthKind = "missing_author"
-	LibraryHealthNoFormats     LibraryHealthKind = "no_formats"
+	LibraryHealthMissing           LibraryHealthKind = "missing_file"
+	LibraryHealthUnreadable        LibraryHealthKind = "unreadable"
+	LibraryHealthNonRegular        LibraryHealthKind = "not_regular"
+	LibraryHealthEmpty             LibraryHealthKind = "empty_file"
+	LibraryHealthSizeMismatch      LibraryHealthKind = "size_mismatch"
+	LibraryHealthUnsafePath        LibraryHealthKind = "unsafe_path"
+	LibraryHealthChanged           LibraryHealthKind = "changed_during_scan"
+	LibraryHealthMissingCover      LibraryHealthKind = "missing_cover"
+	LibraryHealthInvalidCover      LibraryHealthKind = "invalid_cover"
+	LibraryHealthUnregisteredCover LibraryHealthKind = "unregistered_cover"
+	LibraryHealthMissingAuthor     LibraryHealthKind = "missing_author"
+	LibraryHealthNoFormats         LibraryHealthKind = "no_formats"
 )
 
 // LibraryHealthIssue refers to a book and, when applicable, a relative file.
@@ -31,6 +33,7 @@ type LibraryHealthIssue struct {
 	BookID                   int64
 	Format, Path             string
 	ExpectedSize, ActualSize int64
+	CoverSHA                 string
 }
 
 // LibraryHealthMatch describes the metadata that made books worth comparing.
@@ -151,6 +154,7 @@ func addFormatHealthIssues(report *LibraryHealthReport, file libraryScanFile, er
 	issue := LibraryHealthIssue{BookID: file.bookID, Format: file.format, Path: file.path}
 	if err != nil {
 		issue.Kind = healthFileError(err)
+		issue.ExpectedSize = file.recordedSize
 		report.Issues = append(report.Issues, issue)
 		return
 	}
@@ -175,23 +179,7 @@ func addBookHealthIssues(report *LibraryHealthReport, root *os.Root, book librar
 	}
 
 	issue := LibraryHealthIssue{BookID: book.id, Path: libraryScanPath(book.path, "cover", "jpg")}
-	if !book.hasCover {
-		issue.Kind = LibraryHealthMissingCover
-	} else if issue.Path == "" {
-		issue.Kind = LibraryHealthUnsafePath
-	} else {
-		info, err := root.Stat(issue.Path)
-		switch {
-		case errors.Is(err, os.ErrNotExist):
-			issue.Kind = LibraryHealthMissingCover
-		case err != nil:
-			issue.Kind = healthFileError(err)
-		case !info.Mode().IsRegular():
-			issue.Kind = LibraryHealthNonRegular
-		case info.Size() == 0:
-			issue.Kind = LibraryHealthEmpty
-		}
-	}
+	inspectHealthCover(root, book.hasCover, &issue)
 	if issue.Kind != "" {
 		report.Issues = append(report.Issues, issue)
 	}

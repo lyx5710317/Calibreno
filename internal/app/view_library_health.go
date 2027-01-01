@@ -28,11 +28,17 @@ func (a *App) libraryHealthDialog(c *ui.Context) {
 		return
 	}
 	h := &a.health
+	if h.repair != nil && h.repair.confirm {
+		a.confirmHealthRepair(c, h.repair)
+		return
+	}
 	widgets.TallDialogFrame(c, &a.healthOpen, 700, 570, func() {
 		ui.Icon(c, icons.CheckCircle).FontSize(18).TextColor(pal().Icon)
 		ui.Text(c, locales.LibraryHealthTitle()).Grow(1).FontSize(16).FontWeight(600)
 	}, func() {
 		switch {
+		case h.repairing:
+			a.libraryHealthMessage(c, a.busy, false)
 		case h.scan != nil:
 			a.libraryHealthProgress(c)
 		case h.err != nil:
@@ -45,6 +51,9 @@ func (a *App) libraryHealthDialog(c *ui.Context) {
 			a.libraryHealthReport(c, h.report, h.version != a.version)
 		}
 	}, func() {
+		if h.repairing {
+			return
+		}
 		if ids := a.healthRepairIDs(); len(ids) > 0 && (a.healthFilter == healthAll || a.healthFilter == healthMetadata) {
 			widgets.Button(c, widgets.Secondary, icons.Pencil, locales.LibraryRepair()).Disabled(!a.canOrganize()).OnClick(func() { a.organizeBooks(ids) })
 		}
@@ -128,12 +137,13 @@ func (a *App) libraryHealthReport(c *ui.Context, report *calibre.LibraryHealthRe
 			widgets.Overline(c, item.label).Padding(theme.Space12, theme.Space8, theme.Space4, theme.Space8)
 			return
 		}
-		a.libraryHealthBookRow(c, item.id, item.label, item.extra, stale)
+		a.libraryHealthBookRow(c, item, stale)
 	}).Grow(1).MinHeight(0).Padding(0, theme.Space24, theme.Space12, theme.Space24).
 		Gap(theme.Space4).AlignItems(ui.Stretch)
 }
 
-func (a *App) libraryHealthBookRow(c *ui.Context, id int64, label, extra string, stale bool) {
+func (a *App) libraryHealthBookRow(c *ui.Context, item healthRow, stale bool) {
+	id, label, extra := item.id, item.label, item.extra
 	name := fmt.Sprintf("#%d", id)
 	book := a.byID[id]
 	if book != nil {
@@ -149,6 +159,12 @@ func (a *App) libraryHealthBookRow(c *ui.Context, id int64, label, extra string,
 				ui.Text(c, extra).FontSize(11).TextColor(pal().TextTertiary).SingleLine().Tooltip(extra)
 			}
 		})
+		if item.issue != nil {
+			issue := *item.issue
+			if title := healthRepairTitle(issue); title != "" {
+				widgets.ButtonSized(c, widgets.Secondary, nil, title, theme.ControlS).Disabled(stale || book == nil || !a.canOrganize()).OnClick(func() { a.chooseHealthRepair(issue) })
+			}
+		}
 		if widgets.IconButton(c, icons.Library, locales.LibraryHealthLocate(), false).Disabled(book == nil || stale).Clicked() {
 			a.healthOpen = false
 			a.showInLibrary(id)
@@ -189,6 +205,10 @@ func healthIssueLabel(kind calibre.LibraryHealthKind) string {
 		return locales.LibraryHealthUnsafePath()
 	case calibre.LibraryHealthChanged:
 		return locales.LibraryHealthChanged()
+	case calibre.LibraryHealthInvalidCover:
+		return locales.HealthInvalidCover()
+	case calibre.LibraryHealthUnregisteredCover:
+		return locales.HealthUnregisteredCover()
 	case calibre.LibraryHealthMissingCover:
 		return locales.LibraryHealthMissingCover()
 	case calibre.LibraryHealthMissingAuthor:
@@ -201,6 +221,7 @@ func healthIssueLabel(kind calibre.LibraryHealthKind) string {
 }
 
 type healthRow struct {
+	issue        *calibre.LibraryHealthIssue
 	id           int64
 	label, extra string
 	header       bool
@@ -221,7 +242,8 @@ func (a *App) healthRowsFor(report *calibre.LibraryHealthReport) []healthRow {
 	var rows []healthRow
 	switch a.healthFilter {
 	case healthAll, healthFiles, healthMetadata:
-		for _, issue := range report.Issues {
+		for i := range report.Issues {
+			issue := &report.Issues[i]
 			metadata := healthMetadataIssue(issue.Kind)
 			if a.healthFilter == healthFiles && metadata || a.healthFilter == healthMetadata && !metadata {
 				continue
@@ -240,7 +262,7 @@ func (a *App) healthRowsFor(report *calibre.LibraryHealthReport) []healthRow {
 			if issue.Format != "" {
 				label += " · " + issue.Format
 			}
-			rows = append(rows, healthRow{id: issue.BookID, label: label, extra: info})
+			rows = append(rows, healthRow{id: issue.BookID, label: label, extra: info, issue: issue})
 		}
 	}
 	if a.healthFilter == healthAll || a.healthFilter == healthExact {

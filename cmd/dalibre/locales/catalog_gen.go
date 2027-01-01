@@ -599,6 +599,166 @@ func (msgs Messages) BinCombineBusy() string {
 	return Catalog.Format(msgs.locale, "binCombineBusy", nil)
 }
 
+// HealthRelink says "Relink file"
+// in the language the app shows.
+func HealthRelink() string { return In(i18n.Locale()).HealthRelink() }
+
+// HealthRelink says "Relink file"
+// in the language of msgs.
+func (msgs Messages) HealthRelink() string {
+	return Catalog.Format(msgs.locale, "healthRelink", nil)
+}
+
+// HealthRelinkHint says "Copy the file to the original library location and keep the source. Verify the title and edition."
+// in the language the app shows.
+func HealthRelinkHint() string { return In(i18n.Locale()).HealthRelinkHint() }
+
+// HealthRelinkHint says "Copy the file to the original library location and keep the source. Verify the title and edition."
+// in the language of msgs.
+func (msgs Messages) HealthRelinkHint() string {
+	return Catalog.Format(msgs.locale, "healthRelinkHint", nil)
+}
+
+// HealthSizeWarning says "The selected file differs in size. Check its edition."
+// in the language the app shows.
+func HealthSizeWarning() string { return In(i18n.Locale()).HealthSizeWarning() }
+
+// HealthSizeWarning says "The selected file differs in size. Check its edition."
+// in the language of msgs.
+func (msgs Messages) HealthSizeWarning() string {
+	return Catalog.Format(msgs.locale, "healthSizeWarning", nil)
+}
+
+// HealthInvalidFile says "Choose a nonempty file of the correct format or a readable image."
+// in the language the app shows.
+func HealthInvalidFile() string { return In(i18n.Locale()).HealthInvalidFile() }
+
+// HealthInvalidFile says "Choose a nonempty file of the correct format or a readable image."
+// in the language of msgs.
+func (msgs Messages) HealthInvalidFile() string {
+	return Catalog.Format(msgs.locale, "healthInvalidFile", nil)
+}
+
+// HealthInvalidCover says "Damaged or unsupported cover"
+// in the language the app shows.
+func HealthInvalidCover() string { return In(i18n.Locale()).HealthInvalidCover() }
+
+// HealthInvalidCover says "Damaged or unsupported cover"
+// in the language of msgs.
+func (msgs Messages) HealthInvalidCover() string {
+	return Catalog.Format(msgs.locale, "healthInvalidCover", nil)
+}
+
+// HealthUnregisteredCover says "Unregistered cover"
+// in the language the app shows.
+func HealthUnregisteredCover() string { return In(i18n.Locale()).HealthUnregisteredCover() }
+
+// HealthUnregisteredCover says "Unregistered cover"
+// in the language of msgs.
+func (msgs Messages) HealthUnregisteredCover() string {
+	return Catalog.Format(msgs.locale, "healthUnregisteredCover", nil)
+}
+
+// HealthRegisterCover says "Use existing cover"
+// in the language the app shows.
+func HealthRegisterCover() string { return In(i18n.Locale()).HealthRegisterCover() }
+
+// HealthRegisterCover says "Use existing cover"
+// in the language of msgs.
+func (msgs Messages) HealthRegisterCover() string {
+	return Catalog.Format(msgs.locale, "healthRegisterCover", nil)
+}
+
+// HealthRegisterHint says "Show the readable cover already in the book folder."
+// in the language the app shows.
+func HealthRegisterHint() string { return In(i18n.Locale()).HealthRegisterHint() }
+
+// HealthRegisterHint says "Show the readable cover already in the book folder."
+// in the language of msgs.
+func (msgs Messages) HealthRegisterHint() string {
+	return Catalog.Format(msgs.locale, "healthRegisterHint", nil)
+}
+
+// HealthReplaceCover says "Repair cover"
+// in the language the app shows.
+func HealthReplaceCover() string { return In(i18n.Locale()).HealthReplaceCover() }
+
+// HealthReplaceCover says "Repair cover"
+// in the language of msgs.
+func (msgs Messages) HealthReplaceCover() string {
+	return Catalog.Format(msgs.locale, "healthReplaceCover", nil)
+}
+
+// HealthReplaceHint says "Use this image. Existing covers are backed up in Task history → Imports & edits."
+// in the language the app shows.
+func HealthReplaceHint() string { return In(i18n.Locale()).HealthReplaceHint() }
+
+// HealthReplaceHint says "Use this image. Existing covers are backed up in Task history → Imports & edits."
+// in the language of msgs.
+func (msgs Messages) HealthReplaceHint() string {
+	return Catalog.Format(msgs.locale, "healthReplaceHint", nil)
+}
+
+// HealthRepairDone says "Repair complete. Checking the library again."
+// in the language the app shows.
+func HealthRepairDone() string { return In(i18n.Locale()).HealthRepairDone() }
+
+// HealthRepairDone says "Repair complete. Checking the library again."
+// in the language of msgs.
+func (msgs Messages) HealthRepairDone() string {
+	return Catalog.Format(msgs.locale, "healthRepairDone", nil)
+}
+
+// BinChooseSource says "Choose a source"
+// in the language the app shows.
+func BinChooseSource() string { return In(i18n.Locale()).BinChooseSource() }
+
+// BinChooseSource says "Choose a source"
+// in the language of msgs.
+func (msgs Messages) BinChooseSource() string {
+	return Catalog.Format(msgs.locale, "binChooseSource", nil)
+}
+
+// OrganizePause says "Pause"
+// in the language the app shows.
+func OrganizePause() string { return In(i18n.Locale()).OrganizePause() }
+
+// OrganizePause says "Pause"
+// in the language of msgs.
+func (msgs Messages) OrganizePause() string {
+	return Catalog.Format(msgs.locale, "organizePause", nil)
+}
+
+// OrganizePausing says "Pausing…"
+// in the language the app shows.
+func OrganizePausing() string { return In(i18n.Locale()).OrganizePausing() }
+
+// OrganizePausing says "Pausing…"
+// in the language of msgs.
+func (msgs Messages) OrganizePausing() string {
+	return Catalog.Format(msgs.locale, "organizePausing", nil)
+}
+
+// OrganizeResume says "Resume"
+// in the language the app shows.
+func OrganizeResume() string { return In(i18n.Locale()).OrganizeResume() }
+
+// OrganizeResume says "Resume"
+// in the language of msgs.
+func (msgs Messages) OrganizeResume() string {
+	return Catalog.Format(msgs.locale, "organizeResume", nil)
+}
+
+// OrganizePaused says "Paused. Completed changes have been saved."
+// in the language the app shows.
+func OrganizePaused() string { return In(i18n.Locale()).OrganizePaused() }
+
+// OrganizePaused says "Paused. Completed changes have been saved."
+// in the language of msgs.
+func (msgs Messages) OrganizePaused() string {
+	return Catalog.Format(msgs.locale, "organizePaused", nil)
+}
+
 // LibraryOrganize says "Organize metadata"
 // in the language the app shows.
 func LibraryOrganize() string { return In(i18n.Locale()).LibraryOrganize() }

@@ -363,6 +363,10 @@ func (w *metadataRecoveryWriter) writeCover(lib *calibre.Library, b *calibre.Boo
 	if err != nil {
 		return false, err
 	}
+	return w.replaceCover(lib, b, before, imageBytes, false)
+}
+
+func (w *metadataRecoveryWriter) replaceCover(lib *calibre.Library, b *calibre.Book, before calibre.RecoveryCoverState, imageBytes []byte, repair bool) (bool, error) {
 	digest, size := coverBytesFingerprint(imageBytes)
 	if digest == before.SHA && size == before.Size {
 		return false, nil
@@ -374,7 +378,11 @@ func (w *metadataRecoveryWriter) writeCover(lib *calibre.Library, b *calibre.Boo
 	if err != nil {
 		return false, err
 	}
-	if err := lib.UpdateRecoveryCover(b, before, imageBytes); err != nil {
+	update := lib.UpdateRecoveryCover
+	if repair {
+		update = lib.RestoreRecoveryCover
+	}
+	if err := update(b, before, imageBytes); err != nil {
 		return false, err
 	}
 	fresh, err := lib.BookByUUID(entry.Book.UUID)

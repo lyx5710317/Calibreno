@@ -290,11 +290,15 @@ func (a *App) queryBatchMetadata(ids []string, source *plugin.Plugin, retry bool
 		return
 	}
 	a.batch.source = source.Manifest.ID
-	a.busyTotal = len(ids)
+	p := a.startBatchProgress(len(ids))
 	a.run(func() {
+		defer close(p.done)
 		items := indexBatchItems(original)
 		results := make(map[string]*batchLookup, len(ids))
 		for idx, id := range ids {
+			if p.checkpoint(a, idx, nil) != nil {
+				return
+			}
 			item := items[id]
 			if item == nil {
 				continue
@@ -316,7 +320,7 @@ func (a *App) queryBatchMetadata(ids []string, source *plugin.Plugin, retry bool
 						q.Authors = slices.Clone(m.Authors)
 					}
 				}
-				ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+				ctx, cancel := context.WithTimeout(p.ctx, fetchTimeout)
 				r.candidates, r.err = source.Identify(ctx, q)
 				cancel()
 				if r.err == nil && len(r.candidates) == 1 {
@@ -331,8 +335,6 @@ func (a *App) queryBatchMetadata(ids []string, source *plugin.Plugin, retry bool
 					}
 				}
 			}
-			done := idx + 1
-			a.post(func() { a.busyDone = done })
 		}
 		a.post(func() {
 			a.endBatchWork()
@@ -392,11 +394,16 @@ func (a *App) previewBatchCommon() {
 	}
 	tags := appendUniqueTags(nil, strings.FieldsFunc(a.batch.tags, func(r rune) bool { return r == ',' || r == '，' || r == '、' }))
 	values := map[string]string{"language": calibre.LanguageCode(a.batch.language), "publisher": strings.TrimSpace(a.batch.publisher), "tags": strings.Join(tags, "\x00")}
+	p := a.startBatchProgress(len(ids))
 	a.run(func() {
+		defer close(p.done)
 		var preview []batchMetadataEdit
 		items := indexBatchItems(b)
 		var failed int
-		for _, id := range ids {
+		for idx, id := range ids {
+			if p.checkpoint(a, idx, nil) != nil {
+				return
+			}
 			item := items[id]
 			book, m, err := readBatchBook(lib, item)
 			if err != nil {
@@ -448,10 +455,12 @@ func (a *App) applyBatchMetadata() {
 		return
 	}
 	edits := slices.Clone(a.batch.preview)
+	p := a.startBatchProgress(len(edits))
 	writer := &metadataRecoveryWriter{store: a.batchStore, batch: original.ID, group: uuid.NewString()}
 	a.run(func() {
+		defer close(p.done)
 		b, err := a.batchStore.Load(original.Library, original.ID)
-		var failed, conflicts int
+		var failed, conflicts, done int
 		var remaining []batchMetadataEdit
 		if err == nil {
 			items := indexBatchItems(b)
@@ -463,6 +472,8 @@ func (a *App) applyBatchMetadata() {
 			if len(b.Items) > 0 && b.Items[0].Existing && !slices.ContainsFunc(edits, func(e batchMetadataEdit) bool { return e.source != nil }) {
 				chunkSize = 50
 			}
+			save := func() error { return a.batchStore.Save(b) }
+		chunks:
 			for chunk := range slices.Chunk(edits, chunkSize) {
 				pending := prepareMetadataIntents(chunk, items)
 				if pending {
@@ -471,6 +482,10 @@ func (a *App) applyBatchMetadata() {
 					}
 				}
 				for _, edit := range chunk {
+					if err = p.checkpoint(a, done, save); err != nil {
+						break chunks
+					}
+					done++
 					item := items[edit.item]
 					if item == nil {
 						continue

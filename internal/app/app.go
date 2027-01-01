@@ -453,7 +453,7 @@ func (a *App) openLibrary(root string) {
 	if root == "" {
 		return
 	}
-	if a.bin.writing || a.batch.work || len(a.imports) > 0 {
+	if a.bin.writing || a.batch.work || a.health.repairing || len(a.imports) > 0 {
 		a.toast("%s", locales.BatchSwitchBusy())
 		return
 	}

@@ -14,6 +14,8 @@ type libraryHealthScan struct {
 }
 
 type libraryHealthState struct {
+	repair       *healthRepairPlan
+	repairing    bool
 	repairReport *calibre.LibraryHealthReport
 	repairIDs    []int64
 	cached       healthRows
@@ -27,7 +29,7 @@ type libraryHealthState struct {
 }
 
 func (a *App) runLibraryHealthScan() {
-	if a.lib == nil || a.loading || a.health.scan != nil || a.duplicateScan != nil {
+	if a.lib == nil || a.loading || a.health.repairing || a.health.scan != nil || a.duplicateScan != nil {
 		return
 	}
 	root, version, generation := a.lib.Root, a.version, a.loadGen

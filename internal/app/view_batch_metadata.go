@@ -300,7 +300,7 @@ func (a *App) batchPreviewActions(c *ui.Context) {
 			b.mode = batchOverview
 		}
 		ui.Spacer(c)
-		if b.work {
+		if b.work && (b.progress == nil || !b.progress.paused) {
 			ui.Spinner(c).Size(14, 14).Label(a.busy)
 		} else {
 			ui.Text(c, locales.BatchSelectedFields(count)).FontSize(13).TextColor(pal().TextSecondary)

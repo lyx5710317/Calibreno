@@ -131,3 +131,42 @@ func TestMergeDuplicateFormatsExistingFileAbortsWholeGroup(t *testing.T) {
 		t.Fatal("partial merge", b, err)
 	}
 }
+
+func TestDuplicateFormatChoicePerFormat(t *testing.T) {
+	l, r := duplicateFixture(t)
+	a, b := r.BookIDs[1], r.BookIDs[2]
+	mustTrash(t, l.AddFormat(b, writeTemp(t, "third.pdf", "third book PDF")))
+	mustTrash(t, l.AddFormat(a, writeTemp(t, "second.mobi", "second book MOBI")))
+	for _, id := range []int64{a, b} {
+		book, err := l.Book(id)
+		mustTrash(t, err)
+		r.Books[id] = book
+	}
+	sources := r.FormatSources()
+	if _, conflicts := ResolveDuplicateFormats(sources, nil); !slices.Equal(conflicts, []string{"MOBI", "PDF"}) {
+		t.Fatal(conflicts)
+	}
+	for _, choices := range []map[string]int64{{"PDF": b}, {"MOBI": a, "PDF": r.Keep}, {"MOBI": a, "PDF": b, "EPUB": b}} {
+		if err := l.MergeDuplicateFormatsFrom(r, choices); !errors.Is(err, ErrBookChanged) {
+			t.Fatal("invalid source accepted", err)
+		}
+	}
+	mustTrash(t, l.MergeDuplicateFormatsFrom(r, map[string]int64{"MOBI": a, "PDF": b}))
+	book, err := l.Book(r.Keep)
+	mustTrash(t, err)
+	d, err := l.Details(book)
+	mustTrash(t, err)
+	expected := map[string]string{"PDF": "third book PDF", "MOBI": "second book MOBI"}
+	for _, file := range d.Files {
+		if want, ok := expected[file.Format]; ok {
+			data, err := os.ReadFile(file.Path)
+			if err != nil || string(data) != want {
+				t.Fatal(file.Format, err)
+			}
+			delete(expected, file.Format)
+		}
+	}
+	if len(expected) != 0 {
+		t.Fatal(expected)
+	}
+}

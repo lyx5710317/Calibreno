@@ -20,6 +20,14 @@ func (a *App) batchToolbar(c *ui.Context) {
 	ui.Row(c).Height(theme.ToolbarHeight).Padding(0, theme.Space24+c.TitleBar().Right, 0, theme.Space32).
 		Gap(theme.Space8).AlignItems(ui.Center).DragWindow().BorderWidth(0, 0, 1, 0).BorderColor(pal().BorderSubtle).Children(func() {
 		ui.Text(c, locales.BatchInbox()).FontSize(22).FontWeight(600).Grow(1).SingleLine()
+		if b.progress != nil {
+			if b.progress.paused {
+				ui.Text(c, locales.OrganizePaused()).FontSize(12).TextColor(pal().TextSecondary).SingleLine()
+			}
+			ui.Text(c, fmt.Sprintf("%d / %d", a.busyDone, a.busyTotal)).FontSize(13).TextColor(pal().TextSecondary)
+			a.batchProgressButton(c)
+			return
+		}
 		if b.active != nil && b.mode != batchOverview {
 			if widgets.Button(c, widgets.Secondary, nil, locales.BatchBack()).Disabled(b.work).Clicked() {
 				if b.active.RecordOnly {
@@ -52,7 +60,7 @@ func (a *App) batchContent(c *ui.Context) {
 		return
 	}
 	ui.Scroll(c.Key(b.mode)).Grow(1).Padding(theme.Space24, theme.Space32).Gap(theme.Space16).AlignItems(ui.Stretch).Children(func() {
-		if b.work || b.loading {
+		if (b.work || b.loading) && b.progress == nil {
 			label := a.busy
 			if label == "" {
 				label = locales.CommonLoading()

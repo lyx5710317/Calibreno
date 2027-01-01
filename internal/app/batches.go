@@ -23,6 +23,7 @@ const (
 )
 
 type batchView struct {
+	progress                                       *batchProgress
 	listPage, previewPage, summaryPage, resultPage int
 	active                                         *batch.Batch
 	history                                        []batch.Summary
@@ -67,6 +68,10 @@ func (a *App) beginBatchWork(label string) bool {
 }
 
 func (a *App) endBatchWork() {
+	if p := a.batch.progress; p != nil {
+		p.cancel()
+		a.batch.progress = nil
+	}
 	a.batch.work = false
 	a.busy, a.busyDone, a.busyTotal = "", 0, 0
 }
@@ -112,6 +117,9 @@ func (a *App) openBatches() {
 		return
 	}
 	a.page = pageBatch
+	if a.batch.progress != nil {
+		return
+	}
 	a.batch.mode = batchOverview
 	a.closeResults()
 	if a.batch.active != nil && a.batch.active.RecordOnly {

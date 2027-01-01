@@ -10,42 +10,54 @@ import (
 )
 
 // DuplicateFormat identifies a missing format with exactly one selected
-// source. Multiple donors must be disambiguated by deselecting rows.
+// source. Conflicting formats require an explicit choice per format.
 type DuplicateFormat struct {
 	Source int64
 	Format string
 }
 
-func (r DuplicateReview) MissingFormats() (copies []DuplicateFormat, conflicts []string) {
+// FormatSources limits choices to the checked donors in this review.
+func (r DuplicateReview) FormatSources() map[string][]int64 {
 	keep := r.Books[r.Keep]
 	if keep == nil || !slices.Contains(r.BookIDs, r.Keep) || !slices.Contains(keep.Formats, r.Format) {
-		return
+		return nil
 	}
-	donors := map[string]int64{}
+	donors := map[string][]int64{}
 	for _, id := range r.BookIDs {
 		if id == r.Keep {
 			continue
 		}
 		b := r.Books[id]
 		if b == nil || b.ID != id || !slices.Contains(b.Formats, r.Format) {
-			return nil, nil
+			return nil
 		}
 		for _, f := range b.Formats {
 			if !scanFileComponent(f) || strings.Contains(f, ".") || strings.HasPrefix(f, "ORIGINAL_") || f != strings.ToUpper(f) || slices.Contains(keep.Formats, f) {
 				continue
 			}
-			if _, ok := donors[f]; ok {
-				donors[f] = 0
-			} else {
-				donors[f] = id
-			}
+			donors[f] = append(donors[f], id)
 		}
 	}
-	for f, id := range donors {
-		if id == 0 {
+	return donors
+}
+
+// ResolveDuplicateFormats never silently substitutes a different donor for
+// an explicit choice, even if only one candidate remains.
+func ResolveDuplicateFormats(donors map[string][]int64, choices map[string]int64) (copies []DuplicateFormat, conflicts []string) {
+	for f, ids := range donors {
+		id, chosen := choices[f]
+		if !chosen && len(ids) == 1 {
+			id = ids[0]
+		}
+		if id == 0 || !slices.Contains(ids, id) {
 			conflicts = append(conflicts, f)
-		} else {
-			copies = append(copies, DuplicateFormat{id, f})
+			continue
+		}
+		copies = append(copies, DuplicateFormat{id, f})
+	}
+	for f := range choices {
+		if _, ok := donors[f]; !ok {
+			conflicts = append(conflicts, f)
 		}
 	}
 	slices.Sort(conflicts)
@@ -53,10 +65,18 @@ func (r DuplicateReview) MissingFormats() (copies []DuplicateFormat, conflicts [
 	return
 }
 
+func (r DuplicateReview) MissingFormats() ([]DuplicateFormat, []string) {
+	return ResolveDuplicateFormats(r.FormatSources(), nil)
+}
+
 // MergeDuplicateFormats only adds files. TrashDuplicates remains a separate
 // operation requiring a new review. Never replace the target's metadata.
 func (l *Library) MergeDuplicateFormats(r DuplicateReview) error {
-	copies, conflicts := r.MissingFormats()
+	return l.MergeDuplicateFormatsFrom(r, nil)
+}
+
+func (l *Library) MergeDuplicateFormatsFrom(r DuplicateReview, choices map[string]int64) error {
+	copies, conflicts := ResolveDuplicateFormats(r.FormatSources(), choices)
 	if len(copies) == 0 || len(conflicts) != 0 {
 		return ErrBookChanged
 	}

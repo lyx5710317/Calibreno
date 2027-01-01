@@ -250,6 +250,13 @@ func (a *App) discardBatchRecovery(id string) {
 }
 
 func (a *App) ShutdownBatchRecovery() {
+	if p := a.batch.progress; p != nil {
+		p.cancel()
+		select {
+		case <-p.done:
+		case <-time.After(5 * time.Second):
+		}
+	}
 	view := &a.batchRecovery
 	if view.cancel == nil || view.done == nil {
 		return

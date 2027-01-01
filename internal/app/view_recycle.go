@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -24,6 +25,8 @@ type recycleState struct {
 }
 
 type duplicateDialog struct {
+	page           int
+	sources        map[string]int64
 	combine        bool
 	open, confirm  bool
 	version, group int
@@ -255,7 +258,7 @@ func (a *App) applyDuplicateReview() {
 	a.run(func() {
 		var err error
 		if s.combine {
-			err = lib.MergeDuplicateFormats(review)
+			err = lib.MergeDuplicateFormatsFrom(review, s.sources)
 		} else {
 			err = lib.TrashDuplicates(review)
 		}
@@ -294,11 +297,12 @@ func (a *App) duplicateReviewDialog(c *ui.Context) {
 	r := &s.review
 	keep := r.Books[r.Keep]
 	selection := s.selection()
-	copies, conflicts := selection.MissingFormats()
+	sources := selection.FormatSources()
+	copies, conflicts := calibre.ResolveDuplicateFormats(sources, s.sources)
 	if s.confirm && s.combine {
 		labels := []string{locales.BinCombineBody()}
 		for _, f := range copies {
-			labels = append(labels, f.Format+" ← "+r.Books[f.Source].Title)
+			labels = append(labels, fmt.Sprintf("%s ← #%d · %s", f.Format, f.Source, r.Books[f.Source].Title))
 		}
 		if ui.AlertDialog(c, &s.confirm, locales.BinKeepLabel()+" · "+keep.Title, strings.Join(labels, "\n"), locales.CommonCancel(), locales.BinCombine()) == 1 {
 			s.confirm = true
@@ -340,13 +344,50 @@ func (a *App) duplicateReviewDialog(c *ui.Context) {
 				ui.Text(c, locales.BinCombineConflict()+" · "+strings.Join(conflicts, ", ")).FontSize(12).TextColor(pal().Warning.FG)
 			}
 
-			for i, id := range r.BookIDs {
+			var ambiguous []string
+			for f, ids := range sources {
+				if len(ids) > 1 {
+					ambiguous = append(ambiguous, f)
+				}
+			}
+			slices.Sort(ambiguous)
+			for _, f := range ambiguous {
+				labels := make([]string, 1, len(sources[f])+1)
+				labels[0] = locales.BinChooseSource()
+				current := labels[0]
+				for _, id := range sources[f] {
+					label := fmt.Sprintf("#%d · %s", id, r.Books[id].Title)
+					labels = append(labels, label)
+					if s.sources[f] == id {
+						current = label
+					}
+				}
+				ui.Row(c.Key(f)).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, f).Width(74).FontSize(13).FontWeight(500)
+					if ui.Select(c, &current, labels).Grow(1).MinWidth(0).Label(locales.BinChooseSource() + " · " + f).Changed() {
+						i := slices.Index(labels, current)
+						if i <= 0 {
+							delete(s.sources, f)
+						} else {
+							if s.sources == nil {
+								s.sources = map[string]int64{}
+							}
+							s.sources[f] = sources[f][i-1]
+						}
+					}
+				})
+			}
+			lo, hi := batchPageRange(c, &s.page, len(r.BookIDs), false)
+			for i := lo; i < hi; i++ {
+				id := r.BookIDs[i]
 				b := r.Books[id]
 				ui.Row(c.Key(id)).Gap(theme.Space12).Padding(theme.Space12).AlignItems(ui.Center).Border(1, pal().BorderSubtle).Radius(theme.RadiusMD).Children(func() {
 					if id == r.Keep {
 						ui.Box(c).Width(18)
 					} else {
-						ui.Checkbox(c, &s.selected[i], "").Label(locales.BinMove() + " · " + b.Title)
+						if ui.Checkbox(c, &s.selected[i], "").Label(b.Title).Changed() {
+							s.sources = nil
+						}
 					}
 					a.coverView(c, b, 28, 40, true)
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space4).Children(func() {
@@ -365,6 +406,7 @@ func (a *App) duplicateReviewDialog(c *ui.Context) {
 						ui.Text(c, locales.BinKept()).TextColor(pal().Success.FG).FontWeight(600)
 					} else if widgets.Button(c, widgets.Secondary, nil, locales.BinKeep()).Clicked() {
 						r.Keep = id
+						s.sources = nil
 					}
 				})
 			}

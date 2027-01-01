@@ -499,6 +499,9 @@ func (a *App) sidebarFooter(c *ui.Context) {
 		widgets.Hairline(c)
 		if a.busy != "" {
 			ui.Row(c).Padding(theme.Space4, theme.Space4, theme.Space4, theme.Space8).Gap(theme.Space10).AlignItems(ui.Center).Children(func() {
+				if a.page != pageBatch && a.batch.progress != nil {
+					defer a.batchProgressButton(c)
+				}
 				stop := a.act.cancel
 				if stop == nil {
 					stop = a.busyStop
@@ -511,11 +514,17 @@ func (a *App) sidebarFooter(c *ui.Context) {
 						}
 					}()
 				}
-				ui.Spinner(c).Size(16, 16).Label(a.busy)
+				paused := a.batch.progress != nil && a.batch.progress.paused
+				if !paused {
+					ui.Spinner(c).Size(16, 16).Label(a.busy)
+				}
 				ui.Column(c).Grow(1).Gap(theme.Space6).AlignItems(ui.Stretch).Children(func() {
 					label := locales.MainBusyEllipsis(a.busy)
 					if a.busyTotal > 0 {
 						label = locales.MainBusyProgress(a.busy, a.busyDone, a.busyTotal)
+					}
+					if paused {
+						label = locales.OrganizePaused()
 					}
 					ui.Text(c, label).FontSize(12).FontWeight(500).SingleLine()
 					v := -1.0
