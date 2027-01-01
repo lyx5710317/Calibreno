@@ -22,6 +22,7 @@ import (
 
 type pendingQuestion struct {
 	request    *readingai.Prepared
+	document   documentTag
 	started    time.Time
 	connection settings.ReadingService
 	session    readingstate.Key
@@ -312,7 +313,11 @@ func (r *bookReader) prepareQuestion() {
 			c = c.WithEffort(r.a.settings.ReadingEffort)
 			switch {
 			case material.Scope == readingai.Document:
-				request, err = r.history.document.Prepare(question, t.thread.history(nil, material, readingai.TemplateAccess{}), r.a.settings.ReadingEffort)
+				var prior []readingai.Exchange
+				if !t.independentBookPrompt() {
+					prior = t.thread.history(nil, material, readingai.TemplateAccess{})
+				}
+				request, err = r.history.document.Prepare(question, prior, r.a.settings.ReadingEffort)
 			case material.Scope == readingai.Chat:
 				request, err = c.PrepareChat(question, t.thread.history(nil, material, readingai.TemplateAccess{}))
 			case material.Scope.IsSearch():
@@ -356,8 +361,19 @@ func (r *bookReader) prepareQuestion() {
 		t.message, t.bad = assistantError(err), true
 		return
 	}
+	if t.isQuickPrompt("reviewLast") {
+		if !t.canReviewBookAnswer() {
+			t.message, t.bad = locales.ReadingBookReviewLimit(), true
+			return
+		}
+		request, err = request.ReviewLast(t.lastTurn().Exchange)
+		if err != nil {
+			t.message, t.bad = locales.ReadingBookReviewLimit(), true
+			return
+		}
+	}
 	var shortened bool
-	if !t.inBook && t.canFollowUp() && !t.freshSummary {
+	if t.canFollowUp() && !t.freshSummary {
 		if t.isQuickPrompt("shorter") {
 			h := request.Preview().History
 			if len(h) == 0 || h[len(h)-1] != t.lastTurn().Exchange {
@@ -365,7 +381,7 @@ func (r *bookReader) prepareQuestion() {
 				return
 			}
 			request, shortened = request.ShortenLast()
-		} else if !material.Scope.IsSearch() && material.Scope != readingai.Digest {
+		} else if !t.inBook && !material.Scope.IsSearch() && material.Scope != readingai.Digest {
 			request, _ = request.FocusFollowUp()
 		}
 	}
@@ -374,6 +390,12 @@ func (r *bookReader) prepareQuestion() {
 		request: request, connection: conf, session: t.bound, material: material, access: t.access, edited: edited, boundary: t.lookup.hits.Boundary,
 	}
 	t.pending.origins = origins
+	if material.Scope == readingai.Document && t.isQuickPrompt(t.quickID) {
+		switch t.quickID {
+		case "book", "people", "roles", "report", "timeline":
+			t.pending.document.Preset = t.quickID
+		}
+	}
 	if !t.inBook && question != t.question {
 		t.pending.template = t.question
 	}
@@ -399,6 +421,15 @@ func (r *bookReader) sendQuestion() {
 	if p.material.Scope == readingai.Document && (!t.inBook || !r.bookAvailable()) {
 		t.pending = nil
 		t.message, t.bad = locales.ReadingBookExpired(), true
+		return
+	}
+	if p.material.Scope == readingai.Document && t.chapterDraft() {
+		if !r.currentChapterPreset() {
+			t.pending = nil
+			t.bad, t.message = true, locales.ReadingReviewExpired()
+			return
+		}
+		r.sendBookChapter(p)
 		return
 	}
 	if len(p.ranges) > 0 || p.material.Scope == readingai.ReadSoFar {

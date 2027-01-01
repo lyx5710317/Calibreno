@@ -450,3 +450,19 @@ func TestReadingNotePopupActions(t *testing.T) {
 		t.Fatal("clearing lost text")
 	}
 }
+
+func TestReadingNoteMarkerOpensRelatedAnswers(t *testing.T) {
+	r, _ := assistantFixture(t, func(http.ResponseWriter, *http.Request) { t.Fatal("offline") })
+	r.closeTools()
+	const span = "epubcfi(/6/4!/4,/2:1,/2:10)"
+	r.notes.indexRows([]readingstate.NoteIndex{{Locator: span, FromAI: true}}, nil)
+	r.noteEvent(span, false)
+	if r.tools.panel == sectionNotes {
+		t.Fatal("no renderer mark for this answer")
+	}
+	r.notes.indexRows([]readingstate.NoteIndex{{Locator: span, FromAI: true}, {Locator: span, Marks: []string{span}}}, nil)
+	r.noteEvent(span, false)
+	if r.tools.panel != sectionNotes || r.notes.opened != nil || len(r.notes.matches()) != 2 || r.notes.filter != span {
+		t.Fatal("expected list for shared passage")
+	}
+}

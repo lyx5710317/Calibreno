@@ -1,9 +1,9 @@
 import { makeBook } from './foliate/view.js'
 import { Overlayer } from './foliate/overlayer.js'
-import { restrictBookContent } from './book-content.js'
+import { cleanDocument, restrictBookContent } from './book-content.js'
 import { bookSource } from './reader-file.js'
 import { canScrollInside, createWheelPager } from './reader-wheel.js'
-import { findEvidence, rangesRead, withinReadBoundary } from './reader-search.js'
+import { findBookQuotes, findEvidence, quoteRange, rangesRead, withinReadBoundary } from './reader-search.js'
 import { passage, selectionSnapshot, visiblePage } from './reader-passage.js'
 
 const view = document.createElement('foliate-view')
@@ -55,6 +55,7 @@ function markNotice(text) {
 let noteEvent
 let noteSerial = 0
 let searchID
+let quoteScan
 
 async function request(path, options) {
     const response = await fetch(path, options)
@@ -491,6 +492,7 @@ function checkpoint() {
 }
 
 function finish() {
+    quoteScan?.cancel()
     finishing ??= navigation.catch(() => {}).then(flushPosition)
         .catch(err => console.warn('Could not save reading position', err)).then(() => snapshot(false))
     return finishing
@@ -498,7 +500,7 @@ function finish() {
 
 // Foliate may relocate to a chapter before resolving its text anchor.
 // Only commit the new reading position after the mounted document agrees.
-async function moveToLocation(locator, fraction, resume = false) {
+async function moveToLocation(locator, fraction, resume = false, validate) {
     const approximate = Number.isFinite(fraction) && fraction >= 0 && fraction <= 1
     const target = approximate ? null : view.resolveCFI(locator)
     if (!approximate && !view.book.sections[target?.index]) throw Error('Missing section')
@@ -515,6 +517,7 @@ async function moveToLocation(locator, fraction, resume = false) {
             if (!view.isFixedLayout) {
                 content = view.renderer.getContents().find(x => x.index === target.index)
                 if (!content?.doc || !target.anchor(content.doc)?.startContainer) throw Error('Missing text')
+                if (validate && !validate(content.doc, target.index)) throw Error('Quotation changed')
             }
         }
         if (!resume) returnPoint ||= previous?.locator || ''
@@ -532,6 +535,85 @@ async function moveToLocation(locator, fraction, resume = false) {
     } finally {
         reflowing = false
     }
+}
+
+// Keep quotation matching independent from the reader's own search and
+// navigation queues. Even a section load that stalls cannot hold up the UI.
+async function matchQuotes(id, quotes) {
+    if (state !== 'ready' || finishing) return null
+    quoteScan?.cancel()
+    const task = { id }
+    const stop = new Promise(resolve => {
+        task.cancel = () => {
+            if (quoteScan === task) quoteScan = null
+            resolve(null)
+        }
+    })
+    quoteScan = task
+    const cancelled = () => quoteScan !== task || state !== 'ready' || !!finishing
+    const timer = setTimeout(task.cancel, 12000)
+    try {
+        const result = await Promise.race([findBookQuotes(view, quotes, cancelled), stop])
+        return !result || cancelled() ? null : JSON.stringify(result)
+    } finally {
+        clearTimeout(timer)
+        if (quoteScan === task) quoteScan = null
+    }
+}
+
+// A stalled detached load must not hold subsequent page turns indefinitely.
+async function quotationDocument(section) {
+    let timer
+    try {
+        const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(Error('Quotation check timed out')), 5000)
+        })
+        return cleanDocument(await Promise.race([section.createDocument(), timeout]))
+    } finally {
+        clearTimeout(timer)
+    }
+}
+
+function visitCitation(locator, span, validate) {
+    return navigate(async () => {
+        clearCitation?.()
+        try {
+            let range
+            if (validate) {
+                const index = view.resolveCFI(locator)?.index
+                const section = view.book.sections[index]
+                if (view.isFixedLayout || !section || section.linear === 'no') throw Error('Missing section')
+                const doc = await quotationDocument(section)
+                if (!validate(doc, index) || finishing) throw Error('Quotation moved')
+            }
+            const verifyMounted = validate && ((doc, index) => {
+                range = validate(doc, index)
+                return !!range
+            })
+            const content = await moveToLocation(locator, null, false, verifyMounted)
+            if (!content?.overlayer || !span) return
+            const { doc, overlayer, index } = content
+            // A missing text range must not invalidate an otherwise valid location.
+            try {
+                if (!range) {
+                    const resolved = view.resolveCFI(span)
+                    if (resolved.index !== index) return
+                    range = resolved.anchor(doc)
+                    if (!range || range.collapsed || !doc.body.contains(range.commonAncestorContainer)) return
+                }
+                const id = 'calibreno-citation'
+                overlayer.add(id, range, Overlayer.highlight, { color: annotationColor })
+                const timer = setTimeout(() => clearCitation?.(), 1800)
+                clearCitation = () => {
+                    clearTimeout(timer)
+                    clearCitation = null
+                    overlayer.remove(id)
+                }
+            } catch { /* Older citations may not have a complete range. */ }
+        } catch {
+            citationError++
+        }
+    })
 }
 
 async function restore(saved) {
@@ -631,31 +713,11 @@ globalThis.calibrenoReader = Object.freeze({
         pendingSelection = null
         return JSON.stringify(value)
     },
-    visitCitation: (locator, span) => navigate(async () => {
-        clearCitation?.()
-        try {
-            const content = await moveToLocation(locator)
-            if (!content?.overlayer || !span) return
-            const { doc, overlayer, index } = content
-            // A missing text range must not invalidate an otherwise valid location.
-            try {
-                const resolved = view.resolveCFI(span)
-                if (resolved.index !== index) return
-                const range = resolved.anchor(doc)
-                if (!range || range.collapsed || !doc.body.contains(range.commonAncestorContainer)) return
-                const id = 'calibreno-citation'
-                overlayer.add(id, range, Overlayer.highlight, { color: annotationColor })
-                const timer = setTimeout(() => clearCitation?.(), 1800)
-                clearCitation = () => {
-                    clearTimeout(timer)
-                    clearCitation = null
-                    overlayer.remove(id)
-                }
-            } catch { /* Older citations may not have a complete range. */ }
-        } catch {
-            citationError++
-        }
-    }),
+    matchQuotes,
+    cancelQuotes: id => { if (quoteScan?.id === id) quoteScan?.cancel() },
+    visitCitation: (locator, span) => visitCitation(locator, span),
+    visitQuote: (locator, span, text) => visitCitation(locator, span,
+        (doc, index) => quoteRange(view, doc, index, locator, span, text)),
     returnFromCitation: () => navigate(async () => {
         clearCitation?.()
         if (returnPoint && await view.goTo(returnPoint)) returnPoint = ''

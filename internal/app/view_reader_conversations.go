@@ -93,6 +93,10 @@ func (r *bookReader) answerContent(c *ui.Context, h assistantTurn, streaming boo
 		return
 	}
 	ui.Column(c.Key("reply")).AlignItems(ui.Stretch).Gap(10).Children(func() {
+		if !streaming && h.Material.Scope == readingai.Document {
+			r.renderBookAnswer(c, h.Answer)
+			return
+		}
 		renderReadingAnswer(c, h.Answer, h.Sources, func(src readingtext.Fragment) { r.visitSource(src.Locator, src.Range) })
 		if streaming {
 			return

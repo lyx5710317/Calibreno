@@ -22,25 +22,27 @@ import (
 const sectionNotes settingsSection = -1
 
 type readerNotes struct {
-	exporting           bool
-	marking, filterOpen bool
-	menu                readerListMenu
-	folded              map[string]bool
-	cancelIndex         context.CancelFunc
-	revision            uint64
-	items               []readingstate.NoteIndex
-	byID                map[string]readingstate.Item
-	summaries           map[string]readingstate.Item
-	opened              *bookNote
-	draft               *bookNote
-	fromAssistant       bool
-	direct              bool
-	removing, filter    string
-	query               string
-	category            int
-	oldestFirst         bool
-	hasSavedAnswers     bool
-	scroll              ui.ScrollState
+	exporting                            bool
+	marking, filterOpen                  bool
+	menu                                 readerListMenu
+	folded                               map[string]bool
+	cancelIndex                          context.CancelFunc
+	revision                             uint64
+	items                                []readingstate.NoteIndex
+	byID                                 map[string]readingstate.Item
+	summaries                            map[string]readingstate.Item
+	opened                               *bookNote
+	draft                                *bookNote
+	fromAssistant                        bool
+	direct                               bool
+	removing, filter                     string
+	query                                string
+	category                             int
+	oldestFirst                          bool
+	hasSavedAnswers                      bool
+	hasProfiles, hasReports, hasTimeline bool
+	rangeCounts                          map[string]int
+	scroll                               ui.ScrollState
 }
 
 type bookNote struct {
@@ -80,7 +82,7 @@ func (r *bookReader) refreshNotes() {
 					r.tools.message, r.tools.bad = locales.ReadingStorageError(), true
 				}
 			} else {
-				r.notes.items = rows
+				r.notes.indexRows(rows, r.state.TOC)
 				r.notes.hasSavedAnswers = false
 				r.notes.byID = make(map[string]readingstate.Item, len(rows))
 				r.notes.summaries = make(map[string]readingstate.Item)
@@ -174,21 +176,95 @@ func (r *bookReader) noteEvent(mark string, invalid bool) {
 		return
 	}
 	var found []readingstate.Item
+	hasMark, isRange := false, readingtext.IsTextRange(mark)
 	for _, row := range r.notes.items {
 		if slices.Contains(row.Marks, mark) {
+			hasMark = true
+			found = append(found, row.Item)
+		} else if isRange && noteHasPassage(row, mark) {
 			found = append(found, row.Item)
 		}
 	}
-	if len(found) == 0 || !r.enterNotes() {
+	// Only marks actually sent to the renderer can initiate navigation.
+	if !hasMark || !r.enterNotes() {
 		return
 	}
 	if len(found) == 1 {
 		r.openNote(found[0])
 		return
 	}
-	r.notes.filter = mark
-	r.notes.folded = nil
-	r.notes.query, r.notes.category = "", 0
+	r.notes.showRelated(mark)
+}
+
+func noteHasPassage(row readingstate.NoteIndex, span string) bool {
+	return row.Locator == span || slices.Contains(row.ExtraRanges, span)
+}
+
+func (n *readerNotes) relatedPassage(row readingstate.NoteIndex) string {
+	if n.rangeCounts[row.Locator] > 1 {
+		return row.Locator
+	}
+	for _, span := range row.ExtraRanges {
+		if n.rangeCounts[span] > 1 {
+			return span
+		}
+	}
+	return ""
+}
+
+func (n *readerNotes) showRelated(mark string) {
+	n.filter, n.query, n.category = mark, "", 0
+	n.folded, n.scroll.Y, n.removing = nil, 0, ""
+}
+
+// Resolve local headings once per refresh. A shared chapter or reading position
+// alone is never evidence that two notes refer to the same passage.
+func (n *readerNotes) indexRows(rows []readingstate.NoteIndex, toc []readerChapter) {
+	paths := chapterPaths(toc)
+	n.hasProfiles, n.hasReports, n.hasTimeline = false, false, false
+	n.rangeCounts = make(map[string]int)
+	for i := range rows {
+		row := &rows[i]
+		if title := paths[row.ChapterHref]; title != "" {
+			row.Chapter = title
+		}
+		switch row.Preset {
+		case "roles", "people":
+			n.hasProfiles = true
+		case "report":
+			n.hasReports = true
+		case "timeline":
+			n.hasTimeline = true
+		}
+		if readingtext.IsTextRange(row.Locator) {
+			n.rangeCounts[row.Locator]++
+		}
+		for _, span := range row.ExtraRanges {
+			n.rangeCounts[span]++
+		}
+	}
+	n.items = rows
+	if !n.hasNoteCategory(n.category) {
+		n.category = 0
+	}
+}
+
+const (
+	noteProfiles = 5
+	noteReports  = 6
+	noteTimeline = 7
+)
+
+func (n *readerNotes) hasNoteCategory(category int) bool {
+	switch category {
+	case noteProfiles:
+		return n.hasProfiles
+	case noteReports:
+		return n.hasReports
+	case noteTimeline:
+		return n.hasTimeline
+	}
+	return true
 }
 
 func (r *bookReader) visitNoteSource(src readingtext.Fragment) {

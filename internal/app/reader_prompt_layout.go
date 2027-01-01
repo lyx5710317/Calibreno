@@ -116,6 +116,9 @@ func (r *bookReader) promptIDs(selection bool) []string {
 }
 
 func (r *bookReader) quickLabel(id string) string {
+	if id == "report" && r.tools.inBook {
+		return locales.ReadingBookReport()
+	}
 	if strings.HasPrefix(id, customQuickPrefix) {
 		return r.history.quick.items[id].Title
 	}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findEvidence, rangesRead, withinReadBoundary } from './assets/reader-search.js'
+import { findBookQuotes, findEvidence, quoteRange, rangesRead, withinReadBoundary } from './assets/reader-search.js'
 import * as CFI from './assets/foliate/epubcfi.js'
 
 // Minimal text DOM with real Foliate CFI serialization and resolution.
@@ -10,7 +10,7 @@ function section(paragraphs) {
         querySelector: () => null, querySelectorAll: () => [],
         createTreeWalker: () => {
             let i = 0
-            return { nextNode: () => nodes[i++] }
+            return { nextNode: () => nodes[i++], set currentNode(n) { i = nodes.indexOf(n) + 1 } }
         },
         createRange: () => ({
             setStart(node, offset) { this.startContainer = node; this.startOffset = offset },
@@ -79,6 +79,76 @@ function fixture() {
     }
     return { view, page, nodes, opened, sections }
 }
+
+test('book quotations count distinct positions across the entire book, not sampled snippets', async () => {
+    const { view, opened } = fixture()
+    const unique = '信号消失前，他又听见两次鸣笛。'
+    const duplicate = '信号消失前'
+    const book = section([unique, ...Array.from({ length: 350 }, (_, i) => '正文第' + i + '行。'),
+        '最后一段藏着一句话。', '信号消失前，他正在开门。', '甲甲甲甲甲甲甲'])
+    view.book.sections[0].createDocument = async () => book.doc
+    const matches = await findBookQuotes(view, [duplicate + '，', '甲甲甲甲甲甲', '最后一段藏着一句话。', unique])
+    assert.deepEqual(opened, [1, 2])
+    assert.deepEqual(matches.map(x => [x.index, x.text]), [[2, '最后一段藏着一句话。'], [3, unique]])
+    view.book.sections[2].createDocument = async () => section([unique]).doc
+    assert.deepEqual(await findBookQuotes(view, [unique]), [])
+    view.book.sections[2].linear = 'no'
+    assert.equal((await findBookQuotes(view, [unique])).length, 1)
+})
+
+test('exact ranges bridge inline nodes and chunk overlap, retaining UTF-16 locations and punctuation', async () => {
+    const { view } = fixture()
+    const query = 'A𠀀B，绿色 的信号灯。'
+    const endOfChunk = '船夫又回到岸边'
+    const lead = '𠀀'.repeat(495) + endOfChunk + '天空'
+    const book = section([[lead + 'A𠀀B，绿', '色\n　的信号灯。' + '水'.repeat(550)], '跨段的开头', '跨段的结尾'])
+    const { nodes, doc } = book
+    view.book.sections = [{ createDocument: async () => doc }]
+    const hits = await findBookQuotes(view, [query, endOfChunk, query.toLowerCase(),
+        query.replace('，', ','), '跨段的开头跨段的结尾'])
+    assert.deepEqual(hits.map(h => h.text), [query, endOfChunk])
+    const { locator, range } = hits[0]
+    const span = quoteRange(view, doc, 0, locator, range, query)
+    assert.equal(span.startContainer, nodes[0])
+    assert.equal(span.startOffset, lead.length)
+    assert.equal(span.endContainer, nodes[1])
+    assert.equal(span.endOffset, '色\n　的信号灯。'.length)
+    assert.equal(quoteRange(view, doc, 0, hits[1].locator, range, query), null)
+    assert.equal(quoteRange(view, doc, 0, locator, range, query.replace('绿', '蓝')), null)
+    const longest = '甲' + '𠀀'.repeat(118) + '乙'
+    view.book.sections[0].createDocument = async () => section(['文'.repeat(511) + longest]).doc
+    assert.equal((await findBookQuotes(view, [longest])).length, 1)
+})
+
+test('quotation lookup omits hidden text, ruby readings and navigation labels', async () => {
+    const { view } = fixture()
+    const query = '远处传来三声钟响'
+    const book = section([query, ['远处传来', '不读注音部分', '三声钟响'], query])
+    const { doc, nodes } = book
+    nodes[0].parentElement.style = { display: 'none' }
+    nodes[2].parentElement.closest = selector => selector.includes('rt,') ? nodes[2].parentElement : null
+    nodes[4].parentElement.closest = selector => selector.includes('nav,') ? nodes[4].parentElement : null
+    view.book.sections = [{ createDocument: async () => doc }]
+    const hits = await findBookQuotes(view, [query, '不读注音部分'])
+    assert.equal(hits.length, 1)
+    assert.equal(view.resolveCFI(hits[0].locator).anchor(doc).startContainer, nodes[1])
+})
+
+test('no quote links survive a partial, cancelled, oversized or invalid scan', async () => {
+    const { view, opened } = fixture()
+    const query = ['小南也叫阿南。']
+    for (const invalid of [[], Array(9).fill(query[0]), [undefined], ['短句'], ['长'.repeat(121)]])
+        assert.equal(await findBookQuotes(view, invalid), null)
+    assert.deepEqual(opened, [])
+    assert.equal(await findBookQuotes(view, query, () => opened.length === 2), null)
+    assert.deepEqual(opened, [0, 1])
+    view.book.sections[2].createDocument = async () => { throw Error('unreadable section') }
+    assert.equal(await findBookQuotes(view, query), null)
+    const huge = section(['a'])
+    huge.nodes[0].length = 17 * 1024 * 1024
+    view.book.sections[2].createDocument = async () => huge.doc
+    assert.equal(await findBookQuotes(view, query), null)
+})
 
 test('cut the page before matching and ranking, exclude later nodes and sections, preserve alias CFIs', async () => {
     const { view, opened, sections, page, nodes } = fixture()

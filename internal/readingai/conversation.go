@@ -73,7 +73,8 @@ func (p *Prepared) withHistory(history []Exchange) (*Prepared, error) {
 			if len(p.view.History) > 0 {
 				break
 			}
-			h.Answer = string([]rune(h.Answer)[:remaining-q-1]) + "…"
+			recent := history[max(0, len(history)-MaxTurns):]
+			h.Answer = excerpt(h.Answer, remaining-q, memoryTerms(p.view.Question, recent))
 			size = remaining
 		}
 		p.view.History = append([]Exchange{h}, p.view.History...)

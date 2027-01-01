@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/readingai"
@@ -366,10 +367,31 @@ func (r *bookReader) deleteUpload() {
 	})
 }
 
-func (r *bookReader) documentPrompt(id string) string { return bookPrompt(id, r.chapterLabel()) }
+func (r *bookReader) documentPrompt(id string) string {
+	switch id {
+	case "chapter", "foreshadow", "annotate":
+		draft := bookPrompt(id, r.documentChapter())
+		if utf8.RuneCountInString(draft) <= readingai.MaxQuestion {
+			return draft
+		}
+	}
+	return bookPrompt(id, "")
+}
+
+// The uploaded file has no reader position. Use visible titles only, and
+// leave the editable chapter placeholder when the TOC cannot identify one.
+func (r *bookReader) documentChapter() string {
+	return chapterPath(r.state.TOC, r.state.ActiveHref)
+}
 
 func bookPrompt(id, chapter string) string {
 	switch id {
+	case "timeline":
+		return locales.ReadingBookPromptTimeline()
+	case "reviewLast":
+		return locales.ReadingBookPromptReview()
+	case "report":
+		return locales.ReadingBookPromptReport()
 	case "book":
 		return locales.ReadingBookPromptWhole()
 	case "people":

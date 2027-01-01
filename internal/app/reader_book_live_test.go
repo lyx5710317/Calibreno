@@ -28,10 +28,17 @@ import (
 // An explicit live probe. No library files, user-provided paths, prompts,
 // history, or artwork are accepted. Never include credentials or remote IDs
 // in the output. Each run uploads at most two synthetic fixtures, deleted during cleanup.
-func TestBookFileLive(t *testing.T) {
+func syntheticBookClient(t *testing.T) *readingai.Client {
+	t.Helper()
 	if os.Getenv("CALIBRENO_LIVE_SYNTHETIC_BOOK") != "yes" {
 		t.Skip("live upload and usage disabled")
 	}
+	return configuredLiveBookClient(t)
+}
+
+// Call only after validating the specific fixture and opt-in for a live test.
+func configuredLiveBookClient(t *testing.T) *readingai.Client {
+	t.Helper()
 	conf := settings.Load(settings.DefaultPath())
 	if !conf.Assistant.Enabled || conf.Assistant.Model != "deepseek-flash" || conf.Assistant.Endpoint != "https://api.deepseek.com" {
 		t.Fatal("requires direct DeepSeek Flash")
@@ -46,6 +53,11 @@ func TestBookFileLive(t *testing.T) {
 	if err != nil || !c.SupportsBookFiles() {
 		t.Fatal("unsupported service")
 	}
+	return c
+}
+
+func TestBookFileLive(t *testing.T) {
+	c := syntheticBookClient(t)
 	plain, epub := stationBook(t)
 	t.Logf("synthetic chars=%d txt_bytes=%d epub_bytes=%d", utf8.RuneCount(plain), len(plain), len(epub))
 	for _, fixture := range []struct {

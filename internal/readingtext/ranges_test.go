@@ -44,6 +44,9 @@ func TestRangesReadBridge(t *testing.T) {
 
 func TestRangesReadRejectsInvalidBatches(t *testing.T) {
 	const span = "epubcfi(/6/2!/4,/1:0,/1:9)"
+	if !IsTextRange(span) || !IsTextRange("epubcfi(/6/2[volume^,2]!/4,/1:0,/1:9)") {
+		t.Fatal("renderer ranges should include escaped ID assertions")
+	}
 	eval := func(context.Context, string) (any, error) { t.Fatal("invalid input reached reader"); return true, nil }
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -56,7 +59,7 @@ func TestRangesReadRejectsInvalidBatches(t *testing.T) {
 		"epubcfi(/6/2!/4,/1:0,/6/4!/4/1:9)", "epubcfi(/6/2!/4,/1:0,/1:9,/1:10)",
 		"epubcfi(/6/2[\xff]!/4,/1:0,/1:9)", "epubcfi(/6/2[" + strings.Repeat("x", 16384) + "]!/4,/1:0,/1:9)",
 	} {
-		if RangesRead(t.Context(), eval, []string{span, bad}) {
+		if IsTextRange(bad) || RangesRead(t.Context(), eval, []string{span, bad}) {
 			t.Fatal("accepted invalid range")
 		}
 	}

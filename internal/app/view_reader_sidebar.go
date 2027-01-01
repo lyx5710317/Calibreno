@@ -3,6 +3,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -191,6 +192,16 @@ func (r *bookReader) promptsMenu(c *ui.Context) {
 			ids := r.promptIDs(true)
 			if t.inBook && t.source.Locator == "" {
 				ids = r.promptIDs(false)
+				if !slices.Contains(ids, "report") {
+					ids = append(ids, "report")
+				}
+				ids = append(ids, "timeline")
+				if t.canFollowUp() {
+					ids = append(ids, "shorter")
+					if t.canReviewBookAnswer() {
+						ids = append(ids, "reviewLast")
+					}
+				}
 			}
 			if !t.inBook && t.canFollowUp() {
 				ids = []string{"deeper", "example", "shorter"}
@@ -203,12 +214,13 @@ func (r *bookReader) promptsMenu(c *ui.Context) {
 				action(locales.ReadingLinkChapter(), icons.BookOpen, func() { r.linkQuestion(true) })
 			}
 			if !t.allParts && !t.material.Scope.IsSearch() {
-				for _, id := range ids {
-					label := r.quickLabel(id)
-					widgets.ButtonSized(c.Key(id), widgets.Ghost, nil, label, theme.ControlS).Justify(ui.Start).OnClick(func() { t.showPrompts = false; r.applyQuickPrompt(id) })
-				}
 				if len(ids) > 0 {
-					widgets.Hairline(c)
+					ui.Scroll(c.Key("preset-list")).MaxHeight(316).Gap(2).AlignItems(ui.Stretch).Children(func() {
+						for _, id := range ids {
+							label := r.quickLabel(id)
+							widgets.ButtonSized(c.Key(id), widgets.Ghost, nil, label, theme.ControlS).Justify(ui.Start).OnClick(func() { t.showPrompts = false; r.applyQuickPrompt(id) })
+						}
+					})
 				}
 			}
 			if !t.inBook && !r.supportsAttachedBook() {

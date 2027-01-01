@@ -9,15 +9,21 @@ import (
 // first match the complete last exchange and its ordered local sources.
 // The model receives the previous reply, never another copy of the book.
 func (p *Prepared) ShortenLast() (*Prepared, bool) {
-	if p == nil || p.chat || p.view.Mode != Ask || p.view.Requests != 1 ||
-		p.historyScope != "" && p.historyScope != ReadSoFar || len(p.view.History) == 0 ||
-		len(p.view.Sources) == 0 || len(p.view.Sources) != len(p.locations) {
+	if p == nil || p.bookTask != bookQuestion || len(p.view.Sources) > 0 && p.book != nil || p.view.Mode != Ask || p.view.Requests != 1 ||
+		p.historyScope != "" && p.historyScope != ReadSoFar || len(p.view.History) == 0 {
+		return p, false
+	}
+	if p.book == nil && (p.chat || len(p.view.Sources) == 0 || len(p.view.Sources) != len(p.locations)) {
 		return p, false
 	}
 	last := p.view.History[len(p.view.History)-1]
 	next := *p
 	next.view.History = []Exchange{last}
 	next.view.Memory, next.view.Sources = nil, nil
+	if p.book != nil {
+		next.bookTask = bookCondense
+		return &next, true
+	}
 	// Do not append the normal read-so-far instruction to cite fresh
 	// sources. The original locations remain available for local links.
 	next.historyScope = ""

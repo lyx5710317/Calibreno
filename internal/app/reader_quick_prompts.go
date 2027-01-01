@@ -17,6 +17,8 @@ type quickPrompt struct {
 }
 
 var quickPrompts = map[string]quickPrompt{
+	"timeline":         {locales.ReadingBookTimeline, locales.ReadingBookPromptTimeline, readingai.Ask},
+	"reviewLast":       {locales.ReadingBookReviewLast, locales.ReadingBookPromptReview, readingai.Ask},
 	"chapter":          {locales.ReadingSummarizeChapter, locales.ReadingQuickChapterText, readingai.Summarize},
 	"foreshadow":       {locales.ReadingQuickForeshadow, locales.ReadingQuickForeshadowText, readingai.Ask},
 	"book":             {locales.ReadingQuickBook, locales.ReadingQuickBookText, readingai.Outline},
@@ -53,6 +55,9 @@ func (t *readerTools) isQuickPrompt(id string) bool {
 func (r *bookReader) applyQuickPrompt(id string) {
 	t := &r.tools
 	if r.closed || r.closing || t.panel != sectionAI || t.cancel != nil || t.confirmNew || t.layout != nil {
+		return
+	}
+	if id == "timeline" && !t.inBook || id == "reviewLast" && !t.canReviewBookAnswer() {
 		return
 	}
 	if r.applyCustomQuick(id) {

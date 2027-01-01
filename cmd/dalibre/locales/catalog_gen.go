@@ -15397,61 +15397,61 @@ func (msgs Messages) ReadingQuickShorter() string {
 	return Catalog.Format(msgs.locale, "readingQuickShorter", nil)
 }
 
-// ReadingQuickChapterText says "Explain the main event or argument of this chapter in your own words. Trace its causes, turning points and outcome. D…"
+// ReadingQuickChapterText says "Explain the main change or idea in this chapter in your own words. What turned events around, or what evidence suppor…"
 // in the language the app shows.
 func ReadingQuickChapterText() string { return In(i18n.Locale()).ReadingQuickChapterText() }
 
-// ReadingQuickChapterText says "Explain the main event or argument of this chapter in your own words. Trace its causes, turning points and outcome. D…"
+// ReadingQuickChapterText says "Explain the main change or idea in this chapter in your own words. What turned events around, or what evidence suppor…"
 // in the language of msgs.
 func (msgs Messages) ReadingQuickChapterText() string {
 	return Catalog.Format(msgs.locale, "readingQuickChapterText", nil)
 }
 
-// ReadingQuickForeshadowText says "Describe up to three possible clues from this chapter. Exclude details already explained. Paraphrase why they matter,…"
+// ReadingQuickForeshadowText says "Using this chapter alone, look for up to three unusual or recurring details that remain unexplained. Paraphrase each …"
 // in the language the app shows.
 func ReadingQuickForeshadowText() string { return In(i18n.Locale()).ReadingQuickForeshadowText() }
 
-// ReadingQuickForeshadowText says "Describe up to three possible clues from this chapter. Exclude details already explained. Paraphrase why they matter,…"
+// ReadingQuickForeshadowText says "Using this chapter alone, look for up to three unusual or recurring details that remain unexplained. Paraphrase each …"
 // in the language of msgs.
 func (msgs Messages) ReadingQuickForeshadowText() string {
 	return Catalog.Format(msgs.locale, "readingQuickForeshadowText", nil)
 }
 
-// ReadingQuickBookText says "Using only the sampled passages, explain the main theme and thread in your own words. Use representative details to e…"
+// ReadingQuickBookText says "Using only the sampled passages, explain the best-supported thread in your own words. Compare concrete details to sho…"
 // in the language the app shows.
 func ReadingQuickBookText() string { return In(i18n.Locale()).ReadingQuickBookText() }
 
-// ReadingQuickBookText says "Using only the sampled passages, explain the main theme and thread in your own words. Use representative details to e…"
+// ReadingQuickBookText says "Using only the sampled passages, explain the best-supported thread in your own words. Compare concrete details to sho…"
 // in the language of msgs.
 func (msgs Messages) ReadingQuickBookText() string {
 	return Catalog.Format(msgs.locale, "readingQuickBookText", nil)
 }
 
-// ReadingQuickPeopleText says "Choose a major character from the passages read so far. Compare actions across situations and explain their personali…"
+// ReadingQuickPeopleText says "Using only the passages read so far, focus on the people I name or choose one central figure. Compare actions in diff…"
 // in the language the app shows.
 func ReadingQuickPeopleText() string { return In(i18n.Locale()).ReadingQuickPeopleText() }
 
-// ReadingQuickPeopleText says "Choose a major character from the passages read so far. Compare actions across situations and explain their personali…"
+// ReadingQuickPeopleText says "Using only the passages read so far, focus on the people I name or choose one central figure. Compare actions in diff…"
 // in the language of msgs.
 func (msgs Messages) ReadingQuickPeopleText() string {
 	return Catalog.Format(msgs.locale, "readingQuickPeopleText", nil)
 }
 
-// ReadingQuickRolesText says "Group the characters in the passages read so far by relationship. List names, confirmed aliases, roles and connection…"
+// ReadingQuickRolesText says "Group people in the passages read so far by relationship. Give one line per person with name, verified aliases, role …"
 // in the language the app shows.
 func ReadingQuickRolesText() string { return In(i18n.Locale()).ReadingQuickRolesText() }
 
-// ReadingQuickRolesText says "Group the characters in the passages read so far by relationship. List names, confirmed aliases, roles and connection…"
+// ReadingQuickRolesText says "Group people in the passages read so far by relationship. Give one line per person with name, verified aliases, role …"
 // in the language of msgs.
 func (msgs Messages) ReadingQuickRolesText() string {
 	return Catalog.Format(msgs.locale, "readingQuickRolesText", nil)
 }
 
-// ReadingQuickAnnotateText says "Pick up to three passages worth marking in this chapter. Give a short exact phrase for each and a margin note on a ke…"
+// ReadingQuickAnnotateText says "Which words, turns or arguments in this chapter deserve a note? Pick up to three. For each, put one short, continuous…"
 // in the language the app shows.
 func ReadingQuickAnnotateText() string { return In(i18n.Locale()).ReadingQuickAnnotateText() }
 
-// ReadingQuickAnnotateText says "Pick up to three passages worth marking in this chapter. Give a short exact phrase for each and a margin note on a ke…"
+// ReadingQuickAnnotateText says "Which words, turns or arguments in this chapter deserve a note? Pick up to three. For each, put one short, continuous…"
 // in the language of msgs.
 func (msgs Messages) ReadingQuickAnnotateText() string {
 	return Catalog.Format(msgs.locale, "readingQuickAnnotateText", nil)
@@ -15927,61 +15927,151 @@ func (msgs Messages) ReadingBookChapter() string {
 	return Catalog.Format(msgs.locale, "readingBookChapter", nil)
 }
 
-// ReadingBookPromptChapter says "Explain this chapter in your own words. Start with the main change or idea, show how it comes about and explain why i…"
+// ReadingProfiles says "Character profiles"
+// in the language the app shows.
+func ReadingProfiles() string { return In(i18n.Locale()).ReadingProfiles() }
+
+// ReadingProfiles says "Character profiles"
+// in the language of msgs.
+func (msgs Messages) ReadingProfiles() string {
+	return Catalog.Format(msgs.locale, "readingProfiles", nil)
+}
+
+// ReadingRelatedNotes says "Same passage"
+// in the language the app shows.
+func ReadingRelatedNotes() string { return In(i18n.Locale()).ReadingRelatedNotes() }
+
+// ReadingRelatedNotes says "Same passage"
+// in the language of msgs.
+func (msgs Messages) ReadingRelatedNotes() string {
+	return Catalog.Format(msgs.locale, "readingRelatedNotes", nil)
+}
+
+// ReadingBookTimeline says "Book timeline"
+// in the language the app shows.
+func ReadingBookTimeline() string { return In(i18n.Locale()).ReadingBookTimeline() }
+
+// ReadingBookTimeline says "Book timeline"
+// in the language of msgs.
+func (msgs Messages) ReadingBookTimeline() string {
+	return Catalog.Format(msgs.locale, "readingBookTimeline", nil)
+}
+
+// ReadingBookReviewLast says "Check last answer"
+// in the language the app shows.
+func ReadingBookReviewLast() string { return In(i18n.Locale()).ReadingBookReviewLast() }
+
+// ReadingBookReviewLast says "Check last answer"
+// in the language of msgs.
+func (msgs Messages) ReadingBookReviewLast() string {
+	return Catalog.Format(msgs.locale, "readingBookReviewLast", nil)
+}
+
+// ReadingBookReviewLimit says "The last exchange cannot be checked in full. Paste the relevant part into book chat."
+// in the language the app shows.
+func ReadingBookReviewLimit() string { return In(i18n.Locale()).ReadingBookReviewLimit() }
+
+// ReadingBookReviewLimit says "The last exchange cannot be checked in full. Paste the relevant part into book chat."
+// in the language of msgs.
+func (msgs Messages) ReadingBookReviewLimit() string {
+	return Catalog.Format(msgs.locale, "readingBookReviewLimit", nil)
+}
+
+// ReadingBookPromptTimeline says "Build a timeline of the book in event order. Include only main events. In one line each, state the time, actor, actio…"
+// in the language the app shows.
+func ReadingBookPromptTimeline() string { return In(i18n.Locale()).ReadingBookPromptTimeline() }
+
+// ReadingBookPromptTimeline says "Build a timeline of the book in event order. Include only main events. In one line each, state the time, actor, actio…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptTimeline() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptTimeline", nil)
+}
+
+// ReadingBookPromptReview says "Check the previous answer against the attached book. Check dates, actors, relationships and key facts. List only inco…"
+// in the language the app shows.
+func ReadingBookPromptReview() string { return In(i18n.Locale()).ReadingBookPromptReview() }
+
+// ReadingBookPromptReview says "Check the previous answer against the attached book. Check dates, actors, relationships and key facts. List only inco…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptReview() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptReview", nil)
+}
+
+// ReadingBookReport says "Book report"
+// in the language the app shows.
+func ReadingBookReport() string { return In(i18n.Locale()).ReadingBookReport() }
+
+// ReadingBookReport says "Book report"
+// in the language of msgs.
+func (msgs Messages) ReadingBookReport() string {
+	return Catalog.Format(msgs.locale, "readingBookReport", nil)
+}
+
+// ReadingBookPromptReport says "In at most 400 words, write a reading report in your own words. Open with the central question. Explain how two or th…"
+// in the language the app shows.
+func ReadingBookPromptReport() string { return In(i18n.Locale()).ReadingBookPromptReport() }
+
+// ReadingBookPromptReport says "In at most 400 words, write a reading report in your own words. Open with the central question. Explain how two or th…"
+// in the language of msgs.
+func (msgs Messages) ReadingBookPromptReport() string {
+	return Catalog.Format(msgs.locale, "readingBookPromptReport", nil)
+}
+
+// ReadingBookPromptChapter says "What change or idea matters most in this chapter? Start with a telling detail. In your own words, connect a situation…"
 // in the language the app shows.
 func ReadingBookPromptChapter() string { return In(i18n.Locale()).ReadingBookPromptChapter() }
 
-// ReadingBookPromptChapter says "Explain this chapter in your own words. Start with the main change or idea, show how it comes about and explain why i…"
+// ReadingBookPromptChapter says "What change or idea matters most in this chapter? Start with a telling detail. In your own words, connect a situation…"
 // in the language of msgs.
 func (msgs Messages) ReadingBookPromptChapter() string {
 	return Catalog.Format(msgs.locale, "readingBookPromptChapter", nil)
 }
 
-// ReadingBookPromptWhole says "Introduce this book in your own words. Start with the insight that matters most, then explain why with a few concrete…"
+// ReadingBookPromptWhole says "What does this book help us see? Trace its central thread in your own words. For a narrative, compare pivotal choices…"
 // in the language the app shows.
 func ReadingBookPromptWhole() string { return In(i18n.Locale()).ReadingBookPromptWhole() }
 
-// ReadingBookPromptWhole says "Introduce this book in your own words. Start with the insight that matters most, then explain why with a few concrete…"
+// ReadingBookPromptWhole says "What does this book help us see? Trace its central thread in your own words. For a narrative, compare pivotal choices…"
 // in the language of msgs.
 func (msgs Messages) ReadingBookPromptWhole() string {
 	return Catalog.Format(msgs.locale, "readingBookPromptWhole", nil)
 }
 
-// ReadingBookPromptPeople says "Choose a central character. Start with one or two decisions, then use their circumstances and actions to explore moti…"
+// ReadingBookPromptPeople says "Focus on the character I name or choose a major character. Use one actual choice, words and actions to explain the ci…"
 // in the language the app shows.
 func ReadingBookPromptPeople() string { return In(i18n.Locale()).ReadingBookPromptPeople() }
 
-// ReadingBookPromptPeople says "Choose a central character. Start with one or two decisions, then use their circumstances and actions to explore moti…"
+// ReadingBookPromptPeople says "Focus on the character I name or choose a major character. Use one actual choice, words and actions to explain the ci…"
 // in the language of msgs.
 func (msgs Messages) ReadingBookPromptPeople() string {
 	return Catalog.Format(msgs.locale, "readingBookPromptPeople", nil)
 }
 
-// ReadingBookPromptRoles says "Map the characters by relationship, starting with the central figures. Give each person’s name, confirmed aliases, …"
+// ReadingBookPromptRoles says "Write one line per character. Give only explicit names, roles, aliases and relationships, plus one action they perfor…"
 // in the language the app shows.
 func ReadingBookPromptRoles() string { return In(i18n.Locale()).ReadingBookPromptRoles() }
 
-// ReadingBookPromptRoles says "Map the characters by relationship, starting with the central figures. Give each person’s name, confirmed aliases, …"
+// ReadingBookPromptRoles says "Write one line per character. Give only explicit names, roles, aliases and relationships, plus one action they perfor…"
 // in the language of msgs.
 func (msgs Messages) ReadingBookPromptRoles() string {
 	return Catalog.Format(msgs.locale, "readingBookPromptRoles", nil)
 }
 
-// ReadingBookPromptClue says "In this chapter alone, identify up to three unexplained details that might foreshadow something. Paraphrase each clue…"
+// ReadingBookPromptClue says "Consider this chapter alone. Exclude details the chapter already explains. What still raises questions? Paraphrase on…"
 // in the language the app shows.
 func ReadingBookPromptClue() string { return In(i18n.Locale()).ReadingBookPromptClue() }
 
-// ReadingBookPromptClue says "In this chapter alone, identify up to three unexplained details that might foreshadow something. Paraphrase each clue…"
+// ReadingBookPromptClue says "Consider this chapter alone. Exclude details the chapter already explains. What still raises questions? Paraphrase on…"
 // in the language of msgs.
 func (msgs Messages) ReadingBookPromptClue() string {
 	return Catalog.Format(msgs.locale, "readingBookPromptClue", nil)
 }
 
-// ReadingBookPromptMark says "Choose up to three moments worth pausing over in this chapter. For each, give one short exact phrase to locate it and…"
+// ReadingBookPromptMark says "Where would you add a margin note in this chapter? Choose up to three places. For each, put a short, distinctive, con…"
 // in the language the app shows.
 func ReadingBookPromptMark() string { return In(i18n.Locale()).ReadingBookPromptMark() }
 
-// ReadingBookPromptMark says "Choose up to three moments worth pausing over in this chapter. For each, give one short exact phrase to locate it and…"
+// ReadingBookPromptMark says "Where would you add a margin note in this chapter? Choose up to three places. For each, put a short, distinctive, con…"
 // in the language of msgs.
 func (msgs Messages) ReadingBookPromptMark() string {
 	return Catalog.Format(msgs.locale, "readingBookPromptMark", nil)

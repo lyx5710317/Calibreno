@@ -74,13 +74,31 @@ export async function rangesRead(view, ranges, cancelled = () => false) {
 const maxHits = 12
 const chunkSize = 512
 const overlap = 64
+const maxQuote = 120
+const layoutSpace = /[\s\u0085]/u
+const compact = s => s.replace(/[\s\u0085]+/gu, '')
+
+function textBlock(doc, node) {
+    const parent = node.parentElement
+    if (!parent || parent.closest('script, style, nav, noscript, template, svg, rt, rp, [hidden], [aria-hidden="true"], [role="navigation"], [role="doc-toc"], [*|type~="toc"]')) return null
+    if (doc.defaultView && parent.checkVisibility && !parent.checkVisibility({ visibilityProperty: true })) return null
+    // Detached documents have no layout engine. Respect inline hiding there too.
+    for (let el = parent; el && el !== doc.documentElement; el = el.parentElement) {
+        if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return null
+    }
+    return parent.closest('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, section, article, pre, figcaption, dt, dd') ?? doc.body
+}
 
 // Concatenate inline nodes for literal matches split by formatting. Keep
 // UTF-16 coordinates alongside Unicode characters until a hit is selected.
-function* excerpts(doc, boundary) {
+function* excerpts(doc, boundary, budget) {
     const walker = doc.createTreeWalker(doc.body, 4)
     let block, chars = [], positions = [], carried = 0
     const emit = () => {
+        if (budget) {
+            if (chars.length <= carried) return null
+            return { text: chars.join(''), positions, carriedUnits: chars.slice(0, carried).join('').length }
+        }
         let start = 0, end = chars.length
         while (start < end && !chars[start].trim()) start++
         while (end > start && !chars[end - 1].trim()) end--
@@ -89,11 +107,14 @@ function* excerpts(doc, boundary) {
         return { text: chars.slice(start, end).join(''), first, last }
     }
     for (let node; (node = walker.nextNode());) {
+        if (budget) {
+            budget.units -= node.length
+            if (budget.units < 0 || --budget.nodes < 0) throw Error('Quotation scan limit')
+            if (budget.nodes % 256 === 0) yield null
+        }
         if (boundary && !boundary.intersectsNode(node)) continue
-        const parent = node.parentElement
-        if (!parent || parent.closest('script, style, nav, noscript, template, svg, rt, rp, [hidden], [aria-hidden="true"]')) continue
-        if (doc.defaultView && parent.checkVisibility && !parent.checkVisibility({ visibilityProperty: true })) continue
-        const owner = parent.closest('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, td, section')
+        const owner = textBlock(doc, node)
+        if (!owner) continue
         if (owner !== block && chars.length) {
             yield emit()
             chars = []
@@ -105,19 +126,108 @@ function* excerpts(doc, boundary) {
         if (end && /[\uD800-\uDBFF]/.test(node.data[end - 1])) end--
         let offset = 0
         for (const ch of node.data.slice(0, end)) {
+            if (budget && layoutSpace.test(ch)) {
+                if (++offset % 4096 === 0) yield null
+                continue
+            }
             chars.push(ch)
             positions.push({ node, offset, end: offset + ch.length })
             offset += ch.length
             if (chars.length === chunkSize) {
                 yield emit()
-                chars = chars.slice(-overlap)
-                positions = positions.slice(-overlap)
-                carried = overlap
+                carried = budget ? maxQuote - 1 : overlap
+                chars = chars.slice(-carried)
+                positions = positions.slice(-carried)
             }
         }
         if (node === boundary?.endContainer) break
     }
-    if (chars.length) yield emit()
+    // Include empty documents in cancellation and deadline checks.
+    if (chars.length || budget) yield emit()
+}
+
+function eligibleQuote(text) {
+    return typeof text === 'string' && text.length <= 2 * maxQuote &&
+        Array.from(text).length <= maxQuote && Array.from(compact(text)).length >= 6
+}
+
+// Verify the text and both anchors, not just their section index. A CFI can
+// still resolve after the book's text has moved. Use the same text rules for
+// the detached lookup and the mounted document (including ruby annotations).
+export function quoteRange(view, doc, index, locator, span, text) {
+    if (!eligibleQuote(text) || !doc?.body || !view.book.sections[index] ||
+        view.book.sections[index].linear === 'no') return null
+    const resolved = view.resolveCFI(span)
+    if (resolved?.index !== index) return null
+    const range = resolved.anchor(doc)
+    if (!range || range.collapsed || range.startContainer?.nodeType !== 3 || range.endContainer?.nodeType !== 3 ||
+        !doc.body.contains(range.startContainer) ||
+        !doc.body.contains(range.endContainer) || view.getCFI(index, range) !== span) return null
+    const point = range.cloneRange()
+    point.collapse(true)
+    if (view.getCFI(index, point) !== locator) return null
+    const block = textBlock(doc, range.startContainer)
+    if (!block || textBlock(doc, range.endContainer) !== block) return null
+    const walker = doc.createTreeWalker(doc.body, 4)
+    walker.currentNode = range.startContainer
+    const expected = compact(text)
+    let actual = ''
+    for (let node = range.startContainer; node; node = walker.nextNode()) {
+        const owner = textBlock(doc, node)
+        if (!owner) continue
+        if (owner !== block) return null
+        const start = node === range.startContainer ? range.startOffset : 0
+        const end = node === range.endContainer ? range.endOffset : node.length
+        actual += compact(node.data.slice(start, end))
+        if (node === range.endContainer) return actual === expected ? range : null
+        if (actual.length > expected.length) return null
+    }
+    return null
+}
+
+// A partial scan cannot establish uniqueness. Unlike ranked evidence search,
+// compare every eligible passage and count duplicate (even overlapping) hits.
+export async function findBookQuotes(view, quotes, cancelled = () => false) {
+    const sections = view.book?.sections
+    if (!Array.isArray(quotes) || !quotes.length || quotes.length > 8 || !quotes.every(eligibleQuote) ||
+        view.isFixedLayout || !sections?.length || sections.length > 4096) return null
+    const budget = { units: 16 * 1024 * 1024, nodes: 500000 }
+    const needles = quotes.map(compact)
+    const hits = new Array(quotes.length)
+    let lastYield = Date.now()
+    try {
+        for (const [sectionIndex, section] of sections.entries()) {
+            if (cancelled()) return null
+            if (section.linear === 'no') continue
+            const doc = cleanDocument(await section.createDocument())
+            if (!doc?.body || cancelled()) return null
+            for (const chunk of excerpts(doc, null, budget)) {
+                if (Date.now() - lastYield >= 12) {
+                    await new Promise(resolve => setTimeout(resolve, 0))
+                    lastYield = Date.now()
+                }
+                if (cancelled()) return null
+                if (!chunk) continue
+                const { text, positions, carriedUnits } = chunk
+                for (const [index, needle] of needles.entries()) {
+                    if (hits[index] === false) continue
+                    // Matches ending inside the overlap were already counted.
+                    const start = text.indexOf(needle, Math.max(0, carriedUnits - needle.length + 1))
+                    if (start < 0) continue
+                    if (hits[index] || text.indexOf(needle, start + 1) >= 0) {
+                        hits[index] = false
+                        continue
+                    }
+                    const offset = Array.from(text.slice(0, start)).length
+                    const match = locate(view, sectionIndex, { text: quotes[index], first: positions[offset],
+                        last: positions[offset + Array.from(needle).length - 1] })
+                    if (!match || !quoteRange(view, doc, sectionIndex, match.locator, match.range, match.text)) return null
+                    hits[index] = { index, text: match.text, locator: match.locator, range: match.range }
+                }
+            }
+        }
+        return cancelled() ? null : hits.filter(Boolean)
+    } catch { return null }
 }
 
 function spread(items, count) {

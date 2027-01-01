@@ -52,6 +52,7 @@ func (r *bookReader) view(c *ui.Context) {
 			}
 		})
 	})
+	r.finishQuoteFrame()
 	if r.askDiscard && ui.AlertDialog(c, &r.askDiscard, locales.ClipsDiscardTitle(), locales.ReadingDraftWarning(), locales.ReadingContinueDraft(), locales.ClipsDiscard()) == 1 {
 		r.discardAndClose()
 	}

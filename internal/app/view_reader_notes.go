@@ -13,7 +13,9 @@ import (
 	"dalibre/internal/app/theme"
 	"dalibre/internal/app/widgets"
 	"dalibre/internal/edition"
+	"dalibre/internal/readingrecord"
 	"dalibre/internal/readingstate"
+	"dalibre/internal/readingtext"
 )
 
 func (r *bookReader) notesPanel(c *ui.Context) {
@@ -44,6 +46,9 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 				}
 				r.leaveNotes()
 			})
+			if b == nil && shelf.filter != "" {
+				ui.Text(c, locales.ReadingRelatedNotes()).SingleLine().MinWidth(0).Grow(1).FontSize(13).TextColor(pal().TextSecondary)
+			}
 			if b != nil {
 				ui.Text(c, b.label()).Grow(1).MinWidth(0).SingleLine().FontSize(13).TextColor(pal().TextAccent)
 				widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingEditNote(), theme.ControlS).OnClick(func() { r.editNote(*b) })
@@ -86,7 +91,7 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 			if b.data.Body != "" {
 				readerCard(c.Key("body"), func() {
 					if b.data.Body == b.data.Answer {
-						renderReadingAnswer(c.Key("note-body"), b.data.Answer, b.data.Sources, r.visitNoteSource)
+						r.renderNoteAnswer(c.Key("note-body"), b.data)
 					} else {
 						ui.Text(c, b.data.Body).FontSize(14).Selectable()
 					}
@@ -111,7 +116,7 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 				if b.data.Question != "" {
 					ui.Text(c, b.data.Question).FontSize(13).TextColor(pal().TextAccent).Selectable()
 				}
-				renderReadingAnswer(c, b.data.Answer, b.data.Sources, r.visitNoteSource)
+				r.renderNoteAnswer(c, b.data)
 			}
 		}
 		if !edit {
@@ -134,8 +139,22 @@ func (r *bookReader) notesPanel(c *ui.Context) {
 	}
 }
 
+func (r *bookReader) renderNoteAnswer(c *ui.Context, n readingstate.NoteData) {
+	if n.Scope == string(readingrecord.Document) {
+		r.renderBookAnswer(c, n.Answer)
+		return
+	}
+	renderReadingAnswer(c, n.Answer, n.Sources, r.visitNoteSource)
+}
+
 func (r *bookReader) noteSource(c *ui.Context, b *bookNote, edit bool) {
 	if len(b.data.Sources) == 0 {
+		if b.data.Scope == string(readingrecord.Document) && b.data.Locator != "" {
+			ui.Row(c.Key("chapter-location")).AlignItems(ui.Center).Gap(theme.Space6).Children(func() {
+				ui.Text(c, b.data.Chapter).FontSize(13).MinWidth(0).Grow(1).SingleLine().TextColor(pal().TextSecondary)
+				widgets.ButtonSized(c, widgets.Secondary, nil, locales.ReadingLocate(), theme.ControlS).OnClick(func() { r.visitNote(b.data.Locator) })
+			})
+		}
 		return
 	}
 	readerCard(c.Key("source"), func() {
@@ -251,7 +270,7 @@ func (r *bookReader) markStylePicker(c *ui.Context, b *bookNote) {
 }
 
 func noteCategoryLabels() []string {
-	return []string{locales.ReadingAllNotes(), locales.ReadingLineMark(), locales.ReadingAiNotes(), locales.ReadingHighlight(), locales.ReadingNotePersonal()}
+	return []string{locales.ReadingAllNotes(), locales.ReadingLineMark(), locales.ReadingAiNotes(), locales.ReadingHighlight(), locales.ReadingNotePersonal(), locales.ReadingProfiles(), locales.ReadingBookReport(), locales.ReadingBookTimeline()}
 }
 
 func (r *bookReader) noteFilters(c *ui.Context) {
@@ -270,7 +289,10 @@ func (r *bookReader) noteFilters(c *ui.Context) {
 			}
 			ui.PopoverBase(c.Key("filter-list"), btn, &n.filterOpen, func(panel ui.Element) {
 				popoverPanel(panel, btn, 154).Padding(6).Gap(2).Children(func() {
-					for _, i := range []int{0, 3, 1, 4, 2} {
+					for _, i := range []int{0, 3, 1, 4, 2, noteProfiles, noteTimeline, noteReports} {
+						if !n.hasNoteCategory(i) {
+							continue
+						}
 						if i == 2 && edition.Lite && !n.hasSavedAnswers {
 							continue
 						}
@@ -299,8 +321,9 @@ func (r *bookReader) noteFilters(c *ui.Context) {
 func (n *readerNotes) matches() []readingstate.NoteIndex {
 	q := strings.ToLower(strings.TrimSpace(n.query))
 	var out []readingstate.NoteIndex
+	isRange := readingtext.IsTextRange(n.filter)
 	for _, row := range n.items {
-		if n.filter != "" && !slices.Contains(row.Marks, n.filter) || !row.MatchesText(q) {
+		if n.filter != "" && !(isRange && noteHasPassage(row, n.filter)) && !slices.Contains(row.Marks, n.filter) || !row.MatchesText(q) {
 			continue
 		}
 		switch n.category {
@@ -314,6 +337,18 @@ func (n *readerNotes) matches() []readingstate.NoteIndex {
 			}
 		case 3:
 			if len(row.Marks) == 0 || row.MarkStyle != "highlight" {
+				continue
+			}
+		case noteProfiles:
+			if row.Preset != "people" && row.Preset != "roles" {
+				continue
+			}
+		case noteTimeline:
+			if row.Preset != "timeline" {
+				continue
+			}
+		case noteReports:
+			if row.Preset != "report" {
 				continue
 			}
 		case 4:
@@ -344,27 +379,26 @@ func (r *bookReader) noteList(c *ui.Context) {
 		})
 		return
 	}
-	var groups []string
-	byChapter := make(map[string][]readingstate.NoteIndex)
+	var groups []noteReportSection
+	byChapter := make(map[noteReportSection][]readingstate.NoteIndex)
 	for _, row := range rows {
-		title := row.Chapter
-		if title == "" {
-			title = locales.ReadingBookNotes()
+		section := reportSection(row)
+		if byChapter[section] == nil {
+			groups = append(groups, section)
 		}
-		if byChapter[title] == nil {
-			groups = append(groups, title)
-		}
-		byChapter[title] = append(byChapter[title], row)
+		byChapter[section] = append(byChapter[section], row)
 	}
-	for _, title := range groups {
-		entries := byChapter[title]
-		group := c.Key("chapter/" + title)
-		folded := n.folded[title]
+	for _, section := range groups {
+		entries := byChapter[section]
+		title := section.title
+		key := section.kind + "/" + title
+		group := c.Key(key)
+		folded := n.folded[key]
 		ui.ButtonBase(group).Justify(ui.Start).Height(26).Gap(6).AlignItems(ui.Center).Label(title).OnClick(func() {
 			if n.folded == nil {
 				n.folded = make(map[string]bool)
 			}
-			n.folded[title] = !folded
+			n.folded[key] = !folded
 		}).Children(func() {
 			icon := icons.ChevronDown
 			if folded {
@@ -408,6 +442,9 @@ func (r *bookReader) noteRow(c *ui.Context, row readingstate.NoteIndex) {
 			btn := ui.ButtonBase(c.Key("open")).Grow(1).MinWidth(0).Height(28).Justify(ui.Start).AlignItems(ui.Center).Label(row.Title).Tooltip(row.Title).OnClick(func() { r.openNote(row.Item) })
 			btn.Children(func() { ui.Text(c, title).SingleLine().MinWidth(0).FontSize(14).FontWeight(500) })
 			n.menu.show(c, row.ID, row.Title, true, func(closeMenu func()) {
+				if span := n.relatedPassage(row); n.filter == "" && span != "" {
+					widgets.Button(c, widgets.Ghost, icons.BookOpen, locales.ReadingRelatedNotes()).Justify(ui.Start).OnClick(func() { closeMenu(); n.showRelated(span) })
+				}
 				widgets.Button(c, widgets.Ghost, icons.Pencil, locales.ReadingEditNote()).Justify(ui.Start).OnClick(func() { closeMenu(); r.openNoteWith(row.Item, "edit") })
 				widgets.Button(c, widgets.Ghost, icons.Copy, locales.ReadingCopyNote()).Justify(ui.Start).OnClick(func() { closeMenu(); r.openNoteWith(row.Item, "copy") })
 				widgets.Button(c, widgets.Ghost, icons.Trash, locales.ReadingRemoveItem()).Justify(ui.Start).OnClick(func() { closeMenu(); n.removing = row.ID })

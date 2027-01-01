@@ -87,6 +87,7 @@ type readerViewState struct {
 
 type bookReader struct {
 	notes             readerNotes
+	quotes            readerQuotes
 	tools             readerTools
 	parked            *readerTools
 	lastTab, tabFocus settingsSection
@@ -356,10 +357,7 @@ func (r *bookReader) watch(ctx context.Context, page *mygo.Page, askLabel, annot
 								r.loadBookmarks()
 							}
 							if state.CitationError != previous.CitationError && state.CitationError != 0 {
-								t := r.assistantTools()
-								if t.panel == sectionAI || t.collapsed {
-									t.message, t.bad = locales.ReadingNoCitation(), true
-								}
+								r.reportCitationError()
 							}
 							if state.InvalidBookmark != previous.InvalidBookmark {
 								r.bookmarks.invalid = state.InvalidBookmark
@@ -560,6 +558,7 @@ func (r *bookReader) releaseResources() {
 }
 
 func (r *bookReader) stopWatching() {
+	r.quotes.reset()
 	r.releaseBook()
 	r.closeTools()
 	if r.parked != nil {

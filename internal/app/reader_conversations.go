@@ -189,8 +189,14 @@ func (t *readerTools) addReply(v readingai.Preview, result readingai.Answer) {
 	turn := assistantTurn{Generated: time.Now().UnixNano(), Exchange: readingai.Exchange{Mode: v.Mode, Question: v.Question, Answer: result.Text}, Sources: slices.Clone(result.Context)}
 	if reviewed := t.pending; reviewed != nil {
 		turn.Material, turn.Access, turn.Template = reviewed.material, reviewed.access, reviewed.template
+		turn.documentTag = reviewed.document
 		turn.Edited = reviewed.edited
 		turn.ContextStart = len(v.History) == 0
+		// Standalone book presets omit earlier turns for this one request.
+		// Keep the conversation available for subsequent free-form questions.
+		if turn.Material.Scope == readingai.Document && (len(v.Sources) > 0 || reviewed.document.Preset != "") && len(t.thread.Turns) > 0 {
+			turn.ContextStart = false
+		}
 		turn.ContextRanges = slices.Clone(reviewed.ranges)
 		turn.ChapterSummary = v.Mode == readingai.Summarize && reviewed.material.Scope == readingai.Chapter &&
 			reviewed.material.Href != "" && !reviewed.edited
@@ -453,6 +459,9 @@ func (r *bookReader) saveAnswer(h assistantTurn) {
 		return
 	}
 	title := strings.TrimSpace(data.Question)
+	if data.Preset != "" {
+		title = conversationTitle(data.Question)
+	}
 	if title == "" && len(data.Sources) > 0 {
 		title = assistantMode(h.Mode) + " · " + data.Sources[0].Text
 	}

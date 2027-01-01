@@ -165,6 +165,15 @@ func conversationTitle(question string) string {
 	if q == "" {
 		return ""
 	}
+	if q == locales.ReadingBookPromptTimeline() {
+		return locales.ReadingBookTimeline()
+	}
+	if q == locales.ReadingBookPromptReview() {
+		return locales.ReadingBookReviewLast()
+	}
+	if q == locales.ReadingBookPromptReport() {
+		return locales.ReadingBookReport()
+	}
 	if q == locales.ReadingBookPromptWhole() || q == "请在 500 字以内总结全书。说明核心主题、主线、关键转折与结局，结合不同章节的原文举例并注明章名。" {
 		return locales.ReadingBookTitle()
 	}

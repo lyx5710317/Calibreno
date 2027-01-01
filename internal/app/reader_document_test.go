@@ -330,3 +330,91 @@ func TestBookDialogReconnectKnownUploadBeforeReadingBook(t *testing.T) {
 		t.Fatal("invalid file reference treated as a new upload grant")
 	}
 }
+
+func TestBookDialogVerifiedQuoteLink(t *testing.T) {
+	r, v := bookDialogFixture(t)
+	calls := quoteEvaluator(t, r)
+	a := &r.tools
+	a.bound = r.positionKey()
+	a.pending = &pendingQuestion{material: assistantMaterial{Scope: readingai.Document}}
+	a.addReply(readingai.Preview{Mode: readingai.Ask, Question: "渡船为什么等待？", Requests: 1}, readingai.Answer{Text: quoteReply})
+	v.SetSize(1120, 800)
+	v.Frame()
+	v.Frame()
+	sidebarShot(t, v, "verified-quotation")
+	if *calls != 1 || len(r.commands) != 0 || a.lastTurn().Answer != quoteReply || !a.canFollowUp() {
+		t.Fatal("link changed history or navigated automatically")
+	}
+	clickBatch(t, v, "【1】")
+	checkQuoteCommand(t, r)
+	if *calls != 1 {
+		t.Fatal("click triggered another lookup")
+	}
+	r.saveAssistantItem(readingstate.Conversation)
+	data, err := r.a.readers.store.LoadItem(t.Context(), r.positionKey(), readingstate.Conversation, a.item)
+	if err != nil || strings.Contains(string(data), "epubcfi") || strings.Contains(string(data), "#book-") || strings.Contains(string(data), "【1】") {
+		t.Fatal("generated anchors in history", err)
+	}
+	saved := a.item
+	r.newConversation()
+	v.Frame()
+	r.openAssistantItemKind(readingstate.Conversation, saved)
+	v.Frame()
+	v.Frame()
+	if *calls != 2 {
+		t.Fatal("reopened conversation not rechecked")
+	}
+	clickBatch(t, v, "【1】")
+	checkQuoteCommand(t, r)
+}
+
+func TestBookQuoteStreamingAndPlainRepliesStayUnlinked(t *testing.T) {
+	r, _ := bookDialogFixture(t)
+	calls := quoteEvaluator(t, r)
+	turn := assistantTurn{Exchange: readingai.Exchange{Question: "原文里怎么说？", Mode: readingai.Ask, Answer: quoteReply}, Material: assistantMaterial{Scope: readingai.Document}}
+	streaming := true
+	v := ui.NewTester(func(c *ui.Context) {
+		r.answerContent(c, turn, streaming)
+		r.finishQuoteFrame()
+	}, 510, 680)
+	v.Frame()
+	streaming = false
+	turn.Material.Scope = readingai.Chat
+	v.Frame()
+	if *calls != 0 || r.quotes.answers != nil {
+		t.Fatal("streaming or plain-chat content read a book")
+	}
+	turn.Material.Scope = readingai.Document
+	turn.Answer = "这是一句不带引文的个人理解。[1]"
+	v.Frame()
+	if _, ok := v.Find("【1】"); ok || *calls != 0 {
+		t.Fatal("a model-generated number became evidence")
+	}
+}
+
+func TestBookQuoteSavedAnswerSurvivesDeletedChat(t *testing.T) {
+	r, v := bookDialogFixture(t)
+	a := &r.tools
+	a.bound = r.positionKey()
+	a.pending = &pendingQuestion{material: assistantMaterial{Scope: readingai.Document}}
+	a.addReply(readingai.Preview{Mode: readingai.Ask, Question: "为什么要等？", Requests: 1}, readingai.Answer{Text: quoteReply})
+	r.saveAssistantItem(readingstate.Conversation)
+	chat := a.item
+	r.saveAnswer(*a.lastTurn())
+	if len(r.notes.items) != 1 || chat.ID == "" {
+		t.Fatal("fixture missing conversation or saved note")
+	}
+	item := r.notes.items[0].Item
+	r.browseAssistant(readingstate.Conversation)
+	r.removeAssistant(chat)
+	r.selectTab(sectionNotes)
+	r.openNote(item)
+	calls := quoteEvaluator(t, r)
+	v.Frame()
+	v.Frame()
+	if *calls != 1 || r.notes.opened == nil || len(r.notes.opened.data.Sources) != 0 {
+		t.Fatal("offline note depended on its original conversation")
+	}
+	clickBatch(t, v, "【1】")
+	checkQuoteCommand(t, r)
+}

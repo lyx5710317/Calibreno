@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"dalibre/internal/readingrecord"
 	"dalibre/internal/readingtext"
@@ -34,14 +35,23 @@ type NoteData struct {
 	Summary            bool
 	TemplateVersion    int
 	Template           string
+	// These fields describe a completed, unmodified book preset, never
+	// model input. Keep ChapterHref reserved for source-backed notes so
+	// older readers can still open the original, source-free answer.
+	Preset       string `json:",omitempty"`
+	Chapter      string `json:",omitempty"`
+	Locator      string `json:",omitempty"`
+	DocumentHref string `json:",omitempty"`
 }
 
 type NoteIndex struct {
 	Item
 	Marks                     []string
+	ExtraRanges               []string // passage ranges after the first source, never point locators
 	SummaryHref               string
 	MarkStyle, MarkColor      string
 	Chapter, Locator, Preview string
+	ChapterHref, Preset       string
 	FromAI                    bool
 	Excerpt, SearchText       string
 	// Local search only. Never expose the editable copy as a book excerpt.
@@ -57,6 +67,27 @@ func (n NoteIndex) MatchesText(query string) bool {
 
 var ErrInvalidNote = errors.New("invalid reading note")
 
+// ValidDocumentContext is shared by the offline note and history decoders.
+// An older answer or a free-form question can have no local preset at all.
+func ValidDocumentContext(scope readingrecord.Scope, preset, chapter, locator, href string) bool {
+	empty := chapter == "" && locator == "" && href == ""
+	if preset == "" {
+		return empty
+	}
+	if scope != readingrecord.Document {
+		return false
+	}
+	switch preset {
+	case "chapter", "foreshadow", "annotate":
+		return strings.TrimSpace(chapter) != "" && utf8.RuneCountInString(chapter) <= readingrecord.MaxQuestion &&
+			!strings.ContainsAny(chapter, "\x00\r\n") && readingtext.ValidLocator(locator) &&
+			strings.TrimSpace(href) != "" && !strings.ContainsAny(href, "\x00\r\n")
+	case "book", "people", "roles", "report", "timeline":
+		return empty
+	}
+	return false
+}
+
 func ValidMarkColor(name string) bool {
 	switch name {
 	case "yellow", "green", "blue", "orange", "purple":
@@ -66,6 +97,9 @@ func ValidMarkColor(name string) bool {
 }
 
 func (n NoteData) Valid() bool {
+	if !ValidDocumentContext(readingrecord.Scope(n.Scope), n.Preset, n.Chapter, n.Locator, n.DocumentHref) {
+		return false
+	}
 	if n.MarkStyle != "" && n.MarkStyle != "highlight" && n.MarkStyle != "underline" || n.MarkColor != "" && !ValidMarkColor(n.MarkColor) {
 		return false
 	}
@@ -139,19 +173,30 @@ func (s *Store) NoteIndex(ctx context.Context, key Key) ([]NoteIndex, error) {
 		return nil, err
 	}
 	rows, err := db.QueryContext(ctx, `SELECT id,title,updated,
-        CASE WHEN json_valid(body) THEN coalesce(json_extract(body,'$.MarkStyle'),'') ELSE '' END,
-        CASE WHEN json_valid(body) THEN coalesce(json_extract(body,'$.MarkColor'),'') ELSE '' END,
-        CASE WHEN json_valid(body) THEN coalesce(json_extract(body,'$.Sources[0].Chapter'),json_extract(body,'$.Turns[0].Sources[0].Chapter'),'') ELSE '' END,
-        CASE WHEN json_valid(body) THEN coalesce(json_extract(body,'$.Sources[0].Range'),json_extract(body,'$.Sources[0].Locator'),json_extract(body,'$.Turns[0].Sources[0].Locator'),'') ELSE '' END,
-        CASE WHEN json_valid(body) THEN substr(coalesce(nullif(json_extract(body,'$.Thoughts'),''),nullif(json_extract(body,'$.Body'),''),json_extract(body,'$.Answer'),''),1,160) ELSE '' END,
-        CASE WHEN json_valid(body) THEN coalesce(json_extract(body,'$.Body'),'') || char(10) || coalesce(json_extract(body,'$.Thoughts'),'') ELSE '' END,
-		CASE WHEN json_valid(body) AND json_extract(body,'$.Scope') IS NOT 'chat' AND json_extract(body,'$.NoteVersion')=1 THEN json_extract(body,'$.Marks') END,
-		CASE WHEN json_valid(body) AND json_extract(body,'$.Scope') IS NOT 'chat' AND json_extract(body,'$.NoteVersion')=1 AND json_extract(body,'$.Summary')=1 THEN json_extract(body,'$.ChapterHref') END,
-		CASE WHEN json_valid(body) THEN COALESCE(length(json_extract(body,'$.Answer')),length(json_extract(body,'$.Turns[0].answer')),0)>0 ELSE 0 END,
-		CASE WHEN json_valid(body) AND json_extract(body,'$.Scope') IS NOT 'chat' THEN COALESCE((SELECT group_concat(COALESCE(NULLIF(json_extract(value,'$.Quote'),''),json_extract(value,'$.Text')),' ')
+        CASE WHEN sourced THEN coalesce(json_extract(body,'$.MarkStyle'),'') ELSE '' END,
+        CASE WHEN sourced THEN coalesce(json_extract(body,'$.MarkColor'),'') ELSE '' END,
+        CASE WHEN sourced THEN coalesce(json_extract(body,'$.Sources[0].Chapter'),json_extract(body,'$.Turns[0].Sources[0].Chapter'),'') ELSE '' END,
+        CASE WHEN sourced THEN coalesce(nullif(json_extract(body,'$.Sources[0].Range'),''),json_extract(body,'$.Sources[0].Locator'),nullif(json_extract(body,'$.Turns[0].Sources[0].Range'),''),json_extract(body,'$.Turns[0].Sources[0].Locator'),'') ELSE '' END,
+        CASE WHEN json_extract(body,'$.NoteVersion')=1 AND json_extract(body,'$.Scope')='document'
+             THEN json_extract(body,'$.Preset','$.Chapter','$.Locator','$.DocumentHref') END,
+        CASE WHEN json_extract(body,'$.Scope') IN ('selection','chapter','chapter_part','page')
+             THEN coalesce(json_extract(body,'$.ChapterHref'),'') ELSE '' END,
+        substr(coalesce(nullif(json_extract(body,'$.Thoughts'),''),nullif(json_extract(body,'$.Body'),''),json_extract(body,'$.Answer'),''),1,160),
+        coalesce(json_extract(body,'$.Body'),'') || char(10) || coalesce(json_extract(body,'$.Thoughts'),''),
+		CASE WHEN sourced AND json_extract(body,'$.NoteVersion')=1 THEN json_extract(body,'$.Marks') END,
+		CASE WHEN sourced AND (json_array_length(body,'$.Sources')>1 OR json_array_length(body,'$.Turns[0].Sources')>1)
+		     THEN (SELECT json_group_array(DISTINCT json_extract(value,'$.Range'))
+		           FROM json_each(CASE WHEN json_type(body,'$.Sources')='array' THEN json_extract(body,'$.Sources')
+		                               ELSE json_extract(body,'$.Turns[0].Sources') END)
+		           WHERE key>0 AND type='object' AND json_type(value,'$.Range')='text') END,
+		CASE WHEN sourced AND json_extract(body,'$.NoteVersion')=1 AND json_extract(body,'$.Summary')=1 THEN json_extract(body,'$.ChapterHref') END,
+		COALESCE(length(json_extract(body,'$.Answer')),length(json_extract(body,'$.Turns[0].answer')),0)>0,
+		CASE WHEN sourced THEN COALESCE((SELECT group_concat(COALESCE(NULLIF(json_extract(value,'$.Quote'),''),json_extract(value,'$.Text')),' ')
 		  FROM json_each(CASE WHEN json_type(body,'$.Sources')='array' THEN json_extract(body,'$.Sources')
 		   WHEN json_type(body,'$.Turns[0].Sources')='array' THEN json_extract(body,'$.Turns[0].Sources') ELSE '[]' END) WHERE type='object'),'') ELSE '' END
-		FROM (SELECT id,title,updated,CAST(content AS TEXT) AS body FROM assistant_items WHERE scope=? AND kind=?)
+		FROM (SELECT *,coalesce(json_extract(body,'$.Scope'),'') NOT IN ('chat','document') AS sourced
+		      FROM (SELECT id,title,updated,CASE WHEN json_valid(CAST(content AS TEXT)) THEN CAST(content AS TEXT) ELSE '{}' END AS body
+		            FROM assistant_items WHERE scope=? AND kind=?))
 		ORDER BY updated DESC`, scope, Note)
 	if err != nil {
 		return nil, err
@@ -160,9 +205,20 @@ func (s *Store) NoteIndex(ctx context.Context, key Key) ([]NoteIndex, error) {
 	var out []NoteIndex
 	for rows.Next() {
 		var entry NoteIndex
-		var marks, href *string
-		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Updated, &entry.MarkStyle, &entry.MarkColor, &entry.Chapter, &entry.Locator, &entry.Preview, &entry.noteText, &marks, &href, &entry.FromAI, &entry.SearchText); err != nil {
+		var marks, ranges, href, document *string
+		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Updated, &entry.MarkStyle, &entry.MarkColor, &entry.Chapter, &entry.Locator, &document, &entry.ChapterHref, &entry.Preview, &entry.noteText, &marks, &ranges, &href, &entry.FromAI, &entry.SearchText); err != nil {
 			return nil, err
+		}
+		if document != nil && entry.FromAI {
+			var fields [4]string
+			if json.Unmarshal([]byte(*document), &fields) == nil && ValidDocumentContext(readingrecord.Document, fields[0], fields[1], fields[2], fields[3]) {
+				entry.Preset, entry.Chapter, entry.Locator, entry.ChapterHref = fields[0], fields[1], fields[2], fields[3]
+			}
+		}
+		if ranges != nil && json.Unmarshal([]byte(*ranges), &entry.ExtraRanges) == nil {
+			entry.ExtraRanges = slices.DeleteFunc(entry.ExtraRanges, func(span string) bool {
+				return span == entry.Locator || !readingtext.IsTextRange(span)
+			})
 		}
 		if href != nil {
 			entry.SummaryHref = *href

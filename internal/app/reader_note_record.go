@@ -23,10 +23,20 @@ type assistantMaterial struct {
 	Partial       bool `json:",omitempty"`
 }
 
+// This metadata belongs to the successful turn, not to its reusable context.
+// In particular a chapter path must not change what counts as the same book.
+type documentTag struct {
+	Preset       string `json:",omitempty"`
+	Chapter      string `json:",omitempty"`
+	Locator      string `json:",omitempty"`
+	DocumentHref string `json:",omitempty"`
+}
+
 // Keep citation maps local. Only Exchange enters a follow-up request.
 // Chapter batches retain the summaries with their original CFIs.
 type assistantTurn struct {
 	readingrecord.Exchange
+	documentTag
 	Sources        []readingtext.Fragment
 	Material       assistantMaterial
 	Access         readingrecord.TemplateAccess
@@ -62,7 +72,8 @@ func dialogScope(scope readingrecord.Scope) bool {
 }
 
 func (turn assistantTurn) validChat() bool {
-	return len(turn.ContextRanges) == 0 && dialogScope(turn.Material.Scope) && turn.Material == (assistantMaterial{Scope: turn.Material.Scope}) && len(turn.Sources) == 0 &&
+	return readingstate.ValidDocumentContext(turn.Material.Scope, turn.Preset, turn.Chapter, turn.Locator, turn.DocumentHref) &&
+		len(turn.ContextRanges) == 0 && dialogScope(turn.Material.Scope) && turn.Material == (assistantMaterial{Scope: turn.Material.Scope}) && len(turn.Sources) == 0 &&
 		turn.Access == (readingrecord.TemplateAccess{}) && turn.Coverage == "" && !turn.Edited && !turn.ChapterSummary &&
 		(turn.Template == "" || turn.Template == turn.Question) && turn.Exchange.ValidChat()
 }
@@ -71,7 +82,7 @@ func (turn assistantTurn) validRecord() bool {
 	if dialogScope(turn.Material.Scope) {
 		return turn.validChat()
 	}
-	if dialogScope(turn.Coverage) || len(turn.Sources) == 0 || len(turn.Sources) > readingtext.MaxParts || strings.TrimSpace(turn.Answer) == "" {
+	if turn.documentTag != (documentTag{}) || dialogScope(turn.Coverage) || len(turn.Sources) == 0 || len(turn.Sources) > readingtext.MaxParts || strings.TrimSpace(turn.Answer) == "" {
 		return false
 	}
 	if len(turn.ContextRanges) > 64 {
@@ -136,6 +147,7 @@ func localAnswer(h assistantTurn) readingstate.NoteData {
 	data := readingstate.NoteData{
 		NoteVersion: 1, Sources: slices.Clone(h.Sources), Question: h.Question, Answer: h.Answer, Body: h.Answer,
 		Scope: string(m.Scope), Part: m.Part, Parts: m.Parts, ChapterHref: m.Href, Template: h.Template,
+		Preset: h.Preset, Chapter: h.Chapter, Locator: h.Locator, DocumentHref: h.DocumentHref,
 		Summary: h.ChapterSummary, TemplateVersion: 1, Generated: h.Generated, Edited: h.Edited, Sample: m.Sample, Partial: m.Partial,
 	}
 	if h.Coverage != "" {

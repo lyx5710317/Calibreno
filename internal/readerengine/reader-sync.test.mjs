@@ -340,6 +340,89 @@ test('citation highlights the exact source briefly, then returns or reports a st
     assert.equal(timers.size, 1) // only the normal automatic position save
 })
 
+test('book quote scans support cancellation and supersession without cancelling evidence searches', async () => {
+    const { api, env, timers } = await reader()
+    const scans = []
+    env.findBookQuotes = (view, quotes, cancelled) => new Promise(resolve => scans.push({ resolve, cancelled }))
+    const first = api.matchQuotes(1, ['第一次核对短引'])
+    api.cancelSearch(1)
+    api.cancelQuotes(2)
+    assert.equal(scans[0].cancelled(), false)
+    const second = api.matchQuotes(2, ['第二次核对短引'])
+    assert.equal(await first, null)
+    assert.equal(scans[0].cancelled(), true)
+    api.cancelQuotes(2)
+    assert.equal(await second, null)
+    assert.equal(scans[1].cancelled(), true)
+    const third = api.matchQuotes(3, ['第三次核对短引'])
+    const hit = { index: 0, text: '第三次核对短引', locator: 'start', range: 'exact' }
+    scans[2].resolve([hit])
+    assert.deepEqual(JSON.parse(await third), [hit])
+    assert.equal(timers.size, 0)
+    const timeout = api.matchQuotes(4, ['超时应结束查找'])
+    for (const callback of timers) callback()
+    assert.equal(await timeout, null)
+    assert.equal(scans[3].cancelled(), true)
+    assert.equal(timers.size, 0)
+    const closing = api.matchQuotes(5, ['关闭阅读器应立即取消'])
+    await api.finish()
+    assert.equal(await closing, null)
+    assert.equal(scans[4].cancelled(), true)
+})
+
+test('an unresponsive quotation document does not lock the page turn queue', async () => {
+    const { api, view, timers, env } = await reader()
+    view.isFixedLayout = false
+    view.book.sections = [{ createDocument: () => new Promise(() => {}) }]
+    env.cleanDocument = doc => doc
+    const jump = api.visitQuote('start', 'exact', '他听见三次鸣笛。')
+    const turn = api.next()
+    await new Promise(resolve => setImmediate(resolve))
+    for (const callback of timers) callback()
+    await Promise.all([jump, turn])
+    const after = JSON.parse(api.snapshot())
+    assert.equal(after.citationError, 1)
+    assert.equal(after.canReturn, false)
+    assert.equal(after.progress, 0.8)
+})
+
+test('book quotes verify before moving, recheck mounted text and keep the original return point', async () => {
+    const { api, view, env } = await reader()
+    await api.next()
+    const original = JSON.parse(api.snapshot()).locator
+    const excerpt = '他听见三次鸣笛。'
+    const detached = { value: excerpt }
+    const mounted = { value: excerpt }
+    const jumps = [], marks = new Map()
+    view.isFixedLayout = false
+    view.book.sections = [{ createDocument: async () => detached }]
+    view.resolveCFI = () => ({ index: 0, anchor: () => ({ startContainer: {} }) })
+    view.goTo = async locator => { jumps.push(locator); return true }
+    env.cleanDocument = doc => doc
+    env.quoteRange = (_, doc, index, loc, span, text) =>
+        index === 0 && loc === 'start' && span === 'exact' && text === doc.value ? { doc } : null
+    env.Overlayer = { highlight() {} }
+    const overlayer = { add(id, range) { marks.set(id, range.doc) }, remove(id) { marks.delete(id) } }
+    view.renderer = { getContents: () => [{ index: 0, doc: mounted, overlayer }] }
+    await api.visitQuote('start', 'exact', '他听见两次鸣笛。')
+    assert.deepEqual(jumps, [])
+    assert.equal(JSON.parse(api.snapshot()).citationError, 1)
+    mounted.value = '文字发生变化'
+    await api.visitQuote('start', 'exact', excerpt)
+    assert.deepEqual(jumps, ['start', original])
+    assert.equal(JSON.parse(api.snapshot()).canReturn, false)
+    assert.equal(JSON.parse(api.snapshot()).citationError, 2)
+    assert.equal(marks.size, 0)
+    mounted.value = excerpt
+    await api.visitQuote('start', 'exact', excerpt)
+    assert.equal(marks.get('calibreno-citation'), mounted)
+    assert.equal(JSON.parse(api.snapshot()).canReturn, true)
+    await api.returnFromCitation()
+    assert.equal(marks.size, 0)
+    assert.equal(JSON.parse(api.snapshot()).canReturn, false)
+    assert.deepEqual(jumps, ['start', original, 'start', original])
+})
+
 test('selection can annotate without an assistant button in Lite', async () => {
     const { api, env, events, view } = await reader()
     const element = () => ({

@@ -36,6 +36,12 @@ func readingMarkdown(text string, count int) string {
 // Only local fragments from the reviewed request are navigable. A note
 // uses its own sources even after the conversation has been deleted.
 func renderReadingAnswer(c *ui.Context, text string, sources []readingtext.Fragment, visit func(readingtext.Fragment)) {
+	renderLinkedAnswer(c, text, readingMarkdown(text, len(sources)), "#source-", sources, visit)
+}
+
+// Book-file replies supply their own verified links. Keep model-authored
+// numbers and Markdown links separate from application-generated anchors.
+func renderLinkedAnswer(c *ui.Context, text, markup, prefix string, sources []readingtext.Fragment, visit func(readingtext.Fragment)) {
 	const body = 14
 	style := markdown.Theme{FontSize: body, LineHeight: 1.6, Link: pal().TextAccent, LinkWeight: 600,
 		BlockSpacing: float32(theme.Space12) / body, ItemSpacing: float32(theme.Space6) / body}
@@ -43,10 +49,10 @@ func renderReadingAnswer(c *ui.Context, text string, sources []readingtext.Fragm
 		style.Headings[level] = markdown.HeadingStyle{Size: size / body, Weight: 600,
 			Top: float32(theme.Space16) / body, Bottom: float32(theme.Space6) / body}
 	}
-	md := markdown.View(c.Key("markdown"), readingMarkdown(text, len(sources)), &markdown.Options{
+	md := markdown.View(c.Key("markdown"), markup, &markdown.Options{
 		Theme: &style,
 		OnLink: func(url string) {
-			idText, ok := strings.CutPrefix(url, "#source-")
+			idText, ok := strings.CutPrefix(url, prefix)
 			if !ok {
 				return
 			}

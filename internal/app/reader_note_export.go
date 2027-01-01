@@ -17,28 +17,45 @@ import (
 
 // Export excerpts and the reader's own text, without internal IDs, file paths,
 // precise locations or service metadata. Escape embedded markup in book text.
-var noteEscaper = strings.NewReplacer("\\\\", "\\\\\\\\", "&", "&amp;", "<", "&lt;", ">", "&gt;", "[", "\\[", "]", "\\]", "!", "\\!")
+var noteEscaper = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\\", "\\\\", "&", "&amp;", "<", "&lt;", ">", "&gt;", "[", "\\[", "]", "\\]", "!", "\\!")
+
+func noteHeading(s string) string {
+	return noteEscaper.Replace(strings.Join(strings.Fields(s), " "))
+}
 
 func noteMarkdown(title string, n readingstate.NoteData) string {
 	var text strings.Builder
 
-	fmt.Fprintln(&text, "## "+noteEscaper.Replace(strings.Join(strings.Fields(title), " ")))
+	fmt.Fprintln(&text, "## "+noteHeading(title))
+	if n.Chapter != "" {
+		fmt.Fprintln(&text, "\n"+noteHeading(n.Chapter))
+	}
+	writeNoteContent(&text, n, "", false)
+	return text.String()
+}
+
+func writeNoteContent(text *strings.Builder, n readingstate.NoteData, chapter string, report bool) {
 	for _, src := range n.Sources {
 		quote := src.Quote
 		if quote == "" {
 			quote = src.Text
 		}
-		if src.Chapter != "" {
-			fmt.Fprintln(&text, "\n"+noteEscaper.Replace(src.Chapter))
+		if src.Chapter != "" && src.Chapter != chapter {
+			fmt.Fprintln(text, "\n"+noteHeading(src.Chapter))
 		}
-		fmt.Fprintln(&text, "\n> "+strings.ReplaceAll(noteEscaper.Replace(quote), "\n", "\n> "))
+		fmt.Fprintln(text, "\n> "+strings.ReplaceAll(noteEscaper.Replace(quote), "\n", "\n> "))
 	}
-	for _, line := range []string{n.Body, n.Thoughts} {
-		if line != "" {
-			fmt.Fprintln(&text, "\n"+noteEscaper.Replace(line))
+	// An intentionally cleared or edited copy must never resurrect the
+	// original model response in an export.
+	if n.Body != "" {
+		fmt.Fprintln(text, "\n"+noteEscaper.Replace(n.Body))
+	}
+	if n.Thoughts != "" {
+		if report {
+			fmt.Fprintln(text, "\n**"+locales.ReadingThoughts()+"**")
 		}
+		fmt.Fprintln(text, "\n"+noteEscaper.Replace(n.Thoughts))
 	}
-	return text.String()
 }
 
 func writeNotesFile(path, title string, rows []readingstate.NoteIndex, load func(readingstate.Item) (readingstate.NoteData, error)) error {
@@ -53,17 +70,8 @@ func writeNotesFile(path, title string, rows []readingstate.NoteIndex, load func
 		return err
 	}
 	w := bufio.NewWriter(f)
-	fmt.Fprintln(w, "# "+noteEscaper.Replace(strings.Join(strings.Fields(title), " ")))
-	for _, row := range rows {
-		var data readingstate.NoteData
-		data, err = load(row.Item)
-		if err != nil {
-			break
-		}
-		if _, err = fmt.Fprintln(w, "\n"+noteMarkdown(row.Title, data)); err != nil {
-			break
-		}
-	}
+	fmt.Fprintln(w, "# "+noteHeading(title))
+	err = writeNoteReport(w, rows, load)
 	if err = errors.Join(err, w.Flush(), f.Close()); err != nil {
 		_ = os.Remove(path)
 	}

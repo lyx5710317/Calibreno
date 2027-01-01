@@ -11,6 +11,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/i18n"
+
+	"dalibre/cmd/dalibre/locales"
 	"dalibre/internal/readingai"
 	"dalibre/internal/readingtext"
 )
@@ -80,6 +83,49 @@ func stationRead(t *testing.T, sources []string, scope readingai.Scope) readingt
 		}
 		b, err := json.Marshal(data)
 		return string(b), err
+	}
+}
+
+// The same six buttons have distinct drafts for an attached book and
+// local excerpts. Only the latter may rely on sampling or a name filter.
+func TestHomePromptReadingScopes(t *testing.T) {
+	const chapter = "QT731"
+	for _, tc := range []struct{ lang, sample, names, quote string }{
+		{"zh-Hans", "抽样", "人物：陆青、小满。", "双引号"},
+		{"zh-Hant", "抽樣", "角色：陆青、小满。", "雙引號"},
+		{"en", "sample", " Characters: 陆青、小满.", "double quotes"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			i18n.SetLocaleFunc(func() string { return tc.lang })
+			t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+			for _, id := range quickHome {
+				local, book := quickPrompts[id].text(), bookPrompt(id, chapter)
+				if local == "" || book == "" || strings.Contains(book, tc.sample) ||
+					strings.Contains(local, tc.sample) != (id == "book") {
+					t.Errorf("%s: incorrect sampling disclosure", id)
+				}
+				title := promptLabel(id)
+				switch id {
+				case "chapter", "foreshadow", "annotate":
+					title = chapter + " · " + title
+					if !strings.HasPrefix(book, locales.ReadingBookChapter()+" · "+chapter+"\n") {
+						t.Errorf("%s: missing editable chapter name", id)
+					}
+				case "book":
+					title = locales.ReadingBookTitle()
+				case "people", "roles":
+					if characterQuery(local) != "" || characterQuery(local+tc.names) != "陆青、小满" {
+						t.Errorf("%s: name lookup must use only the reader's explicit names", id)
+					}
+				}
+				if id == "annotate" && (!strings.Contains(local, tc.quote) || !strings.Contains(book, tc.quote)) {
+					t.Error("marking should ask for quoted text in both modes")
+				}
+				if conversationTitle(local) != promptLabel(id) || conversationTitle(book) != title {
+					t.Errorf("%s: preset no longer recognized in history", id)
+				}
+			}
+		})
 	}
 }
 

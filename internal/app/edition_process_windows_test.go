@@ -80,7 +80,7 @@ func runProcessSamples(t *testing.T, large bool) {
 		cmd.Dir = profile
 		cmd.Env = append(os.Environ(), probeLibrary+"="+root, "CALIBRENO_PROBE_EPUB="+sample,
 			"APPDATA="+profile, "LOCALAPPDATA="+profile, "WEBVIEW2_USER_DATA_FOLDER="+filepath.Join(profile, "wv2"))
-		if illustrated {
+		if illustrated || os.Getenv(probeQuotes) == "1" {
 			// Keep the normal 100 ms page turn delay in the hidden test window.
 			cmd.Env = append(cmd.Env, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--disable-background-timer-throttling")
 		}
@@ -160,7 +160,11 @@ func largeProbeEPUB(t *testing.T, small string) string {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := io.WriteString(page, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Two</title></head><body><p>Second chapter marker</p></body></html>`); err != nil {
+			body := `<p>Second chapter marker</p>`
+			if os.Getenv(probeQuotes) == "1" {
+				body += quoteProbeParagraphs
+			}
+			if _, err := io.WriteString(page, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Two</title></head><body>`+body+`</body></html>`); err != nil {
 				t.Fatal(err)
 			}
 			entry, err = w.CreateHeader(&zip.FileHeader{Name: "media/more.bin", Method: zip.Store})
@@ -287,6 +291,8 @@ func measureEditionProcess() error {
 				switch {
 				case os.Getenv("CALIBRENO_PROBE_ILLUSTRATED") == "1":
 					check = checkIllustratedReading
+				case os.Getenv(probeQuotes) == "1":
+					check = checkQuoteNavigation
 				case os.Getenv("CALIBRENO_PROBE_CHAPTER") == "1":
 					check = checkDistantChapter
 				}
