@@ -38,7 +38,7 @@ func (a *App) readingBackupSettings(c *ui.Context) {
 	}
 	widgets.Hairline(c)
 	heading(c, locales.ReaderArchive(), locales.ReaderArchiveBody())
-	ui.Row(c).Gap(theme.Space8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(theme.Space8).Wrap().AlignItems(ui.Center).Children(func() {
 		widgets.ButtonSized(c, widgets.Secondary, icons.Download, locales.ReaderArchiveExport(), theme.ControlS).Disabled(r.archiveBusy).OnClick(func() { a.readingArchiveDialog(false) })
 		widgets.ButtonSized(c, widgets.Secondary, icons.Refresh, locales.ReaderArchiveImport(), theme.ControlS).Disabled(r.archiveBusy).OnClick(func() {
 			if len(r.windows) != 0 {

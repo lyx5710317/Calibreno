@@ -463,7 +463,7 @@
   "welcomeOpenLibrary": "ライブラリを開く…",
   "welcomeCreateLibrary": "新規ライブラリを作成",
   "welcomeRecent": "最近使った項目",
-  "welcomeFoundOnThisMac": "このMacで見つかったライブラリ",
+  "welcomeFoundOnDevice": "この端末で見つかったライブラリ",
   "welcomeCouldntOpen": "「{name}」を開けませんでした",
   "welcomeLibraryMissingDetail": "{path}が見つかりません。移動されたか、ドライブが接続されていない可能性があります。もう一度選択するか、別のライブラリを開いてください。",
   "welcomeRemoveFromRecentLabel": "「{name}」を最近使った項目から削除",

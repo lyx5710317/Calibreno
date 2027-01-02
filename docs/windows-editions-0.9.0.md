@@ -86,7 +86,7 @@ foreach ($v in 'full','lite') {
 
 ## 独立更新渠道
 
-默认预览包只展示版本信息。正式构建可显式使用 `./scripts/build-windows.ps1 -Installer -SignedUpdates`。两版在同一设置文件中分别使用 `appUpdates` 和 `liteUpdates`，隔离预发布选项、跳过的版本和检查时间。
+默认预览包显示版本信息并提示手动安装新版。正式构建可显式使用 `./scripts/build-windows.ps1 -Installer -SignedUpdates`。两版在同一设置文件中分别使用 `appUpdates` 和 `liteUpdates`，隔离预发布选项、跳过的版本和检查时间。
 
 | 项目 | 完整版 | Lite |
 | --- | --- | --- |
@@ -103,6 +103,30 @@ foreach ($v in 'full','lite') {
 
 ```powershell
 go test -count=1 -tags=editioncheck -timeout 25m -run '^TestSignedEditionPackages$' ./cmd/calibreno-setup
+```
+
+### 在本机准备两套 GitHub Release 材料
+
+[准备脚本](../scripts/prepare-edition-release.ps1)适用于同批构建的两套签名更新、便携 ZIP 和安装程序。它只在本地写入草稿，不创建标签，不发布附件。两版正式更新公钥应来自受控的发行环境。私钥仅用于构建，检查阶段只需要两版公钥。
+
+```powershell
+$products = @(& ./scripts/build-windows.ps1 -Edition Both -Installer -SignedUpdates)
+$build = Split-Path -Parent ($products | Where-Object { $_.Path -like '*.zip' } | Select-Object -First 1).Path
+& ./scripts/prepare-edition-release.ps1 -Build $build
+```
+
+- [更新包检查](../scripts/verify-edition-updates/main.go)核对目标仓库、标签、版本、字节数、签名和解压后的逐文件内容。只读流式比对，不将归档路径解压到磁盘。随后复核安装器、ZIP、程序目录和校验清单。
+- 输出目录为 `release-drafts/full-v0.9.0` 和 `release-drafts/lite-v0.9.0`。每版有独立的 `NOTES.md` 和 `assets`。后者仅包含该版安装程序、便携 ZIP、签名更新清单、更新压缩包与覆盖这四个文件的 `SHA256SUMS.txt`。不覆盖已有草稿。
+- 发布前复核更新公钥及发布者身份，确认目标提交、标签和对应的五个附件。不要把两个目录的同名文件混放。预览包和临时测试密钥生成的任何附件都不能用于正式发行。
+- 若需完整离线演练，在安装了 NSIS 的测试环境运行以下命令。密钥由测试进程临时生成，另有回环服务器验证失败重试和应用重启。
+
+```powershell
+$env:CALIBRENO_TEST_RELEASE_PREPARE = '1'
+try {
+    go test -count=1 -tags=editioncheck -timeout 25m -run '^TestSignedEditionPackages$' ./cmd/calibreno-setup
+} finally {
+    Remove-Item Env:CALIBRENO_TEST_RELEASE_PREPARE
+}
 ```
 
 ## 后续验收和按需组件

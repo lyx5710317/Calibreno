@@ -29,7 +29,7 @@ func TestSignedEditionPackages(t *testing.T) {
 		t.Setenv(prefix+"PUBLIC_KEY", base64.StdEncoding.EncodeToString(pub))
 		t.Setenv(prefix+"PRIVATE_KEY", base64.StdEncoding.EncodeToString(private))
 	}
-	command := exec.CommandContext(t.Context(), "pwsh", "-NoProfile", "-Command", `$ErrorActionPreference="Stop"; $items=@(& ./scripts/build-windows.ps1 -Edition Both -SignedUpdates); $out=Split-Path -Parent ($items|Where-Object { $_.Path -like "*.zip" }|Select-Object -First 1).Path; Write-Output "OUTPUT=$out"`)
+	command := exec.CommandContext(t.Context(), "pwsh", "-NoProfile", "-Command", `$ErrorActionPreference="Stop"; $items=@(& ./scripts/build-windows.ps1 -Edition Both -SignedUpdates -Installer:($env:CALIBRENO_TEST_RELEASE_PREPARE -eq "1")); $out=Split-Path -Parent ($items|Where-Object { $_.Path -like "*.zip" }|Select-Object -First 1).Path; Write-Output "OUTPUT=$out"`)
 	command.Dir = filepath.Join("..", "..")
 	result, err := command.CombinedOutput()
 	if err != nil {
@@ -42,6 +42,30 @@ func TestSignedEditionPackages(t *testing.T) {
 	path = strings.TrimSpace(path)
 	for _, name := range []string{"FULL", "LITE"} {
 		t.Setenv("CALIBRENO_"+name+"_UPDATE_PRIVATE_KEY", "")
+	}
+	if os.Getenv("CALIBRENO_TEST_RELEASE_PREPARE") == "1" {
+		cmd := exec.CommandContext(t.Context(), "pwsh", "-NoProfile", "-File", "./scripts/prepare-edition-release.ps1", "-Build", path)
+		cmd.Dir = command.Dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("preparing release fixtures: %v\n%s", err, out)
+		}
+		for name := range keys {
+			data, err := os.ReadFile(filepath.Join(path, "updates", name, "update-windows-amd64.json"))
+			var feed struct{ Version string }
+			if err != nil || json.Unmarshal(data, &feed) != nil || feed.Version == "" {
+				t.Fatal("missing release version")
+			}
+			draft := filepath.Join(path, "release-drafts", name+"-v"+feed.Version)
+			files, err := os.ReadDir(filepath.Join(draft, "assets"))
+			if err != nil || len(files) != 5 {
+				t.Fatal("wrong draft asset count", name, err)
+			}
+			notes, err := os.ReadFile(filepath.Join(draft, "NOTES.md"))
+			if err != nil || !strings.Contains(string(notes), "Calibreno "+name+" "+feed.Version) {
+				t.Fatal("wrong release notes", name)
+			}
+		}
+		t.Log("both offline release drafts verified with temporary keys")
 	}
 	for name, key := range keys {
 		dir := filepath.Join(path, "updates", name)

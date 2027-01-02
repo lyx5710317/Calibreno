@@ -541,15 +541,26 @@ func (a *App) sidebarFooter(c *ui.Context) {
 
 // ---- Toolbar
 
+const (
+	toolbarTitleWidth   = 790 // room for the title, count and a short search field
+	toolbarCompactWidth = 600
+)
+
 func (a *App) toolbar(c *ui.Context) {
 	// The window's caption buttons, where there are some on the right,
 	// sit over the detail panel when it shows, else over the toolbar.
 	right := float32(theme.Space24)
-	if !a.detailShown() {
+	// Compute this frame's usable width so opening the detail panel or
+	// restoring a library doesn't briefly put controls under the caption.
+	w, _ := c.Size()
+	w -= theme.SidebarWidth
+	if a.detailShown() {
+		w -= theme.DetailWidth
+	} else {
 		right += c.TitleBar().Right
+		w -= c.TitleBar().Right
 	}
-	w := a.mainBox.Bounds(c).W
-	noTitle, compact := w > 0 && w < 640, w > 0 && w < 540
+	noTitle, compact := w < toolbarTitleWidth, w < toolbarCompactWidth
 	left, gap := float32(theme.Space32), float32(theme.Space8)
 	if compact {
 		left, gap = theme.Space16, theme.Space4
@@ -576,7 +587,7 @@ func (a *App) toolbar(c *ui.Context) {
 		// An action's results are a list in the action's own order: nothing
 		// to search, lay out or sort.
 		if results == nil {
-			a.listControls(c)
+			a.queryControls(c, &a.query, a.saveSettings, a.clearLibrarySelection, w)
 		}
 		a.sharingButton(c)
 		a.agentsButton(c)
@@ -599,20 +610,23 @@ func (a *App) toolbar(c *ui.Context) {
 	})
 }
 
-// listControls are the toolbar's search, layout, and sort controls.
-func (a *App) listControls(c *ui.Context) {
-	a.queryControls(c, &a.query, a.saveSettings, a.clearLibrarySelection)
-}
-
 // queryControls are the search field, layout, and sort order of the
 // list of books q selects: sorted is told when the order changes, searched
 // when the search does.
-func (a *App) queryControls(c *ui.Context, q *catalog.Query, sorted, searched func()) {
-	minSearch := float32(104)
-	if w := a.mainBox.Bounds(c).W; w > 0 && w < 540 {
+func (a *App) queryControls(c *ui.Context, q *catalog.Query, sorted, searched func(), w float32) {
+	minSearch, searchWidth := float32(104), float32(260)
+	if w > 0 && w < toolbarCompactWidth {
 		minSearch = 88
 	}
-	ui.SearchField(c, &q.Search).Placeholder(locales.MainSearchPlaceholder()).Label(locales.MainSearchLabel()).Width(260).Shrink(1).MinWidth(minSearch).Bind(&a.searchFocus).OnChange(searched)
+	if q == &a.query && w >= toolbarTitleWidth {
+		// Reserve space for a readable title and count before growing search.
+		searchWidth = min(searchWidth, w-660)
+	}
+	placeholder := locales.MainSearchPlaceholder()
+	if searchWidth < 220 || w > 0 && w < toolbarTitleWidth {
+		placeholder = locales.FetchMetaSearch()
+	}
+	ui.SearchField(c, &q.Search).Placeholder(placeholder).Label(locales.MainSearchLabel()).Width(searchWidth).Shrink(1).MinWidth(minSearch).Bind(&a.searchFocus).OnChange(searched)
 	a.viewToggle(c)
 	sort := widgets.IconButton(c, icons.Sort, locales.MainSortButton(sortLabel(q.Sort)), false)
 	sort.PopoverMenuButton(func(m *ui.Menu) {
@@ -780,14 +794,25 @@ func (a *App) emptyState(c *ui.Context) {
 		if len(a.books) == 0 {
 			ui.Text(c, locales.MainEmptyTitle()).FontWeight(600).FontSize(18)
 			ui.Text(c, locales.MainEmptyHint()).TextColor(pal().TextSecondary)
-			if widgets.Button(c, widgets.Primary, icons.Plus, locales.CommonAddBooks()).Disabled(!a.canChooseImport()).Margin(theme.Space8, 0, 0, 0).Clicked() {
-				a.chooseBooks()
-			}
+			ui.Row(c).Gap(theme.Space8).Wrap().Margin(theme.Space8, 0, 0, 0).Children(func() {
+				if widgets.Button(c, widgets.Primary, icons.Plus, locales.CommonAddBooks()).Disabled(!a.canChooseImport()).Clicked() {
+					a.chooseBooks()
+				}
+				if widgets.Button(c, widgets.Secondary, icons.Folder, locales.BatchAddFolders()).Disabled(!a.canChooseImport()).Clicked() {
+					a.chooseImport(true)
+				}
+			})
 			return
 		}
-		ui.Text(c, locales.MainNoMatchTitle()).FontWeight(600).FontSize(18)
-		ui.Text(c, locales.MainNoMatchHint()).TextColor(pal().TextSecondary)
-		if widgets.Button(c, widgets.Secondary, nil, locales.MainClearFilters()).Margin(theme.Space8, 0, 0, 0).Clicked() {
+		title, hint, action := locales.MainNoMatchTitle(), locales.MainNoMatchHint(), locales.MainClearFilters()
+		if a.query.Shelf == catalog.RecentlyAdded && a.counts.Recent == 0 && a.query.Search == "" {
+			title, hint, action = locales.MainNoRecent(), "", locales.MainNavAllBooks()
+		}
+		ui.Text(c, title).FontWeight(600).FontSize(18)
+		if hint != "" {
+			ui.Text(c, hint).TextColor(pal().TextSecondary)
+		}
+		if widgets.Button(c, widgets.Secondary, nil, action).Margin(theme.Space8, 0, 0, 0).Clicked() {
 			shelf := catalog.AllBooks
 			if a.query.Shelf == catalog.RecentlyAdded && a.counts.Recent > 0 {
 				shelf = a.query.Shelf

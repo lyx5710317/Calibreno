@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var ErrBackupChanged = errors.New("backup contents changed or are incomplete")
@@ -26,6 +27,24 @@ type OfflineBackup struct {
 }
 
 const offlineManifest = "calibreno-library.json"
+
+var ErrBackupDestination = errors.New("choose a destination outside the source and other backups")
+
+// OfflineBackupRoot recognizes both the container and its library folder.
+// Even a damaged backup must not be opened as a writable library.
+func OfflineBackupRoot(path string) string {
+	path = filepath.Clean(path)
+	if strings.EqualFold(filepath.Base(path), "library") {
+		parent := filepath.Dir(path)
+		if _, err := os.Lstat(filepath.Join(parent, offlineManifest)); err == nil {
+			return parent
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(path, offlineManifest)); err == nil {
+		return path
+	}
+	return ""
+}
 
 type backupReader struct {
 	context.Context
@@ -242,8 +261,13 @@ func publishOffline(ctx context.Context, source, target string, restore bool) (O
 		if err != nil {
 			return zero, err
 		}
-		if os.SameFile(st, here) {
-			return zero, errors.New("destination must be outside the source")
+		if _, err := os.Lstat(filepath.Join(p, "metadata.db")); err == nil {
+			return zero, ErrBackupDestination
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return zero, err
+		}
+		if os.SameFile(st, here) || OfflineBackupRoot(p) != "" {
+			return zero, ErrBackupDestination
 		}
 		if filepath.Dir(p) == p {
 			break

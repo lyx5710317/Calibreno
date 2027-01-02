@@ -139,7 +139,7 @@ func (a *App) deviceToolbar(c *ui.Context, v *deviceView) {
 			ui.Text(c, title).FontWeight(600).FontSize(22).LetterSpacing(-0.4).SingleLine().Shrink(1)
 			ui.Text(c, groupDigits(len(v.visible()))).Font(theme.FontMono).FontSize(12).TextColor(pal().TextTertiary)
 		})
-		a.queryControls(c, &v.query, func() {}, v.clearSelection)
+		a.queryControls(c, &v.query, func() {}, v.clearSelection, a.mainBox.Bounds(c).W)
 		a.detailToggleButton(c, locales.MainDetailsTooltip())
 		ui.Box(c).Size(1, 20).Background(pal().Border).Margin(0, theme.Space4)
 		busy := a.dev.busy != "" || a.busy != ""

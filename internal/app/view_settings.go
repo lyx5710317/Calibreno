@@ -127,11 +127,14 @@ func (a *App) settingsDialog(c *ui.Context) {
 	}
 	// One width for every section, the widest's: the window doesn't jump
 	// as the user moves between them.
-	widgets.CompactDialogFrame(c, &a.settingsOpen, settingsWidth, func() {
+	w, h := c.Size()
+	width := min(float32(settingsWidth), w-theme.Space24)
+	height := min(float32(540), max(float32(240), h-2*c.TitleBar().Height-116))
+	widgets.CompactDialogFrame(c, &a.settingsOpen, width, func() {
 		ui.Text(c, locales.CommonSettings()).FontSize(14).FontWeight(600).Grow(1)
 	}, func() {
-		ui.Row(c).Height(540).AlignItems(ui.Stretch).Children(func() {
-			ui.Column(c).Width(168).Padding(theme.Space8).Gap(theme.Space2).Background(pal().Chrome).BorderWidth(0, 1, 0, 0).BorderColor(pal().BorderSubtle).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Height(height).AlignItems(ui.Stretch).Children(func() {
+			ui.Scroll(c).Width(168).Padding(theme.Space8).Gap(theme.Space2).Background(pal().Chrome).BorderWidth(0, 1, 0, 0).BorderColor(pal().BorderSubtle).AlignItems(ui.Stretch).Children(func() {
 				for _, s := range sections {
 					a.navItem(c, "settings:"+s.id, s.icon, s.title(), 0, a.section.group() == s.section, nil, func() { a.openSettings(s.section) })
 				}
@@ -185,6 +188,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 
 func (a *App) closeSettings() {
 	a.settingsOpen = false
+	a.localBackup.picker = nil
 	a.diagnostics.stop()
 	a.clearAIInputs()
 	a.readers.ai.cancelEdit()
@@ -245,11 +249,6 @@ func (a *App) generalPane(c *ui.Context) {
 		})
 		widgets.Hairline(c)
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
-			heading(c, locales.MainViewToggleLabel(), "")
-			a.viewToggle(c)
-		})
-		widgets.Hairline(c)
-		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
 			label := locales.SettingsShowGridBookStatus()
 			heading(c, label, "")
 			on := !a.settings.HideGridBookStatus
@@ -270,12 +269,7 @@ func (a *App) generalPane(c *ui.Context) {
 				a.saveSettings()
 			}
 		})
-		if a.au.updater == nil {
-			widgets.Hairline(c)
-			ui.Text(c, locales.AppUpdatesVersion(versionLabel(a.au.version))).FontSize(13).FontWeight(600)
-		} else {
-			a.updatesGroup(c)
-		}
+		a.updatesGroup(c)
 	})
 }
 
@@ -328,7 +322,7 @@ func (a *App) libraryPane(c *ui.Context) {
 					ui.Text(c, locales.SettingsNoLibraryOpen()).FontSize(13).FontWeight(500)
 					return
 				}
-				ui.Text(c, a.lib.Root).Font(theme.FontMono).FontSize(12).SingleLine().Selectable()
+				ui.Text(c, a.lib.Root).Font(theme.FontMono).FontSize(12).SingleLine().Tooltip(a.lib.Root).Selectable()
 				ui.Text(c, locales.CommonBookCount(a.counts.All)).FontSize(12).TextColor(pal().TextTertiary)
 			})
 			if a.lib != nil {
@@ -336,15 +330,16 @@ func (a *App) libraryPane(c *ui.Context) {
 					revealPath(a.lib.Root)
 				}
 			}
-		})
-		ui.Row(c).Gap(theme.Space8).Children(func() {
-			if widgets.Button(c, widgets.Secondary, icons.Folder, locales.SettingsOpenAnotherLibrary()).Clicked() {
+			label := locales.SettingsOpenAnotherLibrary()
+			if a.lib == nil {
+				label = locales.WelcomeOpenLibrary()
+			}
+			if widgets.ButtonSized(c, widgets.Secondary, nil, label, theme.ControlS).Disabled(a.localBackup.cancel != nil).Clicked() {
 				a.chooseLibrary()
 			}
-			if a.lib != nil && widgets.Button(c, widgets.Secondary, icons.Trash, locales.BinTitle()).Clicked() {
-				a.openRecycleBin()
-			}
 		})
+		a.libraryBackupSettings(c)
+		a.readingBackupSettings(c)
 		widgets.Hairline(c)
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).MinWidth(0).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
@@ -367,7 +362,6 @@ func (a *App) libraryPane(c *ui.Context) {
 			}
 		})
 		a.recoveryDirectorySettings(c)
-		a.readingBackupSettings(c)
 	})
 }
 

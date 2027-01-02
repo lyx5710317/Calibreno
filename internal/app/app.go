@@ -190,6 +190,7 @@ type App struct {
 
 	// settingsOpen shows the Settings window, on section.
 	settingsOpen bool
+	localBackup  libraryBackupState
 	pdfAIEdit    pdfAIEdit
 	section      settingsSection
 	diagnostics  diagnostics
@@ -454,6 +455,10 @@ func (a *App) openLibrary(root string) {
 	if root == "" {
 		return
 	}
+	if a.localBackup.cancel != nil {
+		a.toast("%s", locales.LocalBackupBusy())
+		return
+	}
 	if a.bin.writing || a.batch.work || a.health.repairing || len(a.imports) > 0 {
 		a.toast("%s", locales.BatchSwitchBusy())
 		return
@@ -519,6 +524,18 @@ func (a *App) startLibraryOpen() {
 			})
 			return
 		}
+		if backup := calibre.OfflineBackupRoot(root); backup != "" {
+			a.post(func() {
+				if gen != a.loadGen {
+					return
+				}
+				a.loading, a.linkWait, a.inboxLinkWait = false, bookRef{}, false
+				a.syncAIMemoryLibrary()
+				a.openSettings(sectionLibrary)
+				a.localBackup = libraryBackupState{source: backup, message: locales.LocalBackupDetected()}
+			})
+			return
+		}
 		lib, err := a.open(root)
 		var recoveryErr error
 		var snapshot librarySnapshot
@@ -561,6 +578,7 @@ func (a *App) startLibraryOpen() {
 				a.lib.Close()
 			}
 			lib.SetKeepNames(a.settings.KeepNames)
+			a.localBackup = libraryBackupState{}
 			a.lib, a.libID = lib, uuid
 			a.bin, a.reviewCopies = recycleState{}, duplicateDialog{}
 			a.deleteOpen = false

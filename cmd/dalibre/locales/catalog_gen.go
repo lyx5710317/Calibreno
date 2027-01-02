@@ -6509,11 +6509,11 @@ func (msgs Messages) SettingsShowDetailsBody(shortcut string) string {
 	return Catalog.Format(msgs.locale, "settingsShowDetailsBody", map[string]any{"shortcut": shortcut})
 }
 
-// SettingsLibraryBody says "Calibreno reads and writes calibre libraries: calibre can open the same folder."
+// SettingsLibraryBody says "Open an existing calibre library by selecting its folder containing metadata.db."
 // in the language the app shows.
 func SettingsLibraryBody() string { return In(i18n.Locale()).SettingsLibraryBody() }
 
-// SettingsLibraryBody says "Calibreno reads and writes calibre libraries: calibre can open the same folder."
+// SettingsLibraryBody says "Open an existing calibre library by selecting its folder containing metadata.db."
 // in the language of msgs.
 func (msgs Messages) SettingsLibraryBody() string {
 	return Catalog.Format(msgs.locale, "settingsLibraryBody", nil)
@@ -7877,21 +7877,21 @@ func (msgs Messages) BatchRecoverySummary(done string, skipped string, failed st
 	return Catalog.Format(msgs.locale, "batchRecoverySummary", map[string]any{"done": done, "skipped": skipped, "failed": failed})
 }
 
-// BatchRecoveryRoot says "Recovery snapshot folder"
+// BatchRecoveryRoot says "Batch undo folder"
 // in the language the app shows.
 func BatchRecoveryRoot() string { return In(i18n.Locale()).BatchRecoveryRoot() }
 
-// BatchRecoveryRoot says "Recovery snapshot folder"
+// BatchRecoveryRoot says "Batch undo folder"
 // in the language of msgs.
 func (msgs Messages) BatchRecoveryRoot() string {
 	return Catalog.Format(msgs.locale, "batchRecoveryRoot", nil)
 }
 
-// BatchRecoveryRootBody says "New snapshots use this folder. Existing snapshots keep their original locations."
+// BatchRecoveryRootBody says "Stores new snapshots for undoing batch changes. Existing snapshots stay in place."
 // in the language the app shows.
 func BatchRecoveryRootBody() string { return In(i18n.Locale()).BatchRecoveryRootBody() }
 
-// BatchRecoveryRootBody says "New snapshots use this folder. Existing snapshots keep their original locations."
+// BatchRecoveryRootBody says "Stores new snapshots for undoing batch changes. Existing snapshots stay in place."
 // in the language of msgs.
 func (msgs Messages) BatchRecoveryRootBody() string {
 	return Catalog.Format(msgs.locale, "batchRecoveryRootBody", nil)
@@ -8649,11 +8649,11 @@ func (msgs Messages) WelcomeHeadline() string {
 	return Catalog.Format(msgs.locale, "welcomeHeadline", nil)
 }
 
-// WelcomeSubtitleFirstRun says "Calibreno reads and writes calibre libraries. Open the one you have, or start a new one in a folder you choose."
+// WelcomeSubtitleFirstRun says "Open the folder containing metadata.db for an existing calibre library.\nIf you only have ebook files, create a librar…"
 // in the language the app shows.
 func WelcomeSubtitleFirstRun() string { return In(i18n.Locale()).WelcomeSubtitleFirstRun() }
 
-// WelcomeSubtitleFirstRun says "Calibreno reads and writes calibre libraries. Open the one you have, or start a new one in a folder you choose."
+// WelcomeSubtitleFirstRun says "Open the folder containing metadata.db for an existing calibre library.\nIf you only have ebook files, create a librar…"
 // in the language of msgs.
 func (msgs Messages) WelcomeSubtitleFirstRun() string {
 	return Catalog.Format(msgs.locale, "welcomeSubtitleFirstRun", nil)
@@ -8699,14 +8699,14 @@ func (msgs Messages) WelcomeRecent() string {
 	return Catalog.Format(msgs.locale, "welcomeRecent", nil)
 }
 
-// WelcomeFoundOnThisMac says "Found on this Mac"
+// WelcomeFoundOnDevice says "Found on this device"
 // in the language the app shows.
-func WelcomeFoundOnThisMac() string { return In(i18n.Locale()).WelcomeFoundOnThisMac() }
+func WelcomeFoundOnDevice() string { return In(i18n.Locale()).WelcomeFoundOnDevice() }
 
-// WelcomeFoundOnThisMac says "Found on this Mac"
+// WelcomeFoundOnDevice says "Found on this device"
 // in the language of msgs.
-func (msgs Messages) WelcomeFoundOnThisMac() string {
-	return Catalog.Format(msgs.locale, "welcomeFoundOnThisMac", nil)
+func (msgs Messages) WelcomeFoundOnDevice() string {
+	return Catalog.Format(msgs.locale, "welcomeFoundOnDevice", nil)
 }
 
 // WelcomeCouldntOpen says "Couldn’t open “{name}”"
@@ -15167,6 +15167,216 @@ func (msgs Messages) LinkNotBook(link string) string {
 	return Catalog.Format(msgs.locale, "linkNotBook", map[string]any{"link": link})
 }
 
+// LocalBackup says "Local library backup"
+// in the language the app shows.
+func LocalBackup() string { return In(i18n.Locale()).LocalBackup() }
+
+// LocalBackup says "Local library backup"
+// in the language of msgs.
+func (msgs Messages) LocalBackup() string {
+	return Catalog.Format(msgs.locale, "localBackup", nil)
+}
+
+// LocalBackupBody says "Copies the entire library folder, including books, covers and metadata. Close other apps using it first. The backup i…"
+// in the language the app shows.
+func LocalBackupBody() string { return In(i18n.Locale()).LocalBackupBody() }
+
+// LocalBackupBody says "Copies the entire library folder, including books, covers and metadata. Close other apps using it first. The backup i…"
+// in the language of msgs.
+func (msgs Messages) LocalBackupBody() string {
+	return Catalog.Format(msgs.locale, "localBackupBody", nil)
+}
+
+// LocalBackupCreate says "Back up library"
+// in the language the app shows.
+func LocalBackupCreate() string { return In(i18n.Locale()).LocalBackupCreate() }
+
+// LocalBackupCreate says "Back up library"
+// in the language of msgs.
+func (msgs Messages) LocalBackupCreate() string {
+	return Catalog.Format(msgs.locale, "localBackupCreate", nil)
+}
+
+// LocalBackupVerify says "Verify backup"
+// in the language the app shows.
+func LocalBackupVerify() string { return In(i18n.Locale()).LocalBackupVerify() }
+
+// LocalBackupVerify says "Verify backup"
+// in the language of msgs.
+func (msgs Messages) LocalBackupVerify() string {
+	return Catalog.Format(msgs.locale, "localBackupVerify", nil)
+}
+
+// LocalBackupRestore says "Restore library"
+// in the language the app shows.
+func LocalBackupRestore() string { return In(i18n.Locale()).LocalBackupRestore() }
+
+// LocalBackupRestore says "Restore library"
+// in the language of msgs.
+func (msgs Messages) LocalBackupRestore() string {
+	return Catalog.Format(msgs.locale, "localBackupRestore", nil)
+}
+
+// LocalBackupOpen says "Open restored library"
+// in the language the app shows.
+func LocalBackupOpen() string { return In(i18n.Locale()).LocalBackupOpen() }
+
+// LocalBackupOpen says "Open restored library"
+// in the language of msgs.
+func (msgs Messages) LocalBackupOpen() string {
+	return Catalog.Format(msgs.locale, "localBackupOpen", nil)
+}
+
+// LocalBackupBusy says "Wait for the current task to finish before continuing."
+// in the language the app shows.
+func LocalBackupBusy() string { return In(i18n.Locale()).LocalBackupBusy() }
+
+// LocalBackupBusy says "Wait for the current task to finish before continuing."
+// in the language of msgs.
+func (msgs Messages) LocalBackupBusy() string {
+	return Catalog.Format(msgs.locale, "localBackupBusy", nil)
+}
+
+// LocalBackupSource says "Choose the backup folder containing calibreno-library.json"
+// in the language the app shows.
+func LocalBackupSource() string { return In(i18n.Locale()).LocalBackupSource() }
+
+// LocalBackupSource says "Choose the backup folder containing calibreno-library.json"
+// in the language of msgs.
+func (msgs Messages) LocalBackupSource() string {
+	return Catalog.Format(msgs.locale, "localBackupSource", nil)
+}
+
+// LocalBackupParent says "Choose where to create a new backup folder"
+// in the language the app shows.
+func LocalBackupParent() string { return In(i18n.Locale()).LocalBackupParent() }
+
+// LocalBackupParent says "Choose where to create a new backup folder"
+// in the language of msgs.
+func (msgs Messages) LocalBackupParent() string {
+	return Catalog.Format(msgs.locale, "localBackupParent", nil)
+}
+
+// LocalBackupRestoreParent says "Choose where to restore into a new library folder"
+// in the language the app shows.
+func LocalBackupRestoreParent() string { return In(i18n.Locale()).LocalBackupRestoreParent() }
+
+// LocalBackupRestoreParent says "Choose where to restore into a new library folder"
+// in the language of msgs.
+func (msgs Messages) LocalBackupRestoreParent() string {
+	return Catalog.Format(msgs.locale, "localBackupRestoreParent", nil)
+}
+
+// LocalBackupDetected says "This folder is a backup. Restore it before opening the library."
+// in the language the app shows.
+func LocalBackupDetected() string { return In(i18n.Locale()).LocalBackupDetected() }
+
+// LocalBackupDetected says "This folder is a backup. Restore it before opening the library."
+// in the language of msgs.
+func (msgs Messages) LocalBackupDetected() string {
+	return Catalog.Format(msgs.locale, "localBackupDetected", nil)
+}
+
+// LocalBackupCreating says "Copying and verifying library…"
+// in the language the app shows.
+func LocalBackupCreating() string { return In(i18n.Locale()).LocalBackupCreating() }
+
+// LocalBackupCreating says "Copying and verifying library…"
+// in the language of msgs.
+func (msgs Messages) LocalBackupCreating() string {
+	return Catalog.Format(msgs.locale, "localBackupCreating", nil)
+}
+
+// LocalBackupVerifying says "Verifying backup…"
+// in the language the app shows.
+func LocalBackupVerifying() string { return In(i18n.Locale()).LocalBackupVerifying() }
+
+// LocalBackupVerifying says "Verifying backup…"
+// in the language of msgs.
+func (msgs Messages) LocalBackupVerifying() string {
+	return Catalog.Format(msgs.locale, "localBackupVerifying", nil)
+}
+
+// LocalBackupRestoring says "Restoring and verifying library…"
+// in the language the app shows.
+func LocalBackupRestoring() string { return In(i18n.Locale()).LocalBackupRestoring() }
+
+// LocalBackupRestoring says "Restoring and verifying library…"
+// in the language of msgs.
+func (msgs Messages) LocalBackupRestoring() string {
+	return Catalog.Format(msgs.locale, "localBackupRestoring", nil)
+}
+
+// LocalBackupCreated says "Backup created and verified"
+// in the language the app shows.
+func LocalBackupCreated() string { return In(i18n.Locale()).LocalBackupCreated() }
+
+// LocalBackupCreated says "Backup created and verified"
+// in the language of msgs.
+func (msgs Messages) LocalBackupCreated() string {
+	return Catalog.Format(msgs.locale, "localBackupCreated", nil)
+}
+
+// LocalBackupVerified says "Backup verified"
+// in the language the app shows.
+func LocalBackupVerified() string { return In(i18n.Locale()).LocalBackupVerified() }
+
+// LocalBackupVerified says "Backup verified"
+// in the language of msgs.
+func (msgs Messages) LocalBackupVerified() string {
+	return Catalog.Format(msgs.locale, "localBackupVerified", nil)
+}
+
+// LocalBackupRestored says "Restored to a new library"
+// in the language the app shows.
+func LocalBackupRestored() string { return In(i18n.Locale()).LocalBackupRestored() }
+
+// LocalBackupRestored says "Restored to a new library"
+// in the language of msgs.
+func (msgs Messages) LocalBackupRestored() string {
+	return Catalog.Format(msgs.locale, "localBackupRestored", nil)
+}
+
+// LocalBackupInvalid says "This backup is incomplete or has changed. Select an intact backup folder."
+// in the language the app shows.
+func LocalBackupInvalid() string { return In(i18n.Locale()).LocalBackupInvalid() }
+
+// LocalBackupInvalid says "This backup is incomplete or has changed. Select an intact backup folder."
+// in the language of msgs.
+func (msgs Messages) LocalBackupInvalid() string {
+	return Catalog.Format(msgs.locale, "localBackupInvalid", nil)
+}
+
+// LocalBackupDestination says "Select a new location outside all libraries and backups."
+// in the language the app shows.
+func LocalBackupDestination() string { return In(i18n.Locale()).LocalBackupDestination() }
+
+// LocalBackupDestination says "Select a new location outside all libraries and backups."
+// in the language of msgs.
+func (msgs Messages) LocalBackupDestination() string {
+	return Catalog.Format(msgs.locale, "localBackupDestination", nil)
+}
+
+// LocalUpdatesManual says "Automatic updates are unavailable in this build. Install a newer version manually."
+// in the language the app shows.
+func LocalUpdatesManual() string { return In(i18n.Locale()).LocalUpdatesManual() }
+
+// LocalUpdatesManual says "Automatic updates are unavailable in this build. Install a newer version manually."
+// in the language of msgs.
+func (msgs Messages) LocalUpdatesManual() string {
+	return Catalog.Format(msgs.locale, "localUpdatesManual", nil)
+}
+
+// MainNoRecent says "No recently added books"
+// in the language the app shows.
+func MainNoRecent() string { return In(i18n.Locale()).MainNoRecent() }
+
+// MainNoRecent says "No recently added books"
+// in the language of msgs.
+func (msgs Messages) MainNoRecent() string {
+	return Catalog.Format(msgs.locale, "mainNoRecent", nil)
+}
+
 // ReaderArchive says "Reading backups"
 // in the language the app shows.
 func ReaderArchive() string { return In(i18n.Locale()).ReaderArchive() }
@@ -15187,21 +15397,21 @@ func (msgs Messages) ReaderArchiveBody() string {
 	return Catalog.Format(msgs.locale, "readerArchiveBody", nil)
 }
 
-// ReaderArchiveExport says "Export backup"
+// ReaderArchiveExport says "Export reading data"
 // in the language the app shows.
 func ReaderArchiveExport() string { return In(i18n.Locale()).ReaderArchiveExport() }
 
-// ReaderArchiveExport says "Export backup"
+// ReaderArchiveExport says "Export reading data"
 // in the language of msgs.
 func (msgs Messages) ReaderArchiveExport() string {
 	return Catalog.Format(msgs.locale, "readerArchiveExport", nil)
 }
 
-// ReaderArchiveImport says "Restore backup"
+// ReaderArchiveImport says "Restore reading data"
 // in the language the app shows.
 func ReaderArchiveImport() string { return In(i18n.Locale()).ReaderArchiveImport() }
 
-// ReaderArchiveImport says "Restore backup"
+// ReaderArchiveImport says "Restore reading data"
 // in the language of msgs.
 func (msgs Messages) ReaderArchiveImport() string {
 	return Catalog.Format(msgs.locale, "readerArchiveImport", nil)

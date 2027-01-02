@@ -463,7 +463,7 @@
   "welcomeOpenLibrary": "Ouvrir une bibliothèque…",
   "welcomeCreateLibrary": "Créer une bibliothèque",
   "welcomeRecent": "Récents",
-  "welcomeFoundOnThisMac": "Trouvé sur ce Mac",
+  "welcomeFoundOnDevice": "Trouvé sur cet appareil",
   "welcomeCouldntOpen": "Impossible d’ouvrir « {name} »",
   "welcomeLibraryMissingDetail": "{path} n’existe plus. Il a peut-être été déplacé, ou son disque n’est pas connecté. Sélectionnez-le à nouveau ou ouvrez une autre bibliothèque.",
   "welcomeRemoveFromRecentLabel": "Retirer « {name} » des récents",

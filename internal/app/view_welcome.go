@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -41,6 +42,11 @@ var (
 func (a *App) welcomeScreen(c *ui.Context) {
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.Space32)
+	width, height := c.Size()
+	left := min(float32(120), max(theme.Space20, (width-560)/4))
+	contentWidth := min(float32(560), width-2*left)
+	bottom := float32(76)
+	available := max(float32(0), height-top-bottom)
 	ui.Box(c).Fill().Background(ui.RGBA(0, 0, 0, 1)).TextColor(onDark(1)).Children(func() {
 		a.coverWall(c)
 		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().LinearGradient(ui.LinearGradient{
@@ -54,14 +60,16 @@ func (a *App) welcomeScreen(c *ui.Context) {
 			Angle: 180,
 			Stops: []ui.GradientStop{{Color: ui.Transparent, At: 0}, {Color: ui.RGBA(0, 0, 0, 0.75), At: 1}},
 		})
-		ui.Column(c).Absolute().Left(120).Top(top).Bottom(96).Width(560).Justify(ui.Center).AlignItems(ui.Stretch).Children(func() {
-			if a.loading {
-				a.openingLibrary(c)
-			} else {
-				a.welcomeContent(c)
-			}
+		ui.Scroll(c).Absolute().Left(left).Top(top).Bottom(bottom).Width(contentWidth + theme.Space12).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).MinHeight(available).Padding(0, theme.Space12, 0, 0).Justify(ui.Center).AlignItems(ui.Stretch).Children(func() {
+				if a.loading {
+					a.openingLibrary(c)
+				} else {
+					a.welcomeContent(c, contentWidth)
+				}
+			})
 		})
-		ui.Row(c).Absolute().Left(120).Bottom(theme.Space24).Gap(theme.Space20).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Absolute().Left(left).Bottom(theme.Space24).Gap(theme.Space20).AlignItems(ui.Center).Children(func() {
 			a.welcomeLanguage(c)
 			ui.Text(c, locales.WelcomeShortcutHint(shortcutLabel("⌘O", "Ctrl+O"), shortcutLabel("⇧⌘N", "Ctrl+Shift+N"))).FontSize(11).TextColor(onDark(0.32))
 		})
@@ -104,13 +112,13 @@ func (a *App) coverWall(c *ui.Context) {
 	})
 }
 
-func (a *App) welcomeContent(c *ui.Context) {
+func (a *App) welcomeContent(c *ui.Context, width float32) {
 	ui.Row(c).Gap(theme.Space12).AlignItems(ui.Center).Children(func() {
 		brandMark(c, 36, true)
 		ui.Text(c, Name).FontWeight(600).FontSize(17).LetterSpacing(-0.2)
 	})
 	headline := locales.WelcomeHeadline()
-	size := headlineSize(headline, 560)
+	size := headlineSize(headline, width)
 	ui.Text(c, headline).FontWeight(600).FontSize(size).FixedLineHeight(size*64/60).LetterSpacing(-2.2*size/60).Margin(56, 0, 0, 0)
 	sub := locales.WelcomeSubtitleFirstRun()
 	if len(a.settings.Recent) > 0 {
@@ -131,32 +139,37 @@ func (a *App) welcomeContent(c *ui.Context) {
 		})
 	}
 
-	ui.Row(c).Gap(theme.Space12).Margin(36, 0, 0, 0).Children(func() {
-		if darkButton(c, icons.Folder, locales.WelcomeOpenLibrary(), true).Clicked() {
+	ui.Row(c).Gap(theme.Space12).Wrap().Margin(36, 0, 0, 0).Children(func() {
+		if darkButton(c, icons.Folder, locales.WelcomeOpenLibrary(), true).Disabled(a.localBackup.cancel != nil).Clicked() {
 			a.chooseLibrary()
 		}
-		if darkButton(c, icons.Plus, locales.WelcomeCreateLibrary(), false).Clicked() {
+		if darkButton(c, icons.Plus, locales.WelcomeCreateLibrary(), false).Disabled(a.localBackup.cancel != nil).Clicked() {
 			a.openCreateSheet()
+		}
+		if darkButton(c, icons.Refresh, locales.LocalBackupRestore(), false).Clicked() {
+			a.openSettings(sectionLibrary)
 		}
 	})
 	if a.conversionEnabled() {
-		if darkButton(c, icons.Replace, locales.ConversionLocal(), false).Disabled(!a.canChooseFiles()).Clicked() {
-			a.chooseLocalConversion()
-		}
-		a.jobsButton(c.Key("local-task-history"))
+		ui.Row(c).Wrap().Gap(theme.Space12).Margin(theme.Space12, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+			if darkButton(c, icons.Replace, locales.ConversionLocal(), false).Disabled(!a.canChooseFiles()).Clicked() {
+				a.chooseLocalConversion()
+			}
+			a.jobsButton(c.Key("local-task-history"))
+		})
 	}
 
 	w := &a.welcome
-	switch {
-	case len(a.settings.Recent) > 0:
+	if len(a.settings.Recent) > 0 {
 		a.checkRecent()
 		libraryList(c, locales.WelcomeRecent(), func() {
 			for _, r := range a.settings.Recent {
 				a.libraryRow(c, r, "", w.missing[r], false)
 			}
 		})
-	case w.found != "":
-		libraryList(c, locales.WelcomeFoundOnThisMac(), func() {
+	}
+	if w.found != "" && !slices.Contains(a.settings.Recent, w.found) {
+		libraryList(c, locales.WelcomeFoundOnDevice(), func() {
 			a.libraryRow(c, w.found, "", false, true)
 		})
 	}

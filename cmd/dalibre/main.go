@@ -84,6 +84,7 @@ func main() {
 	a.ShutdownConversion()
 	a.ShutdownUSBTransfer()
 	a.ShutdownWeRead()
+	a.ShutdownLibraryBackup()
 	a.ShutdownBatchRecovery()
 	a.ShutdownTaskHistory()
 	a.ShutdownReader()

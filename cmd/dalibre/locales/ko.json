@@ -463,7 +463,7 @@
   "welcomeOpenLibrary": "라이브러리 열기…",
   "welcomeCreateLibrary": "새 라이브러리 만들기",
   "welcomeRecent": "최근 항목",
-  "welcomeFoundOnThisMac": "이 Mac에서 찾음",
+  "welcomeFoundOnDevice": "이 기기에서 찾음",
   "welcomeCouldntOpen": "“{name}” 라이브러리를 열 수 없습니다",
   "welcomeLibraryMissingDetail": "{path}에 더 이상 없습니다. 옮겨졌거나 드라이브가 연결되지 않았을 수 있습니다. 다시 선택하거나 다른 라이브러리를 여세요.",
   "welcomeRemoveFromRecentLabel": "“{name}”을(를) 최근 항목에서 제거",

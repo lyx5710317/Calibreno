@@ -17,16 +17,22 @@ import (
 // status, the check, and the two switches.
 func (a *App) updatesGroup(c *ui.Context) {
 	u := &a.au
-	s := a.updatePrefs()
 	widgets.Hairline(c)
 	ui.Column(c.Key("app-updates")).Gap(theme.Space12).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space4).Children(func() {
 				ui.Text(c, locales.AppUpdatesVersion(versionLabel(u.version))).FontSize(13).FontWeight(600)
-				ui.Row(c).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
-					a.updateStatus(c)
-				})
+				if u.updater != nil {
+					ui.Row(c).Gap(theme.Space6).AlignItems(ui.Center).Children(func() {
+						a.updateStatus(c)
+					})
+				} else {
+					ui.Text(c, locales.LocalUpdatesManual()).FontSize(12).TextColor(pal().TextSecondary)
+				}
 			})
+			if u.updater == nil {
+				return
+			}
 			switch u.status {
 			case auIdle, auChecking:
 				if widgets.Button(c, widgets.Secondary, nil, locales.AppUpdatesCheck()).Disabled(u.status == auChecking).Clicked() {
@@ -38,8 +44,14 @@ func (a *App) updatesGroup(c *ui.Context) {
 				}
 			}
 		})
-		a.updateBannerApp(c)
+		if u.updater != nil {
+			a.updateBannerApp(c)
+		}
 	})
+	if u.updater == nil {
+		return
+	}
+	s := a.updatePrefs()
 	widgets.Hairline(c)
 	ui.Row(c).Gap(theme.Space16).AlignItems(ui.Center).Children(func() {
 		heading(c, locales.AppUpdatesAuto(), "")
