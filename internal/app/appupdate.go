@@ -3,6 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net"
+	"regexp"
 	"strings"
 	"time"
 
@@ -220,28 +224,9 @@ func (a *App) installAppUpdateWithTimeout(idle time.Duration) {
 				return
 			}
 		}
-		timer := time.AfterFunc(idle, func() { cancel(context.DeadlineExceeded) })
-		last := -1
-		var received int64
-		err := r.Install(ctx, func(done, total int64) {
-			if total > 0 && done >= total {
-				timer.Stop()
-			} else if done > received {
-				timer.Reset(idle)
-			}
-			received = done
-			// Each percent, not each read.
-			pct := 0
-			if total > 0 {
-				pct = int(done * 100 / total)
-			}
-			if pct == last {
-				return
-			}
-			last = pct
+		err := downloadUpdate(ctx, r, idle, min(idle, time.Second), func(done, total int64) {
 			a.post(func() { u.done, u.total = done, total })
 		})
-		timer.Stop()
 		cause := context.Cause(ctx)
 		cancel(nil)
 		a.post(func() {
@@ -254,13 +239,96 @@ func (a *App) installAppUpdateWithTimeout(idle time.Duration) {
 				u.relaunch()
 			case cause == context.Canceled:
 				u.status = auAvailable
-			case cause == context.DeadlineExceeded:
-				u.status, u.err = auInstallFailed, presentError(cause)
+			case errors.Is(err, context.DeadlineExceeded):
+				u.status, u.err = auInstallFailed, presentError(context.DeadlineExceeded)
 			default:
 				u.status, u.err = auInstallFailed, presentError(err)
 			}
 		})
 	})
+}
+
+// MyGo returns a textual status for non-200 responses. Only match its
+// download response, never arbitrary errors from verification or file writes.
+var transientUpdateHTTP = regexp.MustCompile(`(?:^|: )GET https?://\S+: (408|500|502|503|504) [^\r\n]+$`)
+
+func transientDownload(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) || transientUpdateHTTP.MatchString(err.Error()) {
+		return true
+	}
+	var actual, want int64
+	if _, errScan := fmt.Sscanf(strings.TrimPrefix(err.Error(), "mygo: installing the update: "), "downloaded %d bytes, want %d", &actual, &want); errScan == nil && actual >= 0 && actual < want {
+		return true
+	}
+	var op *net.OpError
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return dns.Timeout() || dns.Temporary()
+	}
+	if errors.As(err, &op) {
+		return op.Op == "read" || op.Op == "dial"
+	}
+	var network net.Error
+	return errors.As(err, &network) && network.Timeout()
+}
+
+// Restart only interrupted downloads, never a verified or partly installed
+// payload. One parent cancellation also interrupts the backoff. The snapshot
+// and the final restart belong to the whole operation, not individual tries.
+func downloadUpdate(ctx context.Context, release *appRelease, idle, delay time.Duration, progress func(int64, int64)) error {
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if attempt > 0 {
+			progress(0, 0)
+		}
+		child, stop := context.WithCancelCause(ctx)
+		timer := time.AfterFunc(idle, func() { stop(context.DeadlineExceeded) })
+		last := -1
+		var received int64
+		complete := false
+		err := release.Install(child, func(done, total int64) {
+			if total > 0 && done >= total {
+				complete = true
+				timer.Stop()
+			} else if !complete && done > received {
+				timer.Reset(idle)
+			}
+			received = done
+			pct := 0
+			if total > 0 {
+				pct = int(done * 100 / total)
+			}
+			if pct != last {
+				last = pct
+				progress(done, total)
+			}
+		})
+		timer.Stop()
+		cause := context.Cause(child)
+		stop(nil)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if cause == context.DeadlineExceeded {
+			err = cause
+		}
+		if complete || attempt >= 2 || !transientDownload(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay << attempt):
+		}
+	}
 }
 
 // cancelAppUpdate stops the download.

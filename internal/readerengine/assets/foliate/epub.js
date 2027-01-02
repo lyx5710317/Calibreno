@@ -701,6 +701,7 @@ class Resources {
 }
 
 class Loader {
+    #destroyed = false
     #cache = new Map()
     #children = new Map()
     #refCount = new Map()
@@ -721,6 +722,8 @@ class Loader {
         this.eventTarget.dispatchEvent(event)
         const newData = await event.detail.data
         const newType = await event.detail.type
+        if (this.#destroyed) return ''
+        if (this.#cache.has(href)) return this.ref(href, parent)
         const url = URL.createObjectURL(new Blob([newData], { type: newType }))
         this.#cache.set(href, url)
         this.#refCount.set(href, 1)
@@ -733,11 +736,11 @@ class Loader {
     }
     ref(href, parent) {
         const childList = this.#children.get(parent)
-        if (!childList?.includes(href)) {
+        if (!parent || !childList?.includes(href)) {
             this.#refCount.set(href, this.#refCount.get(href) + 1)
             //console.log(`referencing ${href}, now ${this.#refCount.get(href)}`)
             if (childList) childList.push(href)
-            else this.#children.set(parent, [href])
+            else if (parent) this.#children.set(parent, [href])
         }
         return this.#cache.get(href)
     }
@@ -901,7 +904,11 @@ class Loader {
         this.unref(item?.href)
     }
     destroy() {
+        this.#destroyed = true
         for (const url of this.#cache.values()) URL.revokeObjectURL(url)
+        this.#cache.clear()
+        this.#refCount.clear()
+        this.#children.clear()
     }
 }
 

@@ -143,6 +143,10 @@ class History extends EventTarget {
         if (last === x || last?.fraction && last.fraction === x.fraction) return
         this.#arr[++this.#index] = x
         this.#arr.length = this.#index + 1
+        if (this.#arr.length > 256) {
+            this.#arr.shift()
+            this.#index--
+        }
         this.dispatchEvent(new Event('index-change'))
     }
     replaceState(x) {
@@ -278,6 +282,7 @@ export class View extends HTMLElement {
     close() {
         this.renderer?.destroy()
         this.renderer?.remove()
+        this.renderer = null
         this.#sectionProgress = null
         this.#tocProgress = null
         this.#pageProgress = null

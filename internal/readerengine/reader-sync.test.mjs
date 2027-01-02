@@ -553,3 +553,16 @@ test('a mismatched return target preserves the original location for retry', asy
     await api.returnFromCitation()
     assert.equal(JSON.parse(api.snapshot()).canReturn, false)
 })
+
+test('closing waits for queued navigation and disposes the final book only once', async () => {
+    const { view, api, saved } = await reader()
+    const calls = []
+    view.close = () => calls.push(['close', saved.length])
+    view.book.destroy = () => calls.push(['destroy', saved.length])
+    void api.next()
+    const [a, b] = await Promise.all([api.finish(), api.finish()])
+    assert.equal(a, b)
+    assert.equal(JSON.parse(a).progress, 0.8)
+    assert.deepEqual(calls, [['close', 1], ['destroy', 1]])
+    assert.equal(view.book, null)
+})

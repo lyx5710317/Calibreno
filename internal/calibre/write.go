@@ -1009,6 +1009,9 @@ func copyFile(src, dst string) (int64, error) {
 		return 0, err
 	}
 	n, err := io.Copy(out, in)
+	if err == nil {
+		err = out.Sync()
+	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

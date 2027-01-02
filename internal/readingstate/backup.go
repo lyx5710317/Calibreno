@@ -332,11 +332,27 @@ func (s *Store) snapshot(ctx context.Context, reason string, now time.Time, prot
 			continue
 		}
 		if reason == "daily" && strings.HasPrefix(e.Name(), "daily-"+now.Format("20060102")+"-") {
-			return nil
+			// A disconnected share may have left a partial fallback copy.
+			// Its name alone is not evidence of a usable recovery point.
+			err := readArchive(ctx, filepath.Join(dir, e.Name()), func(backupRecord) error { return nil })
+			if err == nil {
+				return nil
+			}
+			if !errors.Is(err, ErrArchive) {
+				return err
+			}
+			if e.Name() == name {
+				name = reason + "-" + now.Format("20060102-150405") + fmt.Sprintf("-%09d.crbackup", (now.Nanosecond()+1)%1_000_000_000)
+			}
 		}
 		old = append(old, e.Name())
 	}
-	if err := s.Export(ctx, filepath.Join(dir, name)); err != nil {
+	path := filepath.Join(dir, name)
+	if err := s.Export(ctx, path); err != nil {
+		return err
+	}
+	// Verify the final published bytes before dropping any prior snapshot.
+	if err := readArchive(ctx, path, func(backupRecord) error { return nil }); err != nil {
 		return err
 	}
 	slices.Reverse(old)

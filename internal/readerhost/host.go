@@ -158,6 +158,7 @@ func (s *Session) Close() error {
 	if !s.closed {
 		s.closed = true
 		delete(registry.sessions, s.token)
+		s.page = nil
 		s.closeErr = s.file.Close()
 	}
 	return s.closeErr

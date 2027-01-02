@@ -23,6 +23,12 @@ import (
 
 const illustratedSections = 25
 
+func TestEditionFixedReading(t *testing.T) {
+	t.Setenv("CALIBRENO_PROBE_FIXED", "1")
+	t.Setenv("CALIBRENO_PROBE_ILLUSTRATED", "1")
+	runProcessSamples(t, false)
+}
+
 func TestEditionIllustratedReading(t *testing.T) {
 	t.Setenv("CALIBRENO_PROBE_ILLUSTRATED", "1")
 	runProcessSamples(t, false)
@@ -67,6 +73,9 @@ func illustratedProbeEPUB(t *testing.T, small string) string {
 	if !ok {
 		t.Fatal("missing sample manifest")
 	}
+	if os.Getenv("CALIBRENO_PROBE_FIXED") == "1" {
+		meta = strings.Replace(meta, "</metadata>", `<meta property="rendition:layout">pre-paginated</meta><meta property="rendition:spread">both</meta></metadata>`, 1)
+	}
 	var manifest, spine strings.Builder
 	manifest.WriteString(`<item id="shared" href="shared.png" media-type="image/png"/>`)
 	enc := png.Encoder{CompressionLevel: png.NoCompression}
@@ -104,6 +113,9 @@ func illustratedProbeEPUB(t *testing.T, small string) string {
 }
 
 func checkIllustratedReading(r *bookReader) error {
+	if os.Getenv("CALIBRENO_PROBE_FIXED") == "1" {
+		return checkFixedReading(r)
+	}
 	passes := 4
 	if raw := os.Getenv("CALIBRENO_READER_PASSES"); raw != "" {
 		n, err := strconv.Atoi(raw)
@@ -237,10 +249,65 @@ func checkIllustratedReading(r *bookReader) error {
         await Promise.all([away(), turn(), away(), turn()])
         if (view.lastLocation.index !== next || !(await reader.checkpoint()))
             throw Error('Rapid turn lost position')
+        const old = view.renderer.getContents()[0].doc.images[1].src
+        const final = JSON.parse(await reader.finish())
+        if (!final.locator || view.book || view.renderer ||
+            await fetch(old).then(r => r.ok, () => false))
+            throw Error('Close did not release the active document')
     })()`)
 	if err != nil {
 		return fmt.Errorf("illustrated section retry: %w", err)
 	}
 	fmt.Println("failed read recovered, exact/fallback resume and queued turns verified")
+	return nil
+}
+
+func checkFixedReading(r *bookReader) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	_, err := r.evaluate(ctx, `(async()=>{
+        const view=document.querySelector('foliate-view')
+        const api=globalThis.calibrenoReader
+        if (!view.isFixedLayout || view.lastLocation.index!==0) throw Error('missing fixed cover')
+        const image = index => {
+            const frame=view.renderer.getContents().find(x=>x.index===index)
+            if (frame?.doc?.querySelector('p')?.textContent!=='Illustration '+index)
+                throw Error('wrong fixed frame '+index)
+            const img=frame.doc.images[1]
+            if (!img.complete || img.naturalWidth!==800) throw Error('failed fixed image')
+            return img.src
+        }
+        const readable = url=>fetch(url).then(x=>x.ok,()=>false)
+        const cover=image(0)
+        const page=view.book.sections[2], load=page.load
+        page.load=async()=>{throw Error('second half failed')}
+        let failed=false
+        try { await api.next() } catch { failed=true } finally { page.load=load }
+        if (!failed || view.lastLocation.index!==0 || image(0)!==cover || !await readable(cover))
+            throw Error('lost cover during failed spread')
+        await api.next()
+        const left=image(1), right=image(2)
+        if (await readable(cover)) throw Error('retained cover')
+        await view.goTo(2)
+        if (view.lastLocation.index!==2 || image(2)!==right) throw Error('spread side not recorded')
+        await api.next()
+        if (await readable(left) || await readable(right)) throw Error('retained previous spread')
+        for (let i=0;i<48;i++) {
+            const index=i%2 ? 3 : 1
+            const before=image(index===1?3:1)
+            if (index===1) await api.prev()
+            else await api.next()
+            image(index)
+            if (await readable(before)) throw Error('retained departed page')
+        }
+        const last=image(3)
+        const saved=JSON.parse(await api.finish())
+        if (!saved.locator || view.book || view.renderer || await readable(last))
+            throw Error('fixed book not released')
+    })()`)
+	if err != nil {
+		return fmt.Errorf("fixed reading: %w", err)
+	}
+	fmt.Println("fixed spreads, failed second page, side changes and close verified")
 	return nil
 }

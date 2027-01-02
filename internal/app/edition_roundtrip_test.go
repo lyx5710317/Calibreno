@@ -54,6 +54,10 @@ func TestEditionRoundTrip(t *testing.T) {
 	a.settings.MCP = settings.MCP{On: true, ReadOnly: true, Token: "fixture"}
 	a.settings.AIMemoryLibraries = map[string]bool{"fixture": true}
 	a.settings.ReaderContentsHidden = false
+	a.settings.ReaderSidebarWidth = 388
+	a.settings.ReaderPageMode = "double"
+	a.settings.AppUpdates = settings.AppUpdates{Beta: true, Skipped: "0.9.1"}
+	a.settings.LiteUpdates = settings.AppUpdates{Manual: true, Skipped: "0.9.2"}
 	if err := a.settings.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +73,9 @@ func TestEditionRoundTrip(t *testing.T) {
 	a = openWorkflowApp(t, profile, library)
 	if !a.settings.ReaderContentsHidden || a.settings.Assistant != old.Assistant || a.settings.PDFAI != old.PDFAI || a.settings.MCP != old.MCP || !a.settings.AIMemoryLibraries["fixture"] || !a.connection(sectionAI).Enabled {
 		t.Fatal("unexpected settings after switching editions")
+	}
+	if a.settings.AppUpdates != old.AppUpdates || a.settings.LiteUpdates.Skipped != "0.9.3" || !a.settings.LiteUpdates.Manual || a.settings.ReaderSidebarWidth != 420 || a.settings.ReaderPageMode != "scroll" {
+		t.Fatal("shared layout or isolated update channel changed")
 	}
 	r = workflowReader(t, a, a.books[0])
 	saved, err := a.readers.store.LoadItem(t.Context(), r.positionKey(), readingstate.Conversation, chat)

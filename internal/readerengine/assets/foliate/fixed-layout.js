@@ -88,6 +88,7 @@ export class FixedLayout extends HTMLElement {
         iframe.setAttribute('sandbox', 'allow-same-origin')
         iframe.setAttribute('scrolling', 'no')
         iframe.setAttribute('part', 'filter')
+        element.style.display = 'none'
         this.#root.append(element)
         if (!source) return { blank: true, element, iframe }
         return new Promise((resolve, reject) => {
@@ -100,7 +101,7 @@ export class FixedLayout extends HTMLElement {
                 this.dispatchEvent(new CustomEvent('load', { detail: { doc, index } }))
                 const { width, height } = getViewport(doc, this.defaultViewport, source.mediaType)
                 resolve({
-                    element, iframe,
+                    index, element, iframe,
                     width: parseFloat(width),
                     height: parseFloat(height),
                     onZoom,
@@ -169,22 +170,42 @@ export class FixedLayout extends HTMLElement {
             transform(right)
         }
     }
-    async #showSpread({ left, right, center, side }) {
-        this.#root.replaceChildren()
-        this.#left = null
-        this.#right = null
-        this.#center = null
-        if (center) {
-            this.#center = await this.#createFrame(center)
-            this.#side = 'center'
-            this.#render()
-        } else {
-            this.#left = await this.#createFrame(left)
-            this.#right = await this.#createFrame(right)
-            this.#side = this.#left.blank ? 'right'
-                : this.#right.blank ? 'left' : side
-            this.#render()
+    #unload(spread) {
+        if (!spread) return
+        for (const section of [spread.center, spread.left, spread.right])
+            section?.unload?.()
+    }
+    async #showSpread(spread, side) {
+        // Keep the old frames mounted until both halves of a spread load.
+        // A missing second page must not discard the first reading position.
+        const previous = [...this.#root.children]
+        const acquired = []
+        const frame = async section => {
+            const index = this.book.sections.indexOf(section)
+            const src = await section?.load?.()
+            if (section && !src) throw new Error('Failed to load fixed page ' + index)
+            if (section) acquired.push(section)
+            return this.#createFrame({ index, src })
         }
+        let center, left, right
+        try {
+            if (spread.center) center = await frame(spread.center)
+            else {
+                left = await frame(spread.left)
+                right = await frame(spread.right)
+            }
+        } catch (err) {
+            for (const el of [...this.#root.children])
+                if (!previous.includes(el)) el.remove()
+            for (const section of acquired) section.unload?.()
+            throw err
+        }
+        for (const el of previous) el.remove()
+        this.#center = center
+        this.#left = left
+        this.#right = right
+        this.#side = center ? 'center' : left.blank ? 'right' : right.blank ? 'left' : side
+        this.#render()
     }
     #goLeft() {
         if (this.#center || this.#left?.blank) return
@@ -271,24 +292,17 @@ export class FixedLayout extends HTMLElement {
     async goToSpread(index, side, reason) {
         if (index < 0 || index > this.#spreads.length - 1) return
         if (index === this.#index) {
-            this.#render(side)
+            if (side && side !== this.#side) {
+                this.#side = side
+                this.#render()
+                this.#reportLocation(reason)
+            }
             return
         }
+        const previous = this.#spreads[this.#index]
+        await this.#showSpread(this.#spreads[index], side)
         this.#index = index
-        const spread = this.#spreads[index]
-        if (spread.center) {
-            const index = this.book.sections.indexOf(spread.center)
-            const src = await spread.center?.load?.()
-            await this.#showSpread({ center: { index, src } })
-        } else {
-            const indexL = this.book.sections.indexOf(spread.left)
-            const indexR = this.book.sections.indexOf(spread.right)
-            const srcL = await spread.left?.load?.()
-            const srcR = await spread.right?.load?.()
-            const left = { index: indexL, src: srcL }
-            const right = { index: indexR, src: srcR }
-            await this.#showSpread({ left, right, side })
-        }
+        this.#unload(previous)
         this.#reportLocation(reason)
     }
     async select(target) {
@@ -312,13 +326,16 @@ export class FixedLayout extends HTMLElement {
         if (!s) return this.goToSpread(this.#index - 1, this.rtl ? 'left' : 'right', 'page')
     }
     getContents() {
-        return Array.from(this.#root.querySelectorAll('iframe'), frame => ({
-            doc: frame.contentDocument,
-            // TODO: index, overlayer
-        }))
+        return [this.#center, this.#left, this.#right]
+            .filter(frame => frame && !frame.blank)
+            .map(frame => ({ index: frame.index, doc: frame.iframe.contentDocument }))
     }
     destroy() {
-        this.#observer.unobserve(this)
+        this.#observer.disconnect()
+        this.#root.replaceChildren()
+        this.#unload(this.#spreads[this.#index])
+        this.#center = this.#left = this.#right = null
+        this.#index = -1
     }
 }
 

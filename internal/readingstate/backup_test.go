@@ -150,3 +150,38 @@ func TestReadingBackupRollsBackOnWriteError(t *testing.T) {
 		t.Fatal("position survived rollback", err)
 	}
 }
+
+func TestReadingBackupReplacesTruncatedDaily(t *testing.T) {
+	s := NewStore(t.TempDir())
+	defer s.Close()
+	if err := s.Save(Key{"L", 1, "EPUB", "a"}, Position{Locator: "epubcfi(/6/2)", Fraction: 0.1}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 31, 14, 5, 6, 10, time.Local)
+	if err := s.Snapshot(t.Context(), "daily", now); err != nil {
+		t.Fatal(err)
+	}
+	dir := s.BackupDir()
+	list, err := os.ReadDir(dir)
+	if err != nil || len(list) != 1 {
+		t.Fatal(err)
+	}
+	damaged := filepath.Join(dir, list[0].Name())
+	if err := os.Truncate(damaged, 17); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.Snapshot(t.Context(), "daily", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err = os.ReadDir(dir)
+	if err != nil || len(list) != 2 {
+		t.Fatal(err, len(list))
+	}
+	clean := NewStore("")
+	defer clean.Close()
+	if n, err := clean.Restore(t.Context(), filepath.Join(dir, list[1].Name())); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}

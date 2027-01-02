@@ -526,10 +526,24 @@ function checkpoint() {
 
 function finish() {
     clearTimeout(warmTimer)
-    findID = undefined
+    findID = searchID = undefined
     quoteScan?.cancel()
     finishing ??= navigation.catch(() => {}).then(flushPosition)
-        .catch(err => console.warn('Could not save reading position', err)).then(() => snapshot(false))
+        .catch(err => console.warn('Could not save reading position', err)).then(() => {
+            const result = snapshot(false)
+            clearCitation?.()
+            selectionMenu?.remove()
+            selectionMenu = pendingSelection = null
+            noteRanges.clear()
+            toc = []
+            // Closing is final. Preserve the last layout for the native host
+            // before disconnecting observers, frames and book resources.
+            try { view.close?.() } finally {
+                view.book?.destroy?.()
+                view.book = null
+            }
+            return result
+        })
     return finishing
 }
 

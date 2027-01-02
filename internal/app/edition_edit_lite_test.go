@@ -45,6 +45,12 @@ func TestEditionLiteEdit(t *testing.T) {
 	if err := a.readers.store.Save(r.positionKey(), readingstate.Position{Locator: r.state.Locator, Fraction: 0.5}); err != nil {
 		t.Fatal(err)
 	}
+	if a.settings.ReaderSidebarWidth != 388 || a.settings.ReaderPageMode != "double" || !a.updatePrefs().Manual || a.updatePrefs().Skipped != "0.9.2" {
+		t.Fatal("Lite did not receive the shared layout and independent update channel")
+	}
+	a.updatePrefs().Skipped = "0.9.3"
+	a.settings.ReaderSidebarWidth = 420
+	a.settings.ReaderPageMode = "scroll"
 	a.settings.ReaderContentsHidden = true
 	if err := a.settings.Save(); err != nil {
 		t.Fatal(err)

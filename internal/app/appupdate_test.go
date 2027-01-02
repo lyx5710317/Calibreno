@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
 	"testing"
 	"time"
 
@@ -301,5 +303,79 @@ func TestAppUpdateStallCancelAndRetry(t *testing.T) {
 	a.installAppUpdate()
 	if u.status != auReady || restarts != 1 || u.cancel != nil {
 		t.Fatal("retry did not restore the normal restart flow")
+	}
+}
+
+func TestAppUpdateTransientDownload(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		complete bool
+		want     int
+	}{
+		{"short", io.ErrUnexpectedEOF, false, 3},
+		{"interrupted", errors.New("mygo: installing the update: downloaded 7 bytes, want 90"), false, 3},
+		{"oversized", errors.New("mygo: installing the update: downloaded 91 bytes, want 90"), false, 1},
+		{"reset", &net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset")}, false, 3},
+		{"server", errors.New("mygo: installing the update: GET https://example.invalid/file: 503 Service Unavailable"), false, 3},
+		{"not found", errors.New("GET https://example.invalid/file: 404 Not Found"), false, 1},
+		{"verified", io.ErrUnexpectedEOF, true, 1},
+		{"invalid signature", errors.New("bad signature"), false, 1},
+		{"permission", errors.New("permission denied"), false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls, resets := 0, 0
+			r := newRelease(nil)
+			r.Install = func(ctx context.Context, progress func(int64, int64)) error {
+				calls++
+				if tc.complete {
+					progress(10, 10)
+				} else {
+					progress(3, 10)
+				}
+				return tc.err
+			}
+			err := downloadUpdate(t.Context(), r, time.Second, 0, func(done, total int64) {
+				if total == 0 {
+					resets++
+				}
+			})
+			if err != tc.err || calls != tc.want || resets != tc.want-1 {
+				t.Fatalf("got %d attempts, %d resets: %v", calls, resets, err)
+			}
+		})
+	}
+}
+
+func TestAppUpdateRetrySuccessAndCancel(t *testing.T) {
+	a := newTestApp(t)
+	calls, restarts := 0, 0
+	a.au.status, a.au.release = auAvailable, newRelease(nil)
+	a.au.relaunch = func() { restarts++ }
+	a.au.release.Install = func(ctx context.Context, progress func(int64, int64)) error {
+		calls++
+		if calls == 1 {
+			progress(1, 2)
+			return io.ErrUnexpectedEOF
+		}
+		progress(2, 2)
+		return nil
+	}
+	a.installAppUpdate()
+	if calls != 2 || restarts != 1 || a.au.status != auReady || a.au.done != 2 {
+		t.Fatal("retry did not finish exactly once")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	calls = 0
+	r := newRelease(nil)
+	r.Install = func(ctx context.Context, progress func(int64, int64)) error {
+		calls++
+		time.AfterFunc(10*time.Millisecond, cancel)
+		return io.ErrUnexpectedEOF
+	}
+	err := downloadUpdate(ctx, r, time.Second, time.Second, func(int64, int64) {})
+	if !errors.Is(err, context.Canceled) || calls != 1 {
+		t.Fatalf("cancellation ignored: %v, attempts %d", err, calls)
 	}
 }
